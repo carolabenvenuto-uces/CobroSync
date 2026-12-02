@@ -31,12 +31,50 @@ export const NOMBRE_VIA: Record<Via, string> = { mail: 'Por mail', portal: 'Por 
 export const nombreCanal = (a: Aseguradora | undefined) =>
   a?.canal === 'portal' ? 'Plataforma' : a?.canal === 'ambas' ? 'Mail y plataforma' : 'Mail'
 
-/** Otras plataformas donde también se presenta a la compañía (Ajustes → Compañías), por ejemplo Utrace para Allianz. */
-export const otrasPlataformas = (a: Aseguradora | undefined): string[] =>
-  separarLista(a?.otrasPlataformas).map((p) => p.trim()).filter(Boolean)
+/**
+ * Otras plataformas donde también se presenta a la compañía (Ajustes → Compañías): otras fichas de
+ * Compañías, por ejemplo Iutrace para Allianz. De esa ficha salen sus mails y su enlace.
+ */
+export const otrasPlataformas = (a: Aseguradora | undefined, aseguradoras: Aseguradora[]): Aseguradora[] =>
+  separarLista(a?.otrasPlataformas)
+    .map((id) => aseguradoras.find((x) => x.id === id))
+    .filter((x): x is Aseguradora => !!x && x.id !== a?.id)
 
 /** La otra plataforma elegida en Revisar para esta factura (si sigue cargada en la compañía). */
-export function plataformaDe(a: Aseguradora | undefined, c: Pick<Comprobante, 'presentarEn'>): string | undefined {
-  const p = (c.presentarEn ?? '').trim().toLowerCase()
-  return p ? otrasPlataformas(a).find((x) => x.toLowerCase() === p) : undefined
+export function plataformaDe(a: Aseguradora | undefined, c: Pick<Comprobante, 'presentarEn'>, aseguradoras: Aseguradora[]): Aseguradora | undefined {
+  return c.presentarEn ? otrasPlataformas(a, aseguradoras).find((p) => p.id === c.presentarEn) : undefined
+}
+
+/**
+ * A quién se le presenta y se le reclama una factura: su compañía o, si se eligió, la otra plataforma
+ * ("Allianz · Iutrace"). La factura sigue siendo de la compañía.
+ */
+export function destinoDe(c: Pick<Comprobante, 'aseguradoraId' | 'presentarEn'>, aseguradoras: Aseguradora[]) {
+  const compania = aseguradoras.find((a) => a.id === c.aseguradoraId)
+  const plataforma = plataformaDe(compania, c, aseguradoras)
+  return {
+    clave: plataforma ? `${c.aseguradoraId}|${plataforma.id}` : c.aseguradoraId,
+    nombre: plataforma ? `${compania?.nombre ?? c.aseguradoraId} · ${plataforma.nombre}` : (compania?.nombre ?? c.aseguradoraId),
+    compania,
+    plataforma,
+    /** a quién se le escribe: la plataforma si la hay */
+    contacto: plataforma ?? compania,
+    /** para la conversación: "Iutrace (Allianz)" */
+    enTexto: plataforma ? `${plataforma.nombre} (${compania?.nombre ?? c.aseguradoraId})` : (compania?.nombre ?? c.aseguradoraId),
+  }
+}
+
+/**
+ * Para los totales por compañía: las que van por otra plataforma quedan en una fila aparte
+ * ("Allianz · Iutrace"), con los datos de la compañía.
+ */
+export function separarPorPlataforma<T extends Pick<Comprobante, 'aseguradoraId' | 'presentarEn'>>(comprobantes: T[], aseguradoras: Aseguradora[]) {
+  const extra = new Map<string, Aseguradora>()
+  const lista = comprobantes.map((c) => {
+    const d = destinoDe(c, aseguradoras)
+    if (!d.plataforma || !d.compania) return c
+    if (!extra.has(d.clave)) extra.set(d.clave, { ...d.compania, id: d.clave, nombre: d.nombre })
+    return { ...c, aseguradoraId: d.clave }
+  })
+  return { comprobantes: lista, aseguradoras: [...aseguradoras, ...extra.values()] }
 }

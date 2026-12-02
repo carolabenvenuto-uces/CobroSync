@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { plataformaDe, viaDe } from '../src/domain/canal'
+import { destinoDe, plataformaDe, separarPorPlataforma, viaDe } from '../src/domain/canal'
 import type { Aseguradora } from '../src/domain/tipos'
 
 const cia = (extra: Partial<Aseguradora> = {}): Aseguradora => ({ id: 'x', nombre: 'X', email: '', plazoPagoDias: 30, ...extra })
@@ -26,11 +26,22 @@ describe('por dónde va cada factura', () => {
   })
 })
 
-describe('otras plataformas (Allianz por Utrace)', () => {
+describe('otras plataformas (Allianz por Iutrace)', () => {
+  const allianz = cia({ id: 'allianz', nombre: 'Allianz', otrasPlataformas: 'iutrace' })
+  const iutrace = cia({ id: 'iutrace', nombre: 'Iutrace', emailReclamos: 'cobros@iutrace.com' })
+  const todas = [allianz, iutrace]
   it('solo cuenta la plataforma si sigue cargada en la compañía', () => {
-    const allianz = cia({ nombre: 'Allianz', otrasPlataformas: 'Utrace' })
-    expect(plataformaDe(allianz, { presentarEn: 'utrace' })).toBe('Utrace')
-    expect(plataformaDe(allianz, { presentarEn: null })).toBe(undefined)
-    expect(plataformaDe(cia(), { presentarEn: 'Utrace' })).toBe(undefined)
+    expect(plataformaDe(allianz, { presentarEn: 'iutrace' }, todas)?.nombre).toBe('Iutrace')
+    expect(plataformaDe(allianz, { presentarEn: null }, todas)).toBe(undefined)
+    expect(plataformaDe(cia({ id: 'otra' }), { presentarEn: 'iutrace' }, todas)).toBe(undefined)
+  })
+  it('se reclama a la plataforma y en los totales va en una fila aparte', () => {
+    const d = destinoDe({ aseguradoraId: 'allianz', presentarEn: 'iutrace' }, todas)
+    expect(d.nombre).toBe('Allianz · Iutrace')
+    expect(d.contacto?.emailReclamos).toBe('cobros@iutrace.com')
+    expect(d.enTexto).toBe('Iutrace (Allianz)')
+    const r = separarPorPlataforma([{ aseguradoraId: 'allianz', presentarEn: 'iutrace' }, { aseguradoraId: 'allianz', presentarEn: null }], todas)
+    expect(r.comprobantes.map((c) => c.aseguradoraId)).toEqual(['allianz|iutrace', 'allianz'])
+    expect(r.aseguradoras.find((a) => a.id === 'allianz|iutrace')?.nombre).toBe('Allianz · Iutrace')
   })
 })

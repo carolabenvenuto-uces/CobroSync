@@ -23,6 +23,7 @@ import { cambiosPorErrorCorregido, cambiosPorRespuesta, estadoReclamo, finDeEspe
 import { atendidaPorOtra } from '../domain/pedidos'
 import { PedidosLegajo } from './PedidosLegajo'
 import { PresentarEn } from './PresentarEn'
+import { destinoDe } from '../domain/canal'
 import { aprobar as aprobarDocumentos, cambiarDatos, loSubioQuienRevisa, observar as observarDocumento, paraRevisar as paraRevisarDe } from '../domain/revision'
 import { SacarFoto } from './SacarFoto'
 import {
@@ -418,7 +419,7 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
   function registrarReclamo() {
     const nuevo: Reclamo = { fecha: hoy, medio: medioReclamo, autor: usuario, nota: notaReclamo }
     actualizarComprobante(c.id, { reclamos: [...c.reclamos, nuevo] })
-    registrarEvento(c.id, 'reclamo', `Reclamo ${c.reclamos.length + 1} a ${aseguradora?.nombre} por ${medioReclamo}${notaReclamo ? `: ${notaReclamo}` : ''}`)
+    registrarEvento(c.id, 'reclamo', `Reclamo ${c.reclamos.length + 1} a ${destinoDe(c, datos!.aseguradoras).enTexto} por ${medioReclamo}${notaReclamo ? `: ${notaReclamo}` : ''}`)
     setFormulario('ninguno')
     setNotaReclamo('')
   }

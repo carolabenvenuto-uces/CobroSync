@@ -924,6 +924,49 @@ function descartarEspera(id) {
   });
 }
 
+/**
+ * Cobranzas corrige el número de un PDF en espera mal tipeado por la sucursal (21-29046 → 21-20946).
+ * El punto de venta tiene que ser de la misma sucursal. En el Drive se renombra el archivo; si la
+ * factura ya está cargada, la aplicación lo une enseguida (y marcarEsperaAsociada lo mueve a su carpeta).
+ */
+function corregirEspera(id, puntoVenta, numero) {
+  var usuario = usuarioActual_();
+  if (usuario.rol !== 'auditoria') throw new Error('Solo Cobranzas corrige el número de un PDF en espera.');
+  puntoVenta = Number(puntoVenta);
+  numero = Number(numero);
+  if (!(puntoVenta > 0) || !(numero > 0)) throw new Error('Escribí el número completo, por ejemplo 21-20946.');
+  return conBloqueo_(function () {
+    var hoja = hojaEspera_();
+    var fila = buscarFila_(hoja, id);
+    if (!fila) throw new Error('Ese PDF ya no está en espera.');
+    var cols = HOJAS.espera.columnas;
+    var e = filaAObjeto_(HOJAS.espera, hoja.getRange(fila, 1, 1, cols.length).getValues()[0]);
+    if (e.asociado) throw new Error('Ese PDF ya se unió a su factura.');
+    var suc = leerHoja_(HOJAS.sucursales).filter(function (s) { return mismaSucursal_(s.nombre, e.sucursal); })[0];
+    var pvs = suc ? String(suc.puntosVenta || '').split(/[^0-9]+/).filter(String).map(Number) : [];
+    if (pvs.indexOf(puntoVenta) < 0) throw new Error('El punto de venta ' + puntoVenta + ' no es de ' + e.sucursal + '.');
+    var antes = Number(e.puntoVenta) + '-' + Number(e.numero);
+    var ahora = puntoVenta + '-' + numero;
+    var idArchivo = (String(e.url || '').match(/[-\w]{25,}/) || [])[0];
+    if (idArchivo) {
+      try {
+        var archivo = DriveApp.getFileById(idArchivo);
+        var viejo = archivo.getName();
+        var patron = new RegExp('0*' + Number(e.puntoVenta) + '[-\\s._/]+0*' + Number(e.numero) + '(?!\\d)');
+        var nuevo = patron.test(viejo) ? viejo.replace(patron, ahora) : ahora + ' ' + viejo;
+        archivo.setName(nuevo);
+        e.archivo = nuevo;
+      } catch (err) {
+        console.warn('No se pudo renombrar ' + e.archivo + ': ' + err);
+      }
+    }
+    e.puntoVenta = puntoVenta;
+    e.numero = numero;
+    escribirFila_(hoja, HOJAS.espera, fila, e);
+    return { id: e.id, puntoVenta: puntoVenta, numero: numero, archivo: e.archivo, antes: antes };
+  });
+}
+
 /** La pestaña EnEspera se crea sola si una planilla de una versión anterior no la tiene. */
 function hojaEspera_() {
   var libro = SpreadsheetApp.getActive();

@@ -22,6 +22,7 @@ import {
   subirAGoogle,
   subirEnEsperaEnGoogle,
   marcarEsperaAsociadaEnGoogle,
+  corregirEsperaEnGoogle,
   descartarEsperaEnGoogle,
   type Cambio,
   type UsuarioGoogle,
@@ -249,6 +250,8 @@ interface EstadoApp {
   /** PDF de una factura de hoy (todavía no cargada), hasta que se cargue el Excel de Quiter */
   subirEnEspera: (puntoVenta: number, numero: number, tipo: DocumentoEnEspera['tipo'], siniestro: string, archivo: File) => Promise<void>
   descartarEspera: (id: string) => Promise<void>
+  /** Cobranzas corrige el número mal tipeado de un PDF en espera (si la factura ya está, se une sola) */
+  corregirEspera: (id: string, puntoVenta: number, numero: number) => Promise<void>
   /** reemplaza los datos de las compañías (por ejemplo, al cargar la pestaña CP de la planilla) */
   actualizarAseguradoras: (aseguradoras: Aseguradora[]) => void
   /** Ajustes (Cobranzas): plazos, compañías que reciben FCE y avisos por mail */
@@ -688,6 +691,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [fuente.tipo],
   )
 
+  const corregirEspera = useCallback(
+    async (id: string, puntoVenta: number, numero: number) => {
+      if (vistaRef.current) throw new Error(TEXTO_SOLO_MIRAR)
+      const actual = datosRef.current
+      const e = actual?.enEspera?.find((x) => x.id === id)
+      if (!actual || !e) return
+      const suc = actual.meta.sucursales.find((s) => s.nombre === e.sucursal)
+      const pvs = suc?.puntosVenta?.length ? suc.puntosVenta : suc ? [suc.puntoVenta] : []
+      if (pvs.length && !pvs.includes(puntoVenta)) throw new Error(`El punto de venta ${puntoVenta} no es de ${e.sucursal}.`)
+      const r = fuente.tipo === 'google' ? await corregirEsperaEnGoogle(id, puntoVenta, numero) : { archivo: e.archivo }
+      // Queda en la conversación de la factura (al unirse, se ve por qué)
+      const destino = actual.comprobantes.find((c) => c.tipo === (e.tipo === 'nc' ? 'NC' : 'FC') && c.puntoVenta === puntoVenta && c.numero === numero)
+      if (destino) registrarEvento(destino.id, 'subida', `Cobranzas corrigió el número del PDF en espera: ${e.puntoVenta}-${e.numero} → ${puntoVenta}-${numero}`)
+      setDatos((d) => (d ? { ...d, enEspera: (d.enEspera ?? []).map((x) => (x.id === id ? { ...x, puntoVenta, numero, archivo: r.archivo || x.archivo } : x)) } : d))
+    },
+    [fuente.tipo, registrarEvento],
+  )
+
   const agregarDelErp = useCallback(
     (nuevas: Comprobante[]) => {
       if (soloMirar()) return 0
@@ -832,6 +853,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       agregarDelErp,
       subirEnEspera,
       descartarEspera,
+      corregirEspera,
       actualizarAseguradoras,
       guardarAjustes,
       registrarEvento,
@@ -875,6 +897,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       agregarDelErp,
       subirEnEspera,
       descartarEspera,
+      corregirEspera,
       actualizarAseguradoras,
       guardarAjustes,
       registrarEvento,

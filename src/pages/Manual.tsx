@@ -429,6 +429,11 @@ const SECCIONES: Seccion[] = [
             <strong>por siniestro</strong> (todas las facturas, documentos y notas de crédito de un siniestro juntos).
           </li>
           <li>
+            <Pantalla>Revisar</Pantalla>: la documentación que subieron las sucursales, una factura detrás de otra, con el PDF a la
+            izquierda y los datos a la derecha. Al aprobar u observar pasa sola a la siguiente; se puede filtrar por compañía o sucursal.
+            Teclas: <strong>A</strong> aprueba, <strong>O</strong> observa, <strong>→</strong> saltea.
+          </li>
+          <li>
             <Pantalla>Presentar</Pantalla>: una fila por compañía con lo aprobado y su vía (mail, plataforma o las dos), tal como está
             definida en Ajustes → Compañías. Si una compañía recibe por las dos y se sabe por el siniestro (por ejemplo, los que empiezan
             con 2 por mail y con 3 por plataforma), aparece dividida en dos filas. Al abrirla: elegir las facturas,{' '}

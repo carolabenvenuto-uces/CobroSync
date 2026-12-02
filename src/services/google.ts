@@ -279,6 +279,10 @@ export function marcarEsperaAsociadaEnGoogle(pares: { id: string; comprobanteId:
   return llamar<number>('marcarEsperaAsociada', pares)
 }
 
+export function corregirEsperaEnGoogle(id: string, puntoVenta: number, numero: number): Promise<{ archivo: string }> {
+  return llamar<{ archivo: string }>('corregirEspera', id, puntoVenta, numero)
+}
+
 export function descartarEsperaEnGoogle(id: string): Promise<boolean> {
   return llamar<boolean>('descartarEspera', id)
 }

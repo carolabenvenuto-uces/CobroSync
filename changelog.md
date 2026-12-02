@@ -11,6 +11,10 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.19.0] - 2026-12-02
+- **Revisar** (Cobranzas): la documentación en seguidilla, con el PDF adentro de la pantalla y los datos de la factura al lado. Aprobar u observar pasa sola a la siguiente; filtro por compañía y sucursal; teclas A, O y →. Las que está revisando otra persona no aparecen. "Para revisar y tildar" en Inicio lleva acá.
+- PDF en espera: **Corregir número** (solo Cobranzas). Cambia el número en CobroSync y el nombre en el Drive; si la factura ya está cargada, el PDF se une enseguida y queda anotado en su conversación.
+
 ## [0.18.1] - 2026-11-27
 - **Sucursal + compañías**: en lugar de solo los totales, ahora tiene **Control compañías** con el Resumen, Saldos por compañía y Detalle de facturas de todo el grupo, como Gerencia. No ve Control por sucursal ni Impacto económico.
 - En Control compañías solo mira: las facturas de otras sucursales se abren sin acciones, y el servidor rechaza cualquier cambio que no sea de su sucursal.

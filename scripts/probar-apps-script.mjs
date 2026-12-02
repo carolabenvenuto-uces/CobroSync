@@ -783,6 +783,17 @@ prueba('PDF de una factura de hoy: queda en espera y se marca al unirse', () => 
   esperar(gs('marcarEsperaAsociada', [{ id: e.id, comprobanteId: 'x' }]) === 1, 'no lo marcó')
   esperar(!gs('obtenerDatos').datos.enEspera.some((x) => x.id === e.id), 'sigue en espera después de unirse')
 })
+prueba('Cobranzas corrige el número de un PDF en espera mal tipeado', () => {
+  como('rocamora@svaauto.com.ar')
+  const e = gs('subirEnEspera', 37, 999101, 'orden', '22365', '37-999101 22365 OR.pdf', 'application/pdf', 'AAAA')
+  falla(() => gs('corregirEspera', e.id, 37, 999102), 'Solo Cobranzas')
+  como('auditoria@svaauto.com.ar')
+  falla(() => gs('corregirEspera', e.id, 16, 999102), 'no es de Rocamora')
+  const r = gs('corregirEspera', e.id, 37, 999102)
+  esperar(r.antes === '37-999101' && r.numero === 999102, JSON.stringify(r))
+  const ahora = gs('obtenerDatos').datos.enEspera.find((x) => x.id === e.id)
+  esperar(Number(ahora.numero) === 999102 && Number(ahora.puntoVenta) === 37 && ahora.sucursal === 'Rocamora', 'no guardó el número nuevo')
+})
 prueba('con una Administradora en Usuarios, Ajustes, compañías y planilla son solo suyos', () => {
   fila('Usuarios', ['desarrolladora@svaauto.com.ar', 'Carola', 'Administradora', 'Rocamora'])
   como('desarrolladora@svaauto.com.ar')

@@ -16,6 +16,7 @@ import MisFacturas from './pages/MisFacturas'
 import MiSucursal from './pages/MiSucursal'
 import Pendientes from './pages/Pendientes'
 import Presentar from './pages/Presentar'
+import Revisar from './pages/Revisar'
 import RankingSucursales from './pages/RankingSucursales'
 import Reclamos from './pages/Reclamos'
 import Resumen from './pages/Resumen'
@@ -78,6 +79,7 @@ export default function App() {
         <Route path="companias" element={<SoloAdministradora><Companias /></SoloAdministradora>} />
         <Route path="planilla" element={<SoloAdministradora><UsarPlanilla /></SoloAdministradora>} />
         <Route path="ajustes" element={<SoloAdministradora><Ajustes /></SoloAdministradora>} />
+        <Route path="revisar" element={auditoria(<Revisar />)} />
         <Route path="presentar" element={auditoria(<Presentar />)} />
         <Route path="pedidos" element={auditoria(<Pedidos />)} />
         <Route path="siniestros" element={<Siniestros />} />

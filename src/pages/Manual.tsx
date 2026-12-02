@@ -431,7 +431,7 @@ const SECCIONES: Seccion[] = [
           <li>
             <Pantalla>Revisar</Pantalla>: la documentación que subieron las sucursales, una factura detrás de otra, con el PDF a la
             izquierda y los datos a la derecha. Al aprobar u observar pasa sola a la siguiente; se puede filtrar por compañía o sucursal.
-            Teclas: <strong>A</strong> aprueba, <strong>O</strong> observa, <strong>→</strong> saltea.
+            Teclas: <strong>A</strong> aprueba, <strong>O</strong> observa, <strong>→</strong> saltea. Si un dato está mal se corrige ahí (siniestro y patente), y si un documento es de otra factura, se pasa a la que corresponde.
           </li>
           <li>
             <Pantalla>Presentar</Pantalla>: una fila por compañía con lo aprobado y su vía (mail, plataforma o las dos), tal como está

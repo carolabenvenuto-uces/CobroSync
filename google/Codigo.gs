@@ -951,9 +951,7 @@ function corregirEspera(id, puntoVenta, numero) {
     if (idArchivo) {
       try {
         var archivo = DriveApp.getFileById(idArchivo);
-        var viejo = archivo.getName();
-        var patron = new RegExp('0*' + Number(e.puntoVenta) + '[-\\s._/]+0*' + Number(e.numero) + '(?!\\d)');
-        var nuevo = patron.test(viejo) ? viejo.replace(patron, ahora) : ahora + ' ' + viejo;
+        var nuevo = conOtroNumero_(archivo.getName(), e.puntoVenta, e.numero, puntoVenta, numero);
         archivo.setName(nuevo);
         e.archivo = nuevo;
       } catch (err) {
@@ -964,6 +962,44 @@ function corregirEspera(id, puntoVenta, numero) {
     e.numero = numero;
     escribirFila_(hoja, HOJAS.espera, fila, e);
     return { id: e.id, puntoVenta: puntoVenta, numero: numero, archivo: e.archivo, antes: antes };
+  });
+}
+
+/** El nombre de un archivo con el número de otra factura: "21-29046 OR.pdf" → "21-20946 OR.pdf". */
+function conOtroNumero_(nombre, pvViejo, numViejo, pv, num) {
+  var patron = new RegExp('0*' + Number(pvViejo) + '[-\\s._/]+0*' + Number(numViejo) + '(?!\\d)');
+  var ahora = Number(pv) + '-' + Number(num);
+  return patron.test(nombre) ? nombre.replace(patron, ahora) : ahora + ' ' + nombre;
+}
+
+/**
+ * Cobranzas pasa un documento a la factura que corresponde (la sucursal tipeó mal el número y se
+ * asignó a otra): en el Drive, los archivos van a la carpeta de la otra factura, con su número en el
+ * nombre. Los documentos de cada factura los cambia la aplicación (aplicarCambios). Devuelve los nombres nuevos.
+ */
+function moverArchivosDeDocumento(origenId, destinoId, urls) {
+  var usuario = usuarioActual_();
+  if (usuario.rol !== 'auditoria') throw new Error('Solo Cobranzas pasa documentos de una factura a otra.');
+  var hoja = SpreadsheetApp.getActive().getSheetByName(HOJAS.comprobantes.nombre);
+  var filaO = buscarFila_(hoja, origenId);
+  var filaD = buscarFila_(hoja, destinoId);
+  if (!filaO || !filaD) throw new Error('No se encontró la factura.');
+  var origen = leerFila_(hoja, filaO);
+  var destino = leerFila_(hoja, filaD);
+  var carpeta = carpetaDeComprobante_(destino);
+  return (urls || []).map(function (url) {
+    var id = (String(url || '').match(/[-\w]{25,}/) || [])[0];
+    if (!id) return { url: url, archivo: '' };
+    try {
+      var archivo = DriveApp.getFileById(id);
+      archivo.moveTo(carpeta);
+      var nombre = conOtroNumero_(archivo.getName(), origen.puntoVenta, origen.numero, destino.puntoVenta, destino.numero);
+      archivo.setName(nombre);
+      return { url: url, archivo: nombre };
+    } catch (err) {
+      console.warn('No se pudo mover ' + url + ': ' + err);
+      return { url: url, archivo: '' };
+    }
   });
 }
 

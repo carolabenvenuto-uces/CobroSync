@@ -794,6 +794,15 @@ prueba('Cobranzas corrige el número de un PDF en espera mal tipeado', () => {
   const ahora = gs('obtenerDatos').datos.enEspera.find((x) => x.id === e.id)
   esperar(Number(ahora.numero) === 999102 && Number(ahora.puntoVenta) === 37 && ahora.sucursal === 'Rocamora', 'no guardó el número nuevo')
 })
+prueba('solo Cobranzas pasa los archivos de un documento a otra factura', () => {
+  como('auditoria@svaauto.com.ar')
+  const [o, d] = gs('obtenerDatos').datos.comprobantes.filter((x) => x.tipo === 'FC')
+  como('rocamora@svaauto.com.ar')
+  falla(() => gs('moverArchivosDeDocumento', o.id, d.id, []), 'Solo Cobranzas')
+  como('auditoria@svaauto.com.ar')
+  esperar(Array.isArray(gs('moverArchivosDeDocumento', o.id, d.id, ['https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/view'])), 'no respondió')
+  esperar(vm.runInContext("conOtroNumero_('21-20293 104-4-153261 OR.pdf', 21, 20293, 21, 20893)", contexto) === '21-20893 104-4-153261 OR.pdf', 'no cambió el número del nombre')
+})
 prueba('con una Administradora en Usuarios, Ajustes, compañías y planilla son solo suyos', () => {
   fila('Usuarios', ['desarrolladora@svaauto.com.ar', 'Carola', 'Administradora', 'Rocamora'])
   como('desarrolladora@svaauto.com.ar')

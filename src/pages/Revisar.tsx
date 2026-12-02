@@ -5,7 +5,7 @@ import { EncabezadoPagina } from '../components/ui/Card'
 import { claseSelect } from '../components/ui/Estados'
 import { useApp } from '../context/AppContext'
 import { atendidaPorOtra } from '../domain/pedidos'
-import { aprobar, documentosDe, linkVistaPrevia, nombreDocumento, observar, paraRevisar } from '../domain/revision'
+import { aprobar, cambiarDatos, documentosDe, linkVistaPrevia, nombreDocumento, noSePuedeMover, observar, paraRevisar } from '../domain/revision'
 import { calcularSemaforo, MOTIVOS_OBSERVACION, NOMBRE_ESTADO_DOCUMENTO } from '../domain/semaforo'
 import type { Comprobante, TipoDocumento } from '../domain/tipos'
 import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
@@ -42,6 +42,107 @@ function vistasDe(c: Comprobante): Vista[] {
     })
 }
 
+/** Cobranzas corrige el siniestro y la patente. */
+function EditarDatos({ c, onListo }: { c: Comprobante; onListo: () => void }) {
+  const { actualizarComprobante, registrarEvento } = useApp()
+  const [siniestro, setSiniestro] = useState(c.siniestro)
+  const [patente, setPatente] = useState(c.patente)
+  function guardar() {
+    const r = cambiarDatos(c, siniestro, patente)
+    if (r) {
+      actualizarComprobante(c.id, r.campos)
+      registrarEvento(c.id, r.evento.tipo, r.evento.texto)
+    }
+    onListo()
+  }
+  return (
+    <div className="mt-3 space-y-2">
+      {(
+        [
+          ['Siniestro', siniestro, setSiniestro],
+          ['Patente', patente, setPatente],
+        ] as const
+      ).map(([t, v, set]) => (
+        <label key={t} className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+          {t}
+          <input
+            value={v}
+            onChange={(e) => set(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && guardar()}
+            className={`${claseSelect} mt-1 w-full font-normal normal-case tracking-normal text-slate-900`}
+          />
+        </label>
+      ))}
+      <div className="flex gap-2">
+        <button type="button" onClick={guardar} className="flex-1 rounded-lg bg-marca px-3 py-1.5 text-xs font-semibold text-white hover:bg-marca-oscuro">
+          Guardar
+        </button>
+        <button type="button" onClick={onListo} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+          Cancelar
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** El documento era de otra factura (número mal tipeado): pasa a la que corresponde, también en el Drive. */
+function PasarAOtraFactura({ c, tipo, onListo }: { c: Comprobante; tipo: TipoDocumento; onListo: () => void }) {
+  const { datos, moverDocumento } = useApp()
+  const [texto, setTexto] = useState('')
+  const [error, setError] = useState('')
+  const [moviendo, setMoviendo] = useState(false)
+  const m = texto.trim().match(/^0*(\d{1,5})\s*[-\s._/]\s*0*(\d{1,8})$/)
+  const destino = m ? datos?.comprobantes.find((x) => x.tipo === c.tipo && x.puntoVenta === Number(m[1]) && x.numero === Number(m[2])) : undefined
+  const motivo = m ? noSePuedeMover(c, destino, tipo) : null
+  const cia = destino ? datos?.aseguradoras.find((a) => a.id === destino.aseguradoraId)?.nombre : ''
+  async function pasar() {
+    if (!destino || motivo) return
+    setMoviendo(true)
+    setError('')
+    try {
+      await moverDocumento(c.id, tipo, destino.id)
+      onListo()
+    } catch (e) {
+      setError((e as Error).message)
+      setMoviendo(false)
+    }
+  }
+  return (
+    <div className="mt-2 space-y-2 rounded-md bg-slate-50 p-2">
+      <input
+        autoFocus
+        value={texto}
+        onChange={(e) => setTexto(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') void pasar()
+          if (e.key === 'Escape') onListo()
+        }}
+        placeholder="Número de la factura, por ejemplo 21-20893"
+        className={`${claseSelect} w-full`}
+        aria-label="Número de la factura que corresponde"
+      />
+      {m && (motivo ? (
+        <p className="text-xs font-semibold text-red-800">{motivo}</p>
+      ) : destino && (
+        <p className="text-xs text-slate-600">
+          <strong>{formatoComprobante(destino)}</strong> · {cia} · {destino.sucursal}
+          {destino.siniestro ? ` · Siniestro ${destino.siniestro}` : ''}
+        </p>
+      ))}
+      {error && <p className="text-xs font-semibold text-red-800">{error}</p>}
+      <div className="flex gap-2">
+        <button type="button" disabled={!destino || !!motivo || moviendo} onClick={() => void pasar()} className="flex-1 rounded-lg bg-marca px-3 py-1.5 text-xs font-semibold text-white hover:bg-marca-oscuro disabled:opacity-50">
+          {moviendo ? 'Pasando…' : 'Pasar a esa factura'}
+        </button>
+        <button type="button" onClick={onListo} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+          Cancelar
+        </button>
+      </div>
+      <p className="text-[11px] text-slate-500">Acá queda observado para que la sucursal suba el correcto.</p>
+    </div>
+  )
+}
+
 /**
  * Cobranzas: revisar la documentación en seguidilla. El PDF a la izquierda, los datos de la factura a la
  * derecha; al aprobar u observar pasa sola a la siguiente (de la más vieja a la más nueva).
@@ -58,6 +159,8 @@ export default function Revisar() {
   const [observando, setObservando] = useState(false)
   const [motivo, setMotivo] = useState('')
   const [tipoObservado, setTipoObservado] = useState<TipoDocumento>('factura')
+  const [editando, setEditando] = useState(false)
+  const [pasando, setPasando] = useState<TipoDocumento | null>(null)
 
   const enRevision = useMemo(
     () => (datos?.comprobantes ?? []).filter((c) => calcularSemaforo(c, hoy).etapa === 'en_revision'),
@@ -98,6 +201,8 @@ export default function Revisar() {
     setVistaElegida('')
     setObservando(false)
     setMotivo('')
+    setEditando(false)
+    setPasando(null)
   }, [c?.id])
 
   function siguiente(id: string) {
@@ -223,9 +328,16 @@ export default function Revisar() {
             <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm">
               <div className="flex items-baseline justify-between gap-2">
                 <h2 className="text-lg font-extrabold">{formatoComprobante(c)}</h2>
-                <button type="button" onClick={() => abrirLegajo(c.id)} className="text-xs font-semibold text-marca hover:underline">
-                  Ver legajo
-                </button>
+                <span className="flex gap-3">
+                  {!editando && (
+                    <button type="button" onClick={() => setEditando(true)} className="text-xs font-semibold text-marca hover:underline">
+                      Corregir datos
+                    </button>
+                  )}
+                  <button type="button" onClick={() => abrirLegajo(c.id)} className="text-xs font-semibold text-marca hover:underline">
+                    Ver legajo
+                  </button>
+                </span>
               </div>
               <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2">
                 {[
@@ -242,6 +354,7 @@ export default function Revisar() {
                   </div>
                 ))}
               </dl>
+              {editando && <EditarDatos c={c} onListo={() => setEditando(false)} />}
             </div>
 
             <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm">
@@ -261,6 +374,17 @@ export default function Revisar() {
                     {d.origen === 'varios-automatico' && d.estado === 'en_revision' && (
                       <div className="text-[11px] font-semibold text-amber-800">Asignado por el número del nombre: revisá que corresponda</div>
                     )}
+                    {d.estado === 'en_revision' &&
+                      (pasando === d.tipo ? (
+                        <PasarAOtraFactura c={c} tipo={d.tipo} onListo={() => {
+                          setPasando(null)
+                          setVistaElegida('')
+                        }} />
+                      ) : (
+                        <button type="button" onClick={() => setPasando(d.tipo)} className="text-[11px] font-semibold text-marca hover:underline">
+                          Es de otra factura
+                        </button>
+                      ))}
                   </li>
                 ))}
               </ul>

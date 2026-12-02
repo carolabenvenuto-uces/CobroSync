@@ -22,7 +22,7 @@ import { useApp } from '../context/AppContext'
 import { cambiosPorErrorCorregido, cambiosPorRespuesta, estadoReclamo, finDeEspera, NOMBRE_ESTADO_RECLAMO, NOMBRE_RESPUESTA } from '../domain/reclamos'
 import { atendidaPorOtra } from '../domain/pedidos'
 import { PedidosLegajo } from './PedidosLegajo'
-import { aprobar as aprobarDocumentos, loSubioQuienRevisa, observar as observarDocumento, paraRevisar as paraRevisarDe } from '../domain/revision'
+import { aprobar as aprobarDocumentos, cambiarDatos, loSubioQuienRevisa, observar as observarDocumento, paraRevisar as paraRevisarDe } from '../domain/revision'
 import { SacarFoto } from './SacarFoto'
 import {
   calcularSemaforo,
@@ -131,14 +131,10 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
   const [siniestroEdit, setSiniestroEdit] = useState('')
   const [patenteEdit, setPatenteEdit] = useState('')
   function guardarDatos() {
-    const siniestro = limpiarSiniestro(siniestroEdit)
-    const patente = patenteEdit.trim().toUpperCase()
-    const cambios: Partial<Comprobante> = {}
-    if (siniestro !== c.siniestro) cambios.siniestro = siniestro
-    if (patente !== c.patente) cambios.patente = patente
-    if (Object.keys(cambios).length) {
-      actualizarComprobante(c.id, cambios)
-      registrarEvento(c.id, 'mensaje', [cambios.siniestro !== undefined && `Siniestro: ${siniestro || 'sin dato'}`, cambios.patente !== undefined && `Patente: ${patente || 'sin dato'}`].filter(Boolean).join(' · '))
+    const r = cambiarDatos(c, siniestroEdit, patenteEdit)
+    if (r) {
+      actualizarComprobante(c.id, r.campos)
+      registrarEvento(c.id, r.evento.tipo, r.evento.texto)
     }
     setEditandoDatos(false)
   }

@@ -681,6 +681,21 @@ prueba('cada hora se completan Drive, Presentación, Cobro y la X de Anula en Di
   esperar(f.at(-1).slice(8).every((v) => v === ''), 'tocó una fila de otra sucursal')
   esperar(gs('actualizarPlanillaDeControl') === 0, 'la segunda vez volvió a escribir')
 })
+prueba('el siniestro que corrige Cobranzas también se corrige en Diario', () => {
+  const c = enDiario[0]
+  const i = 1
+  diario.filas[i][6] = 'MAL ESCRITO'
+  como('auditoria@svaauto.com.ar')
+  gs('aplicarCambios', [{ id: c.id, campos: { siniestro: '104-4-999999' } }, { id: c.id, evento: { tipo: 'mensaje', texto: 'Siniestro: 104-4-999999' } }])
+  gs('actualizarPlanillaDeControl')
+  esperar(String(diario.filas[i][6]).replace(/^'/, '') === '104-4-999999', `quedó ${diario.filas[i][6]}`)
+  // Sin corrección de Cobranzas, lo escrito a mano no se pisa
+  const otra = enDiario[1]
+  diario.filas[2][6] = 'A MANO'
+  gs('actualizarPlanillaDeControl')
+  esperar(diario.filas[2][6] === 'A MANO' || !guardadoSiniestro(otra), 'pisó un siniestro escrito a mano')
+})
+const guardadoSiniestro = (c) => comprobantesGuardados().find((x) => x.id === c.id)?.siniestro
 prueba('CobroSync trae solo las facturas nuevas que se anotaron en la planilla (y no las duplica)', () => {
   como('auditoria@svaauto.com.ar')
   diario.appendRow(['10-11-26', '7777777', 'Rocamora', 'FC E', '35 - 00099999', 'Compañía Nueva', '029-9-1', '1.234,50', '11-11-26', '', '', '', '', '', 'P. Pend.', ''])

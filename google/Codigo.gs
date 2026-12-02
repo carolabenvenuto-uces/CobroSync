@@ -1797,7 +1797,9 @@ function completarDiario_(libro) {
       valores[i][j] = valor;
       cambios++;
     };
-    poner(COLUMNAS_DIARIO.siniestro, c.siniestro, 'texto', true);
+    // El siniestro se completa si la celda está vacía; si Cobranzas lo corrigió en CobroSync, se reemplaza
+    var siniestroCorregido = (c.eventos || []).some(function (e) { return e.area === 'auditoria' && /^Siniestro: /.test(e.texto || ''); });
+    poner(COLUMNAS_DIARIO.siniestro, c.siniestro, 'texto', !siniestroCorregido);
     if (c.tipo === 'FC') {
       poner(COLUMNAS_DIARIO.drive, c.fechaAprobacion, 'fecha');
       poner(COLUMNAS_DIARIO.presentacion, c.fechaPresentacion, 'fecha');

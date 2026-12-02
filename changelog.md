@@ -14,6 +14,7 @@ Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts
 ## [0.19.4] - 2026-12-02
 - Al **corregir el siniestro** (en Revisar o en el legajo), los PDF de la factura cambian el siniestro en el nombre, en el Drive y en CobroSync.
 - Ajustes → **Nombres de los PDF** (administradora): los PDF que ya estaban subidos toman el número de factura y el siniestro del legajo, en el Drive y en CobroSync. Primero se revisa (cuántos y ejemplos) y después se corrige. Los que comparten varias facturas del siniestro mantienen el número.
+- Planilla de control: el siniestro que **corrige Cobranzas** en CobroSync también se reemplaza en la columna Siniestro del Diario (hasta ahora solo se completaba si estaba vacía).
 - Revisar: antes de mostrar una factura, CobroSync la **toma en el servidor**. Si otra persona de Cobranzas ya la está viendo, pasa sola a la siguiente; si las dos llegan a la vez, solo una la toma. Al pasar a otra, se libera.
 
 ## [0.19.3] - 2026-12-02

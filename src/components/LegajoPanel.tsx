@@ -22,6 +22,7 @@ import { useApp } from '../context/AppContext'
 import { cambiosPorErrorCorregido, cambiosPorRespuesta, estadoReclamo, finDeEspera, NOMBRE_ESTADO_RECLAMO, NOMBRE_RESPUESTA } from '../domain/reclamos'
 import { atendidaPorOtra } from '../domain/pedidos'
 import { PedidosLegajo } from './PedidosLegajo'
+import { aprobar as aprobarDocumentos, loSubioQuienRevisa, observar as observarDocumento, paraRevisar as paraRevisarDe } from '../domain/revision'
 import { SacarFoto } from './SacarFoto'
 import {
   calcularSemaforo,
@@ -376,35 +377,25 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
     registrarEvento(c.id, 'mensaje', `Quitó ${NOMBRE_DOCUMENTO[tipo].toLowerCase()} subida por error${anterior?.archivo ? ` (${anterior.archivo})` : ''}`)
   }
 
-  // ── Cobranzas: revisar y tildar ──
+  // ── Cobranzas: revisar y tildar (lo mismo que en Revisar) ──
   function aprobar(tipos: TipoDocumento[]) {
-    const todos = documentos.every((d) => d.estado === 'ok' || tipos.includes(d.tipo))
-    guardarDocumentos(
-      documentos.map((d): Documento => (tipos.includes(d.tipo) ? { ...d, estado: 'ok', motivo: undefined } : d)),
-      // La fecha que va a la columna "Drive" de la planilla: cuando Cobranzas aprueba todo
-      todos ? { fechaAprobacion: hoy } : {},
-    )
-    registrarEvento(
-      c.id,
-      'mensaje',
-      esNc ? 'PDF de la nota de crédito aprobado' : todos ? 'Documentación revisada y aprobada: lista para presentar' : `Aprobado: ${tipos.map((t) => NOMBRE_DOCUMENTO[t].toLowerCase()).join(', ')}`,
-    )
+    const r = aprobarDocumentos(c, tipos, hoy)
+    actualizarComprobante(c.id, r.campos)
+    registrarEvento(c.id, r.evento.tipo, r.evento.texto)
   }
   function observar(tipo: TipoDocumento) {
     if (!motivo) return
-    guardarDocumentos(
-      documentos.map((d): Documento => (d.tipo === tipo ? { ...d, estado: 'observado', motivo } : d)),
-      { fechaAprobacion: null },
-    )
-    registrarEvento(c.id, 'rechazo', `Observado: ${NOMBRE_DOCUMENTO[tipo].toLowerCase()} (${motivo.toLowerCase()}). Por favor, volver a subir.`)
+    const r = observarDocumento(c, tipo, motivo)
+    actualizarComprobante(c.id, r.campos)
+    registrarEvento(c.id, r.evento.tipo, r.evento.texto)
     setObservando(null)
   }
   // Quién sube documentos: la sucursal, y Cobranzas cuando la factura es de su propia sucursal
   // (ellas mismas escanean). Lo que sube una persona de Cobranzas lo aprueba otra.
   const subeDocs = rol === 'sucursal' || (rol === 'auditoria' && !!sucursalPropia && normalizarSucursal(c.sucursal) === normalizarSucursal(sucursalPropia))
   // Lo que escaneó una persona de Cobranzas lo aprueba otra; la administradora sí puede aprobar lo suyo
-  const lohizoYo = (d: Documento) => rol === 'auditoria' && !administradora && d.estado === 'en_revision' && d.subidoPor === usuario
-  const paraRevisar = documentos.filter((d) => d.estado === 'en_revision' && !lohizoYo(d)).map((d) => d.tipo)
+  const lohizoYo = (d: Documento) => rol === 'auditoria' && loSubioQuienRevisa(d, usuario, administradora)
+  const paraRevisar = rol === 'auditoria' ? paraRevisarDe(c, usuario, administradora) : []
 
   function presentar() {
     actualizarComprobante(c.id, {

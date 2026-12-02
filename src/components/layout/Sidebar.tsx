@@ -8,6 +8,7 @@ import {
   BarChart3,
   Building2,
   ClipboardList,
+  FileCheck,
   FileText,
   FolderOpen,
   HandCoins,
@@ -39,7 +40,7 @@ interface ItemMenu {
   ruta: string
   etiqueta: string
   icono: ComponentType<{ className?: string }>
-  contador?: 'pendientes' | 'alertas' | 'reclamos' | 'presentar' | 'resolver' | 'pedidos'
+  contador?: 'pendientes' | 'alertas' | 'reclamos' | 'revisar' | 'presentar' | 'resolver' | 'pedidos'
   /** solo la ve la administradora (Ajustes) */
   soloAdministradora?: boolean
   /** solo si la persona de Cobranzas tiene una sucursal propia (Mi sucursal) */
@@ -65,13 +66,14 @@ const MENUS: Record<Rol, { titulo: string; items: ItemMenu[] }[]> = {
     },
     { titulo: 'Detalle', items: [{ ruta: '/app/control-diario', etiqueta: 'Detalle de facturas', icono: FileText }] },
   ],
-  // Cobranzas: 7 lugares. Lo que antes eran pantallas sueltas ahora son solapas (ver Solapas.tsx)
+  // Cobranzas: 8 lugares. Lo que antes eran pantallas sueltas ahora son solapas (ver Solapas.tsx)
   auditoria: [
     {
       titulo: '',
       items: [
         { ruta: '/app', etiqueta: 'Inicio', icono: LayoutDashboard, contador: 'alertas' },
         { ruta: '/app/control-diario', etiqueta: 'Control diario', icono: FileText },
+        { ruta: '/app/revisar', etiqueta: 'Revisar', icono: FileCheck, contador: 'revisar' },
         { ruta: '/app/presentar', etiqueta: 'Presentar', icono: Send, contador: 'presentar' },
         { ruta: '/app/pendientes', etiqueta: 'Seguimiento', icono: Megaphone, contador: 'pendientes' },
         // Solo si la persona de Cobranzas tiene una sucursal propia en Usuarios (ellas escanean lo suyo)
@@ -111,7 +113,7 @@ export function Sidebar({ abierto, onCerrar }: { abierto: boolean; onCerrar: () 
   const [soporte, setSoporte] = useState(false)
 
   const contadores = useMemo(() => {
-    if (!datos) return { pendientes: 0, alertas: 0, reclamos: 0, presentar: 0, resolver: 0, pedidos: 0 }
+    if (!datos) return { pendientes: 0, alertas: 0, reclamos: 0, revisar: 0, presentar: 0, resolver: 0, pedidos: 0 }
     const sectores = calcularAvisos(comprobantes, hoy)
     return {
       // En la sucursal, "Mis facturas" cuenta lo que tiene tareas: para subir y rechazos u observaciones
@@ -128,6 +130,7 @@ export function Sidebar({ abierto, onCerrar }: { abierto: boolean; onCerrar: () 
         const e = estadoReclamo(c, hoy)
         return e !== null && RECLAMO_PARA_ACTUAR.includes(e)
       }).length,
+      revisar: comprobantes.filter((c) => calcularSemaforo(c, hoy).etapa === 'en_revision').length,
       presentar: comprobantes.filter((c) => c.tipo === 'FC' && (c.reenviar || calcularSemaforo(c, hoy).etapa === 'pres_pendiente')).length,
       pedidos: pedidosAbiertos(comprobantes, hoy).length,
       resolver: paraResolver(comprobantes, hoy).length,

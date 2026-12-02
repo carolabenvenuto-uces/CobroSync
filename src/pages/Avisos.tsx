@@ -139,7 +139,7 @@ export function calcularAvisos(comprobantes: Comprobante[], hoy: string): Sector
           descripcion: 'La sucursal subió la factura y la orden firmada',
           icono: FileCheck,
           facturas: comprobantes.filter((c) => etapa(c) === 'en_revision'),
-          ruta: '/app/control-diario?estado=En revisión',
+          ruta: '/app/revisar',
         },
         {
           clave: 'presentar',

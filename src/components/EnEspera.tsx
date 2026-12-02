@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronUp, Clock, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronUp, Clock, Pencil, Trash2 } from 'lucide-react'
+import { claseSelect } from './ui/Estados'
 import { useApp } from '../context/AppContext'
 import { DIAS_ESPERA_REVISAR } from '../domain/espera'
 import type { DocumentoEnEspera, Sucursal } from '../domain/tipos'
@@ -8,9 +9,56 @@ import { formatoFecha } from '../lib/formato'
 
 const NOMBRE_TIPO: Record<DocumentoEnEspera['tipo'], string> = { factura: 'Factura', orden: 'Orden firmada', documentacion: 'Factura y orden', nc: 'Nota de crédito' }
 
-function Lista({ lista, conSucursal }: { lista: DocumentoEnEspera[]; conSucursal: boolean }) {
+/** Cobranzas corrige un número mal tipeado: el PDF se une a su factura si ya está cargada. */
+function CorregirNumero({ e, onListo }: { e: DocumentoEnEspera; onListo: () => void }) {
+  const { corregirEspera } = useApp()
+  const [texto, setTexto] = useState(`${e.puntoVenta}-${e.numero}`)
+  const [error, setError] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  async function guardar() {
+    const m = texto.trim().match(/^0*(\d{1,5})\s*[-\s._/]\s*0*(\d{1,8})$/)
+    if (!m) {
+      setError('Escribí el número completo, por ejemplo 21-20946.')
+      return
+    }
+    setGuardando(true)
+    setError('')
+    try {
+      await corregirEspera(e.id, Number(m[1]), Number(m[2]))
+      onListo()
+    } catch (err) {
+      setError((err as Error).message)
+      setGuardando(false)
+    }
+  }
+  return (
+    <span className="flex w-full flex-wrap items-center gap-2">
+      <input
+        autoFocus
+        value={texto}
+        onChange={(x) => setTexto(x.target.value)}
+        onKeyDown={(x) => {
+          if (x.key === 'Enter') void guardar()
+          if (x.key === 'Escape') onListo()
+        }}
+        className={`${claseSelect} w-36`}
+        aria-label="Número correcto"
+      />
+      <button type="button" disabled={guardando} onClick={() => void guardar()} className="rounded-md bg-marca px-2.5 py-1 text-xs font-semibold text-white hover:bg-marca-oscuro disabled:opacity-50">
+        {guardando ? 'Guardando…' : 'Guardar'}
+      </button>
+      <button type="button" onClick={onListo} className="text-xs font-semibold text-slate-500 hover:text-slate-700">
+        Cancelar
+      </button>
+      {error && <span className="text-xs font-semibold text-red-800">{error}</span>}
+    </span>
+  )
+}
+
+function Lista({ lista, conSucursal, corrige = false }: { lista: DocumentoEnEspera[]; conSucursal: boolean; corrige?: boolean }) {
   const { hoy, descartarEspera } = useApp()
   const [quitando, setQuitando] = useState<string | null>(null)
+  const [corrigiendo, setCorrigiendo] = useState<string | null>(null)
   return (
     <ul className="mt-2 divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white text-sm">
       {[...lista]
@@ -35,7 +83,15 @@ function Lista({ lista, conSucursal }: { lista: DocumentoEnEspera[]; conSucursal
                   </span>
                 )}
               </span>
+              {corrigiendo === e.id ? (
+                <CorregirNumero e={e} onListo={() => setCorrigiendo(null)} />
+              ) : (
               <span className="flex items-center gap-3 text-xs">
+                {corrige && (
+                  <button type="button" onClick={() => setCorrigiendo(e.id)} className="inline-flex items-center gap-1 font-semibold text-marca hover:underline">
+                    <Pencil className="h-3.5 w-3.5" /> Corregir número
+                  </button>
+                )}
                 {e.url && (
                   <a href={e.url} target="_blank" rel="noreferrer" className="font-semibold text-marca hover:underline">
                     Ver PDF
@@ -57,6 +113,7 @@ function Lista({ lista, conSucursal }: { lista: DocumentoEnEspera[]; conSucursal
                   <Trash2 className="h-3.5 w-3.5" /> Quitar
                 </button>
               </span>
+              )}
             </li>
           )
         })}
@@ -85,7 +142,7 @@ export function EnEsperaAuditoria() {
         </span>
         {abierta ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
       </button>
-      {abierta && <Lista lista={lista} conSucursal />}
+      {abierta && <Lista lista={lista} conSucursal corrige />}
     </div>
   )
 }

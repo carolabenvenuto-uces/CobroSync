@@ -1,0 +1,313 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Check, ChevronRight, ExternalLink, FileText } from 'lucide-react'
+import { EncabezadoPagina } from '../components/ui/Card'
+import { claseSelect } from '../components/ui/Estados'
+import { useApp } from '../context/AppContext'
+import { atendidaPorOtra } from '../domain/pedidos'
+import { aprobar, documentosDe, linkVistaPrevia, nombreDocumento, observar, paraRevisar } from '../domain/revision'
+import { calcularSemaforo, MOTIVOS_OBSERVACION, NOMBRE_ESTADO_DOCUMENTO } from '../domain/semaforo'
+import type { Comprobante, TipoDocumento } from '../domain/tipos'
+import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
+
+const COLOR_ESTADO: Record<string, string> = {
+  ok: 'text-teal-700',
+  en_revision: 'text-sky-700',
+  observado: 'text-orange-700',
+  faltante: 'text-slate-500',
+}
+
+/** Un PDF para mostrar: cada documento (y cada página, si se subió en varias). */
+interface Vista {
+  clave: string
+  tipo: TipoDocumento
+  titulo: string
+  archivo?: string
+  url?: string
+}
+
+function vistasDe(c: Comprobante): Vista[] {
+  return documentosDe(c)
+    .filter((d) => d.estado !== 'faltante')
+    .flatMap((d): Vista[] => {
+      const nombre = nombreDocumento(c, d.tipo)
+      const partes = d.adjuntos && d.adjuntos.length > 1 ? d.adjuntos : [{ archivo: d.archivo ?? '', url: d.url }]
+      return partes.map((p, i) => ({
+        clave: `${d.tipo}-${i}`,
+        tipo: d.tipo,
+        titulo: partes.length > 1 ? `${nombre} · ${i + 1}` : nombre,
+        archivo: p.archivo,
+        url: p.url,
+      }))
+    })
+}
+
+/**
+ * Cobranzas: revisar la documentación en seguidilla. El PDF a la izquierda, los datos de la factura a la
+ * derecha; al aprobar u observar pasa sola a la siguiente (de la más vieja a la más nueva).
+ * Teclas: A aprueba, O observa, → saltea.
+ */
+export default function Revisar() {
+  const { datos, hoy, usuario, administradora, actualizarComprobante, registrarEvento, abrirLegajo } = useApp()
+  const [compania, setCompania] = useState('')
+  const [sucursal, setSucursal] = useState('')
+  // Las que ya se revisaron (o saltearon) en esta pasada
+  const [hechas, setHechas] = useState<string[]>([])
+  const [salteadas, setSalteadas] = useState<string[]>([])
+  const [vistaElegida, setVistaElegida] = useState('')
+  const [observando, setObservando] = useState(false)
+  const [motivo, setMotivo] = useState('')
+  const [tipoObservado, setTipoObservado] = useState<TipoDocumento>('factura')
+
+  const enRevision = useMemo(
+    () => (datos?.comprobantes ?? []).filter((c) => calcularSemaforo(c, hoy).etapa === 'en_revision'),
+    [datos, hoy],
+  )
+  // Las que subió una persona de Cobranzas las aprueba otra; las que está revisando otra, quedan para ella
+  const lasSubisteVos = enRevision.filter((c) => paraRevisar(c, usuario, administradora).length === 0).length
+  const disponibles = enRevision.filter((c) => paraRevisar(c, usuario, administradora).length > 0 && !atendidaPorOtra(c, usuario))
+  const lasRevisaOtra = enRevision.filter((c) => atendidaPorOtra(c, usuario)).length
+
+  const cola = useMemo(
+    () =>
+      disponibles
+        .filter((c) => !hechas.includes(c.id))
+        .filter((c) => !compania || c.aseguradoraId === compania)
+        .filter((c) => !sucursal || c.sucursal === sucursal)
+        // Las salteadas, al final
+        .sort((a, b) => Number(salteadas.includes(a.id)) - Number(salteadas.includes(b.id)) || a.fecha.localeCompare(b.fecha)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [enRevision, hechas, salteadas, compania, sucursal, usuario, administradora],
+  )
+  const c = cola[0]
+  const aseguradora = c ? datos?.aseguradoras.find((a) => a.id === c.aseguradoraId) : undefined
+  const vistas = c ? vistasDe(c) : []
+  const vista = vistas.find((v) => v.clave === vistaElegida) ?? vistas.find((v) => documentosDe(c!).find((d) => d.tipo === v.tipo)?.estado === 'en_revision') ?? vistas[0]
+  const revisables = c ? paraRevisar(c, usuario, administradora) : []
+
+  // Que dos personas de Cobranzas no revisen la misma factura a la vez (igual que al abrir el legajo)
+  useEffect(() => {
+    if (!c) return
+    actualizarComprobante(c.id, { atendiendo: { por: usuario, hasta: new Date(Date.now() + 15 * 60_000).toISOString() } })
+    return () => actualizarComprobante(c.id, { atendiendo: null })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c?.id])
+
+  // Al pasar a otra factura, se empieza por su primer documento para revisar
+  useEffect(() => {
+    setVistaElegida('')
+    setObservando(false)
+    setMotivo('')
+  }, [c?.id])
+
+  function siguiente(id: string) {
+    setHechas((h) => [...h, id])
+  }
+  function aprobarTodo() {
+    if (!c || !revisables.length) return
+    const r = aprobar(c, revisables, hoy)
+    actualizarComprobante(c.id, r.campos)
+    registrarEvento(c.id, r.evento.tipo, r.evento.texto)
+    siguiente(c.id)
+  }
+  function empezarObservacion() {
+    if (!c) return
+    setTipoObservado(vista && revisables.includes(vista.tipo) ? vista.tipo : revisables[0])
+    setObservando(true)
+  }
+  function confirmarObservacion() {
+    if (!c || !motivo) return
+    const r = observar(c, tipoObservado, motivo)
+    actualizarComprobante(c.id, r.campos)
+    registrarEvento(c.id, r.evento.tipo, r.evento.texto)
+    siguiente(c.id)
+  }
+  function saltear() {
+    if (!c) return
+    setSalteadas((s) => [...s.filter((x) => x !== c.id), c.id])
+  }
+
+  // Teclas (salvo mientras se elige un motivo o se escribe)
+  useEffect(() => {
+    function tecla(e: KeyboardEvent) {
+      const t = e.target as HTMLElement
+      if (['INPUT', 'SELECT', 'TEXTAREA'].includes(t.tagName) || e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key === 'a' || e.key === 'A') aprobarTodo()
+      else if (e.key === 'o' || e.key === 'O') empezarObservacion()
+      else if (e.key === 'ArrowRight') saltear()
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  })
+
+  const companias = [...new Set(disponibles.map((x) => x.aseguradoraId))]
+    .map((id) => datos?.aseguradoras.find((a) => a.id === id))
+    .filter((a): a is NonNullable<typeof a> => !!a)
+    .sort((a, b) => a.nombre.localeCompare(b.nombre))
+  const sucursales = [...new Set(disponibles.map((x) => x.sucursal))].sort()
+  const paraPresentar = (datos?.comprobantes ?? []).filter((x) => x.tipo === 'FC' && calcularSemaforo(x, hoy).etapa === 'pres_pendiente').length
+  const aclaraciones = [
+    lasSubisteVos > 0 && `${lasSubisteVos} ${lasSubisteVos === 1 ? 'la subió' : 'las subió'} Cobranzas: ${lasSubisteVos === 1 ? 'la aprueba' : 'las aprueba'} otra persona`,
+    lasRevisaOtra > 0 && `${lasRevisaOtra} ${lasRevisaOtra === 1 ? 'la está revisando' : 'las está revisando'} otra persona`,
+  ].filter(Boolean)
+
+  return (
+    <>
+      <EncabezadoPagina
+        titulo="Revisar documentación"
+        subtitulo={c ? `${cola.length === 1 ? 'Queda 1' : `Quedan ${cola.length}`} · A aprueba, O observa, → saltea` : undefined}
+        acciones={
+          <div className="flex flex-wrap gap-2">
+            <select value={compania} onChange={(e) => setCompania(e.target.value)} className={claseSelect} aria-label="Compañía">
+              <option value="">Todas las compañías</option>
+              {companias.map((a) => (
+                <option key={a.id} value={a.id}>{a.nombre}</option>
+              ))}
+            </select>
+            <select value={sucursal} onChange={(e) => setSucursal(e.target.value)} className={claseSelect} aria-label="Sucursal">
+              <option value="">Todas las sucursales</option>
+              {sucursales.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          </div>
+        }
+      />
+      {aclaraciones.length > 0 && <p className="-mt-2 mb-3 text-xs text-slate-500">{aclaraciones.join(' · ')}</p>}
+
+      {!c ? (
+        <div className="rounded-lg border border-slate-200 bg-white px-5 py-8 text-center text-sm">
+          <p className="font-semibold">No queda nada para revisar{compania || sucursal ? ' con este filtro' : ''}.</p>
+          {paraPresentar > 0 && (
+            <Link to="/app/presentar" className="mt-3 inline-flex items-center gap-1 font-semibold text-marca hover:underline">
+              Ir a Presentar ({paraPresentar}) <ChevronRight className="h-4 w-4" />
+            </Link>
+          )}
+        </div>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+          {/* El PDF */}
+          <div className="flex min-h-[70vh] flex-col overflow-hidden rounded-lg border border-slate-200 bg-white">
+            <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 px-2 py-1.5">
+              {vistas.map((v) => (
+                <button
+                  key={v.clave}
+                  type="button"
+                  onClick={() => setVistaElegida(v.clave)}
+                  className={`rounded-md px-2.5 py-1 text-xs font-semibold ${v.clave === vista?.clave ? 'bg-noche text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                >
+                  {v.titulo}
+                </button>
+              ))}
+              {vista?.archivo && <span className="ml-auto truncate px-2 text-xs text-slate-500">{vista.archivo}</span>}
+              {vista?.url && (
+                <a href={vista.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 px-2 text-xs font-semibold text-marca hover:underline">
+                  <ExternalLink className="h-3.5 w-3.5" /> Abrir aparte
+                </a>
+              )}
+            </div>
+            {vista?.url ? (
+              <iframe key={vista.url} src={linkVistaPrevia(vista.url)} title={vista.titulo} className="w-full flex-1" allow="autoplay" />
+            ) : (
+              <div className="flex flex-1 flex-col items-center justify-center gap-2 text-sm text-slate-500">
+                <FileText className="h-8 w-8" />
+                Este documento no tiene un PDF para mostrar.
+              </div>
+            )}
+          </div>
+
+          {/* Los datos y las acciones */}
+          <div className="space-y-4">
+            <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="text-lg font-extrabold">{formatoComprobante(c)}</h2>
+                <button type="button" onClick={() => abrirLegajo(c.id)} className="text-xs font-semibold text-marca hover:underline">
+                  Ver legajo
+                </button>
+              </div>
+              <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2">
+                {[
+                  ['Compañía', aseguradora?.nombre ?? '—'],
+                  ['Sucursal', c.sucursal],
+                  ['Fecha', formatoFecha(c.fecha)],
+                  ['Total', formatoPesos(c.total)],
+                  ['Siniestro', c.siniestro || 'Sin dato'],
+                  ['Patente', c.patente || 'Sin dato'],
+                ].map(([t, v]) => (
+                  <div key={t}>
+                    <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{t}</dt>
+                    <dd className="font-semibold">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+
+            <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm">
+              <ul className="space-y-2">
+                {documentosDe(c).map((d) => (
+                  <li key={d.tipo}>
+                    <div className="flex justify-between gap-2">
+                      <span className="font-medium">{nombreDocumento(c, d.tipo)}</span>
+                      <span className={`text-xs font-semibold ${COLOR_ESTADO[d.estado] ?? ''}`}>{NOMBRE_ESTADO_DOCUMENTO[d.estado]}</span>
+                    </div>
+                    {d.subidoPor && d.estado !== 'faltante' && (
+                      <div className="text-[11px] text-slate-500">
+                        {d.subidoPor}
+                        {d.fecha ? ` · ${formatoFecha(d.fecha)}` : ''}
+                      </div>
+                    )}
+                    {d.origen === 'varios-automatico' && d.estado === 'en_revision' && (
+                      <div className="text-[11px] font-semibold text-amber-800">Asignado por el número del nombre: revisá que corresponda</div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {observando ? (
+              <div className="space-y-2 rounded-lg border border-orange-200 bg-orange-50 p-4 text-sm">
+                {revisables.length > 1 && (
+                  <select value={tipoObservado} onChange={(e) => setTipoObservado(e.target.value as TipoDocumento)} className={`${claseSelect} w-full`} aria-label="Documento">
+                    {revisables.map((t) => (
+                      <option key={t} value={t}>{nombreDocumento(c, t)}</option>
+                    ))}
+                  </select>
+                )}
+                <select autoFocus value={motivo} onChange={(e) => setMotivo(e.target.value)} className={`${claseSelect} w-full`} aria-label="Motivo">
+                  <option value="" disabled>Seleccionar el motivo</option>
+                  {MOTIVOS_OBSERVACION.map((m) => (
+                    <option key={m}>{m}</option>
+                  ))}
+                </select>
+                <div className="flex gap-2">
+                  <button type="button" disabled={!motivo} onClick={confirmarObservacion} className="flex-1 rounded-lg bg-orange-600 px-3 py-2 font-semibold text-white hover:bg-orange-700 disabled:opacity-50">
+                    Observar {nombreDocumento(c, tipoObservado).toLowerCase()}
+                  </button>
+                  <button type="button" onClick={() => setObservando(false)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50">
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <button type="button" onClick={aprobarTodo} className="flex w-full items-center justify-center gap-2 rounded-lg bg-esmeralda px-4 py-2.5 font-semibold text-white hover:bg-teal-600">
+                  <Check className="h-4 w-4" /> {revisables.length > 1 ? 'Aprobar todo' : 'Aprobar'}
+                </button>
+                <div className="flex gap-2">
+                  <button type="button" onClick={empezarObservacion} className="flex-1 rounded-lg border border-orange-300 bg-white px-3 py-2 font-semibold text-orange-700 hover:bg-orange-50">
+                    Observar
+                  </button>
+                  <button type="button" onClick={saltear} disabled={cola.length < 2} className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                    Saltear →
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  )
+}

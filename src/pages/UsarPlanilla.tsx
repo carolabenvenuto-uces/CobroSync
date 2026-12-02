@@ -198,7 +198,8 @@ export default function UsarPlanilla() {
               Cada hora, en la hoja <strong>Diario</strong>, se completan para las sucursales del piloto las columnas que hoy se escriben a
               mano: <strong>Drive</strong> (el día en que Cobranzas aprobó toda la documentación), <strong>Presentación</strong>,{' '}
               <strong>Cobro</strong> y la <strong>X</strong> de la columna Anula si la factura se anuló con una nota de crédito. El{' '}
-              <strong>Siniestro</strong> se completa si está vacío, y se reemplaza si Cobranzas lo corrigió en CobroSync. Cada factura
+              <strong>Siniestro</strong> se completa si está vacío, y se reemplaza si Cobranzas lo corrigió en CobroSync. Cada celda que escribe
+              CobroSync lleva una nota ("Completado por CobroSync el …"). Cada factura
               se busca por la referencia. El Estado lo sigue calculando la planilla con esas fechas.
             </li>
             <li>No se borra ningún dato, no se pisa ninguna fórmula y no se mueve ninguna fila. Las demás sucursales se completan a mano como siempre.</li>

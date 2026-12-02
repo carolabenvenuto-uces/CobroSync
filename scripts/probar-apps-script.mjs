@@ -20,6 +20,7 @@ const comoTexto = (v) => (v === true ? 'TRUE' : v === false ? 'FALSE' : esFecha(
 function crearHoja(nombre) {
   const filas = []
   const formulas = {} // "fila,columna" → fórmula
+  const notas = {} // "fila,columna" → nota
   const hoja = {
     nombre,
     filas,
@@ -39,6 +40,7 @@ function crearHoja(nombre) {
       },
       setNumberFormat: () => {},
       setFontWeight: () => {},
+      setNotes: (ns) => ns.forEach((f, i) => f.forEach((n, j) => (notas[`${r + i},${c + j}`] = n))),
       getFormulas: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => formulas[`${r + i},${c + j}`] ?? '')),
       setValue: (v) => {
         if (formulas[`${r},${c}`]) throw new Error('se pisó una fórmula')
@@ -47,6 +49,7 @@ function crearHoja(nombre) {
       },
     }),
     formulas,
+    notas,
     getLastColumn: () => Math.max(0, ...filas.map((f) => f.length)),
     clearContents: () => (filas.length = 0),
   }
@@ -689,6 +692,7 @@ prueba('el siniestro que corrige Cobranzas también se corrige en Diario', () =>
   gs('aplicarCambios', [{ id: c.id, campos: { siniestro: '104-4-999999' } }, { id: c.id, evento: { tipo: 'mensaje', texto: 'Siniestro: 104-4-999999' } }])
   gs('actualizarPlanillaDeControl')
   esperar(String(diario.filas[i][6]).replace(/^'/, '') === '104-4-999999', `quedó ${diario.filas[i][6]}`)
+  esperar(/^Completado por CobroSync el \d{2}\/\d{2}\/\d{4}$/.test(diario.notas[`${i + 1},7`] || ''), `nota: ${diario.notas[`${i + 1},7`]}`)
   // Sin corrección de Cobranzas, lo escrito a mano no se pisa
   const otra = enDiario[1]
   diario.filas[2][6] = 'A MANO'

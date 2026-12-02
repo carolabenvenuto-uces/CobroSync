@@ -1813,13 +1813,17 @@ function completarDiario_(libro) {
       poner(COLUMNAS_DIARIO.observaciones, motivoNc_(c, f), 'texto', true);
     }
   });
+  var nota = 'Completado por CobroSync el ' + hoy_().split('-').reverse().join('/');
   Object.keys(porEscribir).forEach(function (columna) {
     var filas = Object.keys(porEscribir[columna]).map(Number).sort(function (a, b) { return a - b; });
     var desde = 0;
     for (var k = 1; k <= filas.length; k++) {
       if (k < filas.length && filas[k] === filas[k - 1] + 1) continue;
       var tramo = filas.slice(desde, k).map(function (i) { return [porEscribir[columna][i]]; });
-      hoja.getRange(filas[desde] + 1, Number(columna), tramo.length, 1).setValues(tramo);
+      var rango = hoja.getRange(filas[desde] + 1, Number(columna), tramo.length, 1);
+      rango.setValues(tramo);
+      // Una nota en cada celda (el triangulito de la esquina): así se distingue lo que escribió CobroSync
+      try { rango.setNotes(tramo.map(function () { return [nota]; })); } catch (e) { /* sin nota igual sirve */ }
       desde = k;
     }
   });

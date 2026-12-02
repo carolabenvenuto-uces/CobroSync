@@ -4,6 +4,7 @@ import { EncabezadoPagina } from '../components/ui/Card'
 import { Tabla, type Columna } from '../components/ui/Tabla'
 import { useApp, useComprobantes } from '../context/AppContext'
 import { saldosPorAseguradora } from '../domain/finanzas'
+import { separarPorPlataforma } from '../domain/canal'
 import { estadoReclamo, ultimoReclamo } from '../domain/reclamos'
 import { calcularSemaforo } from '../domain/semaforo'
 import { descargarExcel } from '../lib/exportar'
@@ -15,8 +16,9 @@ import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
  */
 export default function Saldos() {
   const { datos, hoy, rol, abrirLegajo } = useApp()
-  const comprobantes = useComprobantes()
-  const { aseguradoras } = datos!
+  // Lo que se presenta y reclama por otra plataforma de la compañía ("Allianz · Iutrace") va en su propia fila
+  const todos = useComprobantes()
+  const { comprobantes, aseguradoras } = useMemo(() => separarPorPlataforma(todos, datos!.aseguradoras), [todos, datos])
 
   const filas = useMemo(
     () =>

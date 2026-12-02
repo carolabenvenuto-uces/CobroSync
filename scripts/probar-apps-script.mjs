@@ -807,11 +807,11 @@ prueba('otra plataforma de la compañía (Utrace) y la factura que se presenta a
   como('auditoria@svaauto.com.ar')
   const d = gs('obtenerDatos').datos
   const c = d.comprobantes.find((x) => x.tipo === 'FC' && d.aseguradoras.some((a) => a.id === x.aseguradoraId))
-  gs('guardarAseguradoras', [{ id: c.aseguradoraId, otrasPlataformas: 'Utrace' }], true, true)
-  gs('aplicarCambios', [{ id: c.id, campos: { presentarEn: 'Utrace' } }])
+  gs('guardarAseguradoras', [{ id: c.aseguradoraId, otrasPlataformas: 'iutrace' }], true, true)
+  gs('aplicarCambios', [{ id: c.id, campos: { presentarEn: 'iutrace' } }])
   const despues = gs('obtenerDatos').datos
-  esperar(despues.aseguradoras.find((a) => a.id === c.aseguradoraId).otrasPlataformas === 'Utrace', 'no guardó la plataforma de la compañía')
-  esperar(despues.comprobantes.find((x) => x.id === c.id).presentarEn === 'Utrace', 'no guardó dónde se presenta')
+  esperar(despues.aseguradoras.find((a) => a.id === c.aseguradoraId).otrasPlataformas === 'iutrace', 'no guardó la plataforma de la compañía')
+  esperar(despues.comprobantes.find((x) => x.id === c.id).presentarEn === 'iutrace', 'no guardó dónde se presenta')
 })
 prueba('con una Administradora en Usuarios, Ajustes, compañías y planilla son solo suyos', () => {
   fila('Usuarios', ['desarrolladora@svaauto.com.ar', 'Carola', 'Administradora', 'Rocamora'])

@@ -340,14 +340,7 @@ function FichaCompania({
             onCambiar={(v) => onCambiar({ portalUrl: v })}
           />
           <ListaEditable titulo="Mails para presentar" valor={a.email} tipo="mail" ejemplo="facturacion@compania.com" onCambiar={(v) => onCambiar({ email: v })} />
-          <ListaEditable
-            titulo="Otras plataformas"
-            valor={a.otrasPlataformas}
-            tipo="texto"
-            ejemplo="Utrace"
-            ayuda="Se elige en Revisar, factura por factura. En Presentar van en una fila aparte."
-            onCambiar={(v) => onCambiar({ otrasPlataformas: v })}
-          />
+          <OtrasPlataformas a={a} onCambiar={(v) => onCambiar({ otrasPlataformas: v })} />
           <p className="text-xs text-slate-500">Paga a los {a.plazoPagoDias} días de presentada.</p>
         </section>
 
@@ -412,7 +405,7 @@ function ListaEditable({
 }: {
   titulo: string
   valor: string | undefined
-  tipo: 'mail' | 'enlace' | 'texto'
+  tipo: 'mail' | 'enlace'
   ejemplo: string
   ayuda?: string
   onCambiar: (v: string) => void
@@ -471,7 +464,7 @@ function ListaEditable({
               agregar()
             }
           }}
-          type={tipo === 'mail' ? 'email' : tipo === 'enlace' ? 'url' : 'text'}
+          type={tipo === 'mail' ? 'email' : 'url'}
           placeholder={ejemplo}
           className="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal text-noche focus:border-marca focus:outline-none focus:ring-2 focus:ring-marca/20"
         />
@@ -561,6 +554,52 @@ function AltaCompania({
 }
 
 /** Cómo empiezan los siniestros de una vía (se guarda al salir del campo). */
+/**
+ * Otras compañías (fichas de esta lista) por las que también se presenta y se reclama, por ejemplo
+ * Iutrace para Allianz. Se elige en Revisar, factura por factura; los mails y el enlace salen de su ficha.
+ */
+function OtrasPlataformas({ a, onCambiar }: { a: Aseguradora; onCambiar: (v: string) => void }) {
+  const { datos } = useApp()
+  const todas = datos?.aseguradoras ?? []
+  const ids = separarLista(a.otrasPlataformas)
+  const elegidas = ids.map((id) => todas.find((x) => x.id === id)).filter((x): x is Aseguradora => !!x)
+  const opciones = todas.filter((x) => x.id !== a.id && !x.pausada && !ids.includes(x.id)).sort((x, y) => x.nombre.localeCompare(y.nombre))
+  return (
+    <div className="text-xs font-semibold text-slate-600">
+      Otras plataformas
+      <p className="font-normal text-slate-500">Se elige en Revisar, factura por factura. Se presenta y se reclama con los datos de su ficha.</p>
+      {elegidas.length > 0 && (
+        <ul className="mt-1 space-y-1">
+          {elegidas.map((x) => (
+            <li key={x.id} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-fondo px-2.5 py-1.5 text-sm font-normal text-noche">
+              <span className="min-w-0 flex-1 truncate">{x.nombre}</span>
+              <button
+                type="button"
+                onClick={() => onCambiar(unirLista(ids.filter((id) => id !== x.id)))}
+                aria-label={`Quitar ${x.nombre}`}
+                className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-white hover:text-sem-rojo"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <select
+        value=""
+        onChange={(e) => e.target.value && onCambiar(unirLista([...ids, e.target.value]))}
+        className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-noche"
+        aria-label="Agregar otra plataforma"
+      >
+        <option value="">Agregar…</option>
+        {opciones.map((x) => (
+          <option key={x.id} value={x.id}>{x.nombre}</option>
+        ))}
+      </select>
+    </div>
+  )
+}
+
 function ComienzoSiniestro({ titulo, valor, onCambiar }: { titulo: string; valor: string | undefined; onCambiar: (v: string) => void }) {
   const [texto, setTexto] = useState(valor ?? '')
   const guardar = () => {

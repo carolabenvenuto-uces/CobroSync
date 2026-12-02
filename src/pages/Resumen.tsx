@@ -6,6 +6,7 @@ import { CalendarDays, Printer } from 'lucide-react'
 import { Card, CardTitulo, EncabezadoPagina, Indicador } from '../components/ui/Card'
 import { TODAS_LAS_SUCURSALES, useApp, useComprobantes } from '../context/AppContext'
 import { calcularTotales, previstoVsCobrado, saldosPorAseguradora, totalesDelMes } from '../domain/finanzas'
+import { separarPorPlataforma } from '../domain/canal'
 import { calcularSemaforo, enGrupo, type GrupoSaldo } from '../domain/semaforo'
 import { rankingSucursales } from '../domain/sucursales'
 import type { Comprobante } from '../domain/tipos'
@@ -82,7 +83,10 @@ export default function Resumen() {
   const sucursales = ranking.slice(0, 3)
   const unaSucursal = sucursal === TODAS_LAS_SUCURSALES ? null : (ranking.find((r) => r.sucursal.nombre === sucursal) ?? null)
   const companias = useMemo(
-    () => saldosPorAseguradora(comprobantes, aseguradoras, hoy).sort((a, b) => b.vencido - a.vencido).filter((s) => s.vencido > 0).slice(0, 3),
+    () => {
+      const sep = separarPorPlataforma(comprobantes, aseguradoras)
+      return saldosPorAseguradora(sep.comprobantes, sep.aseguradoras, hoy).sort((a, b) => b.vencido - a.vencido).filter((s) => s.vencido > 0).slice(0, 3)
+    },
     [comprobantes, aseguradoras, hoy],
   )
 

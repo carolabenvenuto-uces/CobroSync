@@ -17,6 +17,7 @@ import {
   type EstadoReclamo,
 } from '../domain/reclamos'
 import type { Comprobante, Reclamo, RespuestaReclamo } from '../domain/tipos'
+import { destinoDe } from '../domain/canal'
 import { diffDias } from '../lib/fechas'
 import { plazosActuales } from '../domain/plazos'
 import { descargarExcel, fechaExcel } from '../lib/exportar'
@@ -63,6 +64,10 @@ export default function Reclamos() {
   const { aseguradoras } = datos!
   const [params, setParams] = useSearchParams()
   const nombreCompania = (id: string) => aseguradoras.find((a) => a.id === id)?.nombre ?? id
+  // A quién se le reclama: la compañía o la otra plataforma elegida en Revisar ("Allianz · Iutrace")
+  const destino = (c: Comprobante) => destinoDe(c, aseguradoras)
+  // Desde Saldos, una fila de otra plataforma llega como "<compañía>|<plataforma>"
+  const nombreDestino = (id: string) => (id.includes('|') ? id.split('|').map(nombreCompania).join(' · ') : nombreCompania(id))
 
   type Fila = { c: Comprobante; estado: EstadoReclamo; dias: number }
   const vencidas = useMemo(
@@ -76,11 +81,11 @@ export default function Reclamos() {
 
   // Desde Saldos llega ?compania=<id>; el filtro de la columna usa el nombre
   const filtrosIniciales = Object.fromEntries(
-    [...params.entries()].map(([k, v]) => (k === 'compania' ? [k, nombreCompania(v)] : [k, v])),
+    [...params.entries()].map(([k, v]) => (k === 'compania' ? [k, nombreDestino(v)] : [k, v])),
   )
 
   const seleccion = vencidas.filter((x) => elegidas.has(x.c.id))
-  const companiasElegidas = [...new Set(seleccion.map((x) => x.c.aseguradoraId))]
+  const companiasElegidas = [...new Set(seleccion.map((x) => destino(x.c).clave))]
 
   // Errores que informó la compañía y que Cobranzas ya corrigió: vuelven a "Volver a reclamar"
   const conError = seleccion.filter((x) => x.estado === 'con_error')
@@ -118,7 +123,7 @@ export default function Reclamos() {
     for (const { c } of seleccion) {
       const nuevo: Reclamo = { fecha: hoy, medio, autor: usuario, nota }
       actualizarComprobante(c.id, { reclamos: [...c.reclamos, nuevo] })
-      registrarEvento(c.id, 'reclamo', `Reclamo ${c.reclamos.length + 1} a ${nombreCompania(c.aseguradoraId)} por ${medio}${nota ? `: ${nota}` : ''} (en lote)`)
+      registrarEvento(c.id, 'reclamo', `Reclamo ${c.reclamos.length + 1} a ${destino(c).enTexto} por ${medio}${nota ? `: ${nota}` : ''} (en lote)`)
     }
     setMensaje(`Listo: se registró el reclamo en ${seleccion.length} facturas. Quedan esperando respuesta ${plazosActuales().respuestaReclamo} días.`)
     setElegidas(new Set())
@@ -128,8 +133,8 @@ export default function Reclamos() {
 
   function armarMail() {
     const partes = companiasElegidas.map((id) => {
-      const lista = seleccion.filter((x) => x.c.aseguradoraId === id)
-      return `${companiasElegidas.length > 1 ? `${nombreCompania(id)}\n` : ''}${listaParaMail(
+      const lista = seleccion.filter((x) => destino(x.c).clave === id)
+      return `${companiasElegidas.length > 1 ? `${nombreDestino(id)}\n` : ''}${listaParaMail(
         lista.map(({ c, dias }) => ({
           numero: formatoComprobante(c),
           siniestro: c.siniestro,
@@ -139,9 +144,11 @@ export default function Reclamos() {
         formatoPesos,
       )}`
     })
-    const una = companiasElegidas.length === 1 ? aseguradoras.find((a) => a.id === companiasElegidas[0]) : undefined
+    // Una sola compañía (o plataforma): el mail va a sus contactos de reclamo; el asunto dice a qué compañía se facturó
+    const d = companiasElegidas.length === 1 ? destino(seleccion[0].c) : undefined
+    const una = d?.contacto
     setMail({
-      asunto: `Reclamo de pago de facturas vencidas${una ? ` · ${una.razonSocial ?? una.nombre}` : ''}`,
+      asunto: `Reclamo de pago de facturas vencidas${d?.compania ? ` · ${d.compania.razonSocial ?? d.compania.nombre}` : ''}`,
       texto: `Buenos días:\n\nLes escribimos por las siguientes facturas presentadas, que ya vencieron y figuran sin pago:\n\n${partes.join('\n\n')}\n\nLes pedimos que nos informen la fecha de pago o, si hay algún inconveniente, qué documentación necesitan.\nSaludos,\nCobranzas`,
       para: una?.emailReclamos || una?.email || undefined,
     })
@@ -158,7 +165,7 @@ export default function Reclamos() {
         </div>
       ),
     },
-    { clave: 'compania', titulo: 'Compañía', filtro: (x) => nombreCompania(x.c.aseguradoraId), celda: (x) => <span className="whitespace-nowrap">{nombreCompania(x.c.aseguradoraId)}</span> },
+    { clave: 'compania', titulo: 'Compañía', filtro: (x) => destino(x.c).nombre, celda: (x) => <span className="whitespace-nowrap">{destino(x.c).nombre}</span> },
     { clave: 'sucursal', titulo: 'Sucursal', filtro: (x) => x.c.sucursal, celda: (x) => <span className="whitespace-nowrap">{x.c.sucursal}</span> },
     { clave: 'total', titulo: 'Total', derecha: true, orden: (x) => x.c.total, celda: (x) => <span className="whitespace-nowrap font-semibold tabular-nums">{formatoPesos(x.c.total)}</span> },
     {
@@ -200,7 +207,7 @@ export default function Reclamos() {
       `vencidas-y-reclamos-${hoy}`,
       ['Compañía', 'Comprobante', 'Sucursal', 'Siniestro', 'Total', 'Presentación', 'Vencimiento', 'Días vencida', 'Reclamos', 'Último reclamo', 'Estado'],
       lista.map(({ c, estado, dias }) => [
-        nombreCompania(c.aseguradoraId),
+        destino(c).nombre,
         formatoComprobante(c),
         c.sucursal,
         c.siniestro,

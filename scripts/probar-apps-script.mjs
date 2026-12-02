@@ -20,6 +20,7 @@ const comoTexto = (v) => (v === true ? 'TRUE' : v === false ? 'FALSE' : esFecha(
 function crearHoja(nombre) {
   const filas = []
   const formulas = {} // "fila,columna" → fórmula
+  const notas = {} // "fila,columna" → nota
   const hoja = {
     nombre,
     filas,
@@ -39,6 +40,7 @@ function crearHoja(nombre) {
       },
       setNumberFormat: () => {},
       setFontWeight: () => {},
+      setNotes: (ns) => ns.forEach((f, i) => f.forEach((n, j) => (notas[`${r + i},${c + j}`] = n))),
       getFormulas: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => formulas[`${r + i},${c + j}`] ?? '')),
       setValue: (v) => {
         if (formulas[`${r},${c}`]) throw new Error('se pisó una fórmula')
@@ -47,6 +49,7 @@ function crearHoja(nombre) {
       },
     }),
     formulas,
+    notas,
     getLastColumn: () => Math.max(0, ...filas.map((f) => f.length)),
     clearContents: () => (filas.length = 0),
   }
@@ -681,6 +684,22 @@ prueba('cada hora se completan Drive, Presentación, Cobro y la X de Anula en Di
   esperar(f.at(-1).slice(8).every((v) => v === ''), 'tocó una fila de otra sucursal')
   esperar(gs('actualizarPlanillaDeControl') === 0, 'la segunda vez volvió a escribir')
 })
+prueba('el siniestro que corrige Cobranzas también se corrige en Diario', () => {
+  const c = enDiario[0]
+  const i = 1
+  diario.filas[i][6] = 'MAL ESCRITO'
+  como('auditoria@svaauto.com.ar')
+  gs('aplicarCambios', [{ id: c.id, campos: { siniestro: '104-4-999999' } }, { id: c.id, evento: { tipo: 'mensaje', texto: 'Siniestro: 104-4-999999' } }])
+  gs('actualizarPlanillaDeControl')
+  esperar(String(diario.filas[i][6]).replace(/^'/, '') === '104-4-999999', `quedó ${diario.filas[i][6]}`)
+  esperar(/^Completado por CobroSync el \d{2}\/\d{2}\/\d{4}$/.test(diario.notas[`${i + 1},7`] || ''), `nota: ${diario.notas[`${i + 1},7`]}`)
+  // Sin corrección de Cobranzas, lo escrito a mano no se pisa
+  const otra = enDiario[1]
+  diario.filas[2][6] = 'A MANO'
+  gs('actualizarPlanillaDeControl')
+  esperar(diario.filas[2][6] === 'A MANO' || !guardadoSiniestro(otra), 'pisó un siniestro escrito a mano')
+})
+const guardadoSiniestro = (c) => comprobantesGuardados().find((x) => x.id === c.id)?.siniestro
 prueba('CobroSync trae solo las facturas nuevas que se anotaron en la planilla (y no las duplica)', () => {
   como('auditoria@svaauto.com.ar')
   diario.appendRow(['10-11-26', '7777777', 'Rocamora', 'FC E', '35 - 00099999', 'Compañía Nueva', '029-9-1', '1.234,50', '11-11-26', '', '', '', '', '', 'P. Pend.', ''])
@@ -812,6 +831,43 @@ prueba('otra plataforma de la compañía (Utrace) y la factura que se presenta a
   const despues = gs('obtenerDatos').datos
   esperar(despues.aseguradoras.find((a) => a.id === c.aseguradoraId).otrasPlataformas === 'iutrace', 'no guardó la plataforma de la compañía')
   esperar(despues.comprobantes.find((x) => x.id === c.id).presentarEn === 'iutrace', 'no guardó dónde se presenta')
+})
+prueba('al corregir el siniestro, el nombre de los PDF también cambia', () => {
+  const nombre = (n, v, x) => vm.runInContext(`conOtroSiniestro_(${JSON.stringify(n)}, ${JSON.stringify(v)}, ${JSON.stringify(x)})`, contexto)
+  esperar(nombre('21-20834 104-4-13705 OR.pdf', '104-4-13705', '104-4-137055') === '21-20834 104-4-137055 OR.pdf', 'no reemplazó el siniestro')
+  esperar(nombre('21-20834 FC siniestro 4500546.pdf', '', '4500547') === '21-20834 FC siniestro 4500547.pdf', 'no cambió el agregado')
+  esperar(nombre('21-20834 FC.pdf', '', '4500547') === '21-20834 FC siniestro 4500547.pdf', 'no lo agregó')
+  como('rocamora@svaauto.com.ar')
+  const c = gs('obtenerDatos').datos.comprobantes[0]
+  falla(() => gs('renombrarPorSiniestro', c.id, '', '1'), 'Solo Cobranzas')
+  como('auditoria@svaauto.com.ar')
+  esperar(Array.isArray(gs('renombrarPorSiniestro', c.id, '', '1')), 'no respondió')
+})
+prueba('Revisar: si dos personas de Cobranzas toman la misma factura, solo una la tiene', () => {
+  fila('Usuarios', ['melina@svaauto.com.ar', 'Melina', 'Cobranzas', ''])
+  como('auditoria@svaauto.com.ar')
+  const c = gs('obtenerDatos').datos.comprobantes.find((x) => x.tipo === 'FC')
+  esperar(gs('tomarFactura', c.id, 15).tomada === true, 'la primera no la tomó')
+  esperar(gs('tomarFactura', c.id, 15).tomada === true, 'la misma persona no la pudo volver a tomar')
+  como('melina@svaauto.com.ar')
+  const r = gs('tomarFactura', c.id, 15)
+  esperar(r.tomada === false && !!r.por, 'la segunda también la tomó')
+  como('rocamora@svaauto.com.ar')
+  falla(() => gs('tomarFactura', c.id, 15), 'Solo Cobranzas')
+  como('auditoria@svaauto.com.ar')
+  gs('aplicarCambios', [{ id: c.id, campos: { atendiendo: null } }])
+})
+prueba('los PDF viejos toman el número y el siniestro del legajo', () => {
+  const n = (nombre, c, conNumero = true) => vm.runInContext(`nombreSegunLegajo_(${JSON.stringify(nombre)}, ${JSON.stringify(c)}, ${conNumero})`, contexto)
+  const c = { puntoVenta: 21, numero: 20834, siniestro: '104-4-137055' }
+  esperar(n('21-20834 104-4-13705 OR.pdf', c) === '21-20834 104-4-137055 OR.pdf', n('21-20834 104-4-13705 OR.pdf', c))
+  esperar(n('21-20834 104-4-137055 OR.pdf', c) === '21-20834 104-4-137055 OR.pdf', 'cambió uno que estaba bien')
+  esperar(n('21-29834 104-4-137055 OR.pdf', c) === '21-20834 104-4-137055 OR.pdf', 'no corrigió el número')
+  esperar(n('21-20834 4500546 FC OR.pdf', { ...c, siniestro: '4500547' }) === '21-20834 4500547 FC OR.pdf', 'no corrigió con FC OR')
+  esperar(n('21-29834 OR.pdf', c, false) === '21-29834 OR siniestro 104-4-137055.pdf', 'tocó el número de un archivo compartido')
+  como('auditoria@svaauto.com.ar')
+  const r = gs('nombresDePdfSegunLegajo', 0, false)
+  esperar(typeof r.total === 'number' && r.siguiente >= 0, JSON.stringify(r))
 })
 prueba('con una Administradora en Usuarios, Ajustes, compañías y planilla son solo suyos', () => {
   fila('Usuarios', ['desarrolladora@svaauto.com.ar', 'Carola', 'Administradora', 'Rocamora'])

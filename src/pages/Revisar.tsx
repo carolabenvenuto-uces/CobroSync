@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, ChevronRight, ExternalLink, FileText } from 'lucide-react'
 import { PresentarEn } from '../components/PresentarEn'
@@ -6,7 +6,7 @@ import { EncabezadoPagina } from '../components/ui/Card'
 import { claseSelect } from '../components/ui/Estados'
 import { useApp } from '../context/AppContext'
 import { atendidaPorOtra } from '../domain/pedidos'
-import { aprobar, cambiarDatos, documentosDe, linkVistaPrevia, nombreDocumento, noSePuedeMover, observar, paraRevisar } from '../domain/revision'
+import { aprobar, documentosDe, linkVistaPrevia, nombreDocumento, noSePuedeMover, observar, paraRevisar } from '../domain/revision'
 import { calcularSemaforo, MOTIVOS_OBSERVACION, NOMBRE_ESTADO_DOCUMENTO } from '../domain/semaforo'
 import type { Comprobante, TipoDocumento } from '../domain/tipos'
 import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
@@ -45,15 +45,12 @@ function vistasDe(c: Comprobante): Vista[] {
 
 /** Cobranzas corrige el siniestro y la patente. */
 function EditarDatos({ c, onListo }: { c: Comprobante; onListo: () => void }) {
-  const { actualizarComprobante, registrarEvento } = useApp()
+  const { corregirDatos } = useApp()
   const [siniestro, setSiniestro] = useState(c.siniestro)
   const [patente, setPatente] = useState(c.patente)
   function guardar() {
-    const r = cambiarDatos(c, siniestro, patente)
-    if (r) {
-      actualizarComprobante(c.id, r.campos)
-      registrarEvento(c.id, r.evento.tipo, r.evento.texto)
-    }
+    // El nombre de los PDF se cambia en el Drive después: se puede seguir revisando
+    corregirDatos(c.id, siniestro, patente).catch(() => {})
     onListo()
   }
   return (
@@ -150,7 +147,11 @@ function PasarAOtraFactura({ c, tipo, onListo }: { c: Comprobante; tipo: TipoDoc
  * Teclas: A aprueba, O observa, → saltea.
  */
 export default function Revisar() {
-  const { datos, hoy, usuario, administradora, actualizarComprobante, registrarEvento, abrirLegajo } = useApp()
+  const { datos, hoy, usuario, administradora, actualizarComprobante, registrarEvento, abrirLegajo, tomarParaRevisar } = useApp()
+  // Las que al ir a tomarlas ya tenía otra persona de Cobranzas (por unos minutos no se muestran)
+  const [deOtra, setDeOtra] = useState<Record<string, number>>({})
+  const [tomada, setTomada] = useState<string | null>(null)
+  const tomadaRef = useRef<string | null>(null)
   const [compania, setCompania] = useState('')
   const [sucursal, setSucursal] = useState('')
   // Las que ya se revisaron (o saltearon) en esta pasada
@@ -169,8 +170,9 @@ export default function Revisar() {
   )
   // Las que subió una persona de Cobranzas las aprueba otra; las que está revisando otra, quedan para ella
   const lasSubisteVos = enRevision.filter((c) => paraRevisar(c, usuario, administradora).length === 0).length
-  const disponibles = enRevision.filter((c) => paraRevisar(c, usuario, administradora).length > 0 && !atendidaPorOtra(c, usuario))
-  const lasRevisaOtra = enRevision.filter((c) => atendidaPorOtra(c, usuario)).length
+  const recien = (id: string) => deOtra[id] !== undefined && Date.now() - deOtra[id] < 5 * 60_000
+  const disponibles = enRevision.filter((c) => paraRevisar(c, usuario, administradora).length > 0 && !atendidaPorOtra(c, usuario) && !recien(c.id))
+  const lasRevisaOtra = enRevision.filter((c) => atendidaPorOtra(c, usuario) || recien(c.id)).length
 
   const cola = useMemo(
     () =>
@@ -181,7 +183,7 @@ export default function Revisar() {
         // Las salteadas, al final
         .sort((a, b) => Number(salteadas.includes(a.id)) - Number(salteadas.includes(b.id)) || a.fecha.localeCompare(b.fecha)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [enRevision, hechas, salteadas, compania, sucursal, usuario, administradora],
+    [enRevision, hechas, salteadas, compania, sucursal, usuario, administradora, deOtra],
   )
   const c = cola[0]
   const aseguradora = c ? datos?.aseguradoras.find((a) => a.id === c.aseguradoraId) : undefined
@@ -189,13 +191,33 @@ export default function Revisar() {
   const vista = vistas.find((v) => v.clave === vistaElegida) ?? vistas.find((v) => documentosDe(c!).find((d) => d.tipo === v.tipo)?.estado === 'en_revision') ?? vistas[0]
   const revisables = c ? paraRevisar(c, usuario, administradora) : []
 
-  // Que dos personas de Cobranzas no revisen la misma factura a la vez (igual que al abrir el legajo)
+  // Que dos personas de Cobranzas no revisen la misma factura: antes de mostrarla se toma en el servidor;
+  // si ya la tiene otra, se pasa a la siguiente. Al irse, se libera.
   useEffect(() => {
     if (!c) return
-    actualizarComprobante(c.id, { atendiendo: { por: usuario, hasta: new Date(Date.now() + 15 * 60_000).toISOString() } })
-    return () => actualizarComprobante(c.id, { atendiendo: null })
+    const id = c.id
+    let vigente = true
+    setTomada(null)
+    tomarParaRevisar(id)
+      .then((r) => {
+        if (!vigente) return
+        if (r.tomada) {
+          tomadaRef.current = id
+          setTomada(id)
+        } else setDeOtra((d) => ({ ...d, [id]: Date.now() }))
+      })
+      // sin conexión por un momento: se deja revisar igual
+      .catch(() => vigente && setTomada(id))
+    return () => {
+      vigente = false
+      if (tomadaRef.current === id) {
+        tomadaRef.current = null
+        actualizarComprobante(id, { atendiendo: null })
+      }
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [c?.id])
+  const lista = !!c && tomada === c.id
 
   // Al pasar a otra factura, se empieza por su primer documento para revisar
   useEffect(() => {
@@ -210,14 +232,14 @@ export default function Revisar() {
     setHechas((h) => [...h, id])
   }
   function aprobarTodo() {
-    if (!c || !revisables.length) return
+    if (!c || !lista || !revisables.length) return
     const r = aprobar(c, revisables, hoy)
     actualizarComprobante(c.id, r.campos)
     registrarEvento(c.id, r.evento.tipo, r.evento.texto)
     siguiente(c.id)
   }
   function empezarObservacion() {
-    if (!c) return
+    if (!c || !lista) return
     setTipoObservado(vista && revisables.includes(vista.tipo) ? vista.tipo : revisables[0])
     setObservando(true)
   }
@@ -420,11 +442,11 @@ export default function Revisar() {
               </div>
             ) : (
               <div className="space-y-2">
-                <button type="button" onClick={aprobarTodo} className="flex w-full items-center justify-center gap-2 rounded-lg bg-esmeralda px-4 py-2.5 font-semibold text-white hover:bg-teal-600">
-                  <Check className="h-4 w-4" /> {revisables.length > 1 ? 'Aprobar todo' : 'Aprobar'}
+                <button type="button" disabled={!lista} onClick={aprobarTodo} className="flex w-full items-center justify-center gap-2 rounded-lg bg-esmeralda px-4 py-2.5 font-semibold text-white hover:bg-teal-600 disabled:opacity-50">
+                  <Check className="h-4 w-4" /> {!lista ? 'Verificando…' : revisables.length > 1 ? 'Aprobar todo' : 'Aprobar'}
                 </button>
                 <div className="flex gap-2">
-                  <button type="button" onClick={empezarObservacion} className="flex-1 rounded-lg border border-orange-300 bg-white px-3 py-2 font-semibold text-orange-700 hover:bg-orange-50">
+                  <button type="button" disabled={!lista} onClick={empezarObservacion} className="flex-1 rounded-lg border border-orange-300 bg-white px-3 py-2 font-semibold text-orange-700 hover:bg-orange-50 disabled:opacity-50">
                     Observar
                   </button>
                   <button type="button" onClick={saltear} disabled={cola.length < 2} className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">

@@ -1005,6 +1005,162 @@ function moverArchivosDeDocumento(origenId, destinoId, urls) {
   });
 }
 
+/** El nombre de un archivo con el siniestro corregido (la misma regla que src/domain/revision.ts). */
+function conOtroSiniestro_(nombre, viejo, nuevo) {
+  var ext = (String(nombre).match(/\.[a-z0-9]+$/i) || [''])[0];
+  var base = String(nombre).slice(0, String(nombre).length - ext.length);
+  viejo = String(viejo || '').trim();
+  nuevo = String(nuevo || '').trim();
+  if (viejo && base.indexOf(viejo) >= 0) base = base.split(viejo).join(nuevo);
+  else if (/ siniestro .*$/i.test(base)) base = base.replace(/ siniestro .*$/i, nuevo ? ' siniestro ' + nuevo : '');
+  else if (nuevo) base = base + ' siniestro ' + nuevo;
+  return base.replace(/\s{2,}/g, ' ').trim() + ext;
+}
+
+/**
+ * Cobranzas corrigió el siniestro de una factura: los PDF de la factura cambian el siniestro en el
+ * nombre, en el Drive. Devuelve los nombres nuevos (la aplicación los guarda en los documentos).
+ */
+function renombrarPorSiniestro(comprobanteId, viejo, nuevo) {
+  var usuario = usuarioActual_();
+  if (usuario.rol !== 'auditoria') throw new Error('Solo Cobranzas corrige el siniestro.');
+  var hoja = SpreadsheetApp.getActive().getSheetByName(HOJAS.comprobantes.nombre);
+  var fila = buscarFila_(hoja, comprobanteId);
+  if (!fila) throw new Error('No se encontró la factura.');
+  var c = leerFila_(hoja, fila);
+  var urls = [];
+  (c.documentos || []).forEach(function (d) {
+    [d.url].concat((d.adjuntos || []).map(function (a) { return a.url; })).forEach(function (u) { if (u && urls.indexOf(u) < 0) urls.push(u); });
+  });
+  return urls.map(function (url) {
+    var id = (String(url).match(/[-\w]{25,}/) || [])[0];
+    if (!id) return { url: url, archivo: '' };
+    try {
+      var archivo = DriveApp.getFileById(id);
+      var nombre = conOtroSiniestro_(archivo.getName(), viejo, nuevo);
+      if (nombre !== archivo.getName()) archivo.setName(nombre);
+      return { url: url, archivo: nombre };
+    } catch (err) {
+      console.warn('No se pudo renombrar ' + url + ': ' + err);
+      return { url: url, archivo: '' };
+    }
+  });
+}
+
+/**
+ * Revisar: Cobranzas toma la factura antes de mostrarla. Con el bloqueo, si dos personas llegan a la
+ * vez, solo una la toma; la otra pasa a la siguiente. Devuelve quién la tiene si es de otra persona.
+ */
+function tomarFactura(id, minutos) {
+  var usuario = usuarioActual_();
+  if (usuario.rol !== 'auditoria') throw new Error('Solo Cobranzas revisa la documentación.');
+  return conBloqueo_(function () {
+    var hoja = SpreadsheetApp.getActive().getSheetByName(HOJAS.comprobantes.nombre);
+    var fila = buscarFila_(hoja, id);
+    if (!fila) throw new Error('No se encontró la factura.');
+    var c = leerFila_(hoja, fila);
+    var a = c.atendiendo;
+    if (a && a.por && a.por !== usuario.nombre && new Date(a.hasta) > new Date()) return { tomada: false, por: a.por };
+    c.atendiendo = { por: usuario.nombre, hasta: new Date(Date.now() + (Number(minutos) || 15) * 60000).toISOString() };
+    escribirFila_(hoja, HOJAS.comprobantes, fila, c);
+    return { tomada: true, atendiendo: c.atendiendo };
+  });
+}
+
+/**
+ * El nombre que tendría que tener un PDF según los datos del legajo: el número de la factura y su
+ * siniestro (con el formato "21-20834 104-4-137055 OR"). Si el nombre ya los tiene, no cambia.
+ * `conNumero` en falso: el archivo lo comparten varias facturas del siniestro (no se le cambia el número).
+ */
+function nombreSegunLegajo_(nombre, c, conNumero) {
+  var ext = (String(nombre).match(/\.[a-z0-9]+$/i) || [''])[0];
+  var base = String(nombre).slice(0, String(nombre).length - ext.length).trim();
+  var numero = Number(c.puntoVenta) + '-' + Number(c.numero);
+  if (conNumero && !nombreTieneFactura_(base, c.puntoVenta, c.numero)) {
+    var m = base.match(/^0*\d{1,5}\s*[-._\s]\s*0*\d{1,8}(?!\d)/);
+    base = m ? numero + base.slice(m[0].length) : numero + ' ' + base;
+  }
+  var sin = limpiarSiniestro_(c.siniestro || '');
+  var digitos = sin.replace(/\D/g, '');
+  if (digitos && base.replace(/\D/g, '').indexOf(digitos) < 0) {
+    if (/ siniestro .*$/i.test(base)) {
+      base = base.replace(/ siniestro .*$/i, ' siniestro ' + sin);
+    } else {
+      // "21-20834 104-4-13705 OR": lo que está entre el número y la marca del final es el siniestro
+      var partes = base.match(/^(\S+)\s+(.+?)\s+((?:F\.?\s?C\.?\s+)?(?:O\.?\s?R\.?|F\.?\s?C\.?|N\.?\s?C\.?))$/i);
+      if (partes && nombreTieneFactura_(partes[1], c.puntoVenta, c.numero)) base = partes[1] + ' ' + sin + ' ' + partes[3];
+      else base = base + ' siniestro ' + sin;
+    }
+  }
+  return base.replace(/\s{2,}/g, ' ') + ext;
+}
+
+/**
+ * Administradora: los PDF que ya estaban subidos, con el número y el siniestro del legajo (por ejemplo,
+ * los que se corrigieron antes de que CobroSync cambiara el nombre solo). Por tandas de 4 minutos:
+ * `desde` es por dónde seguir. Con `aplicar` en falso, solo cuenta y muestra ejemplos.
+ */
+function nombresDePdfSegunLegajo(desde, aplicar) {
+  var u = usuarioActual_();
+  if (!u.administradora) throw new Error('Esto lo hace solo la administradora.');
+  var inicio = Date.now();
+  var porUrl = {};
+  leerHoja_(HOJAS.comprobantes).forEach(function (c) {
+    if (c.estado === 'anulada') return;
+    (c.documentos || []).forEach(function (d) {
+      [d.url].concat((d.adjuntos || []).map(function (a) { return a.url; })).forEach(function (url) {
+        if (!url || !/[-\w]{25,}/.test(url)) return;
+        (porUrl[url] = porUrl[url] || []).push(c);
+      });
+    });
+  });
+  var urls = Object.keys(porUrl).sort();
+  var i = Number(desde) || 0;
+  var cambios = [];
+  for (; i < urls.length && Date.now() - inicio < 240000; i++) {
+    var url = urls[i];
+    var facturas = porUrl[url].filter(function (c, k, l) { return l.map(function (x) { return x.id; }).indexOf(c.id) === k; });
+    var c = facturas[0];
+    // Compartido por varias facturas del siniestro: el número no se toca; el siniestro, si es el mismo en todas
+    var compartido = facturas.length > 1;
+    if (compartido && facturas.some(function (x) { return limpiarSiniestro_(x.siniestro || '') !== limpiarSiniestro_(c.siniestro || ''); })) continue;
+    try {
+      var archivo = DriveApp.getFileById(url.match(/[-\w]{25,}/)[0]);
+      var viejo = archivo.getName();
+      var nuevo = nombreSegunLegajo_(viejo, c, !compartido);
+      if (nuevo === viejo) continue;
+      if (aplicar) archivo.setName(nuevo);
+      cambios.push({ url: url, antes: viejo, despues: nuevo, ids: facturas.map(function (x) { return x.id; }) });
+    } catch (err) {
+      console.warn('No se pudo revisar ' + url + ': ' + err);
+    }
+  }
+  // Y el nombre que muestra CobroSync en cada documento
+  if (aplicar && cambios.length) {
+    var nombres = {};
+    var ids = {};
+    cambios.forEach(function (x) { nombres[x.url] = x.despues; x.ids.forEach(function (id) { ids[id] = true; }); });
+    conBloqueo_(function () {
+      var hoja = SpreadsheetApp.getActive().getSheetByName(HOJAS.comprobantes.nombre);
+      Object.keys(ids).forEach(function (id) {
+        var fila = buscarFila_(hoja, id);
+        if (!fila) return;
+        var c = leerFila_(hoja, fila);
+        c.documentos = (c.documentos || []).map(function (d) {
+          if (d.url && nombres[d.url]) d.archivo = nombres[d.url];
+          if (d.adjuntos) d.adjuntos = d.adjuntos.map(function (a) { if (a.url && nombres[a.url]) a.archivo = nombres[a.url]; return a; });
+          return d;
+        });
+        escribirFila_(hoja, HOJAS.comprobantes, fila, c);
+      });
+    });
+  }
+  return {
+    siguiente: i, total: urls.length, cambios: cambios.length,
+    ejemplos: cambios.slice(0, 15).map(function (x) { return { antes: x.antes, despues: x.despues }; }),
+  };
+}
+
 /** La pestaña EnEspera se crea sola si una planilla de una versión anterior no la tiene. */
 function hojaEspera_() {
   var libro = SpreadsheetApp.getActive();
@@ -1641,7 +1797,9 @@ function completarDiario_(libro) {
       valores[i][j] = valor;
       cambios++;
     };
-    poner(COLUMNAS_DIARIO.siniestro, c.siniestro, 'texto', true);
+    // El siniestro se completa si la celda está vacía; si Cobranzas lo corrigió en CobroSync, se reemplaza
+    var siniestroCorregido = (c.eventos || []).some(function (e) { return e.area === 'auditoria' && /^Siniestro: /.test(e.texto || ''); });
+    poner(COLUMNAS_DIARIO.siniestro, c.siniestro, 'texto', !siniestroCorregido);
     if (c.tipo === 'FC') {
       poner(COLUMNAS_DIARIO.drive, c.fechaAprobacion, 'fecha');
       poner(COLUMNAS_DIARIO.presentacion, c.fechaPresentacion, 'fecha');
@@ -1655,13 +1813,17 @@ function completarDiario_(libro) {
       poner(COLUMNAS_DIARIO.observaciones, motivoNc_(c, f), 'texto', true);
     }
   });
+  var nota = 'Completado por CobroSync el ' + hoy_().split('-').reverse().join('/');
   Object.keys(porEscribir).forEach(function (columna) {
     var filas = Object.keys(porEscribir[columna]).map(Number).sort(function (a, b) { return a - b; });
     var desde = 0;
     for (var k = 1; k <= filas.length; k++) {
       if (k < filas.length && filas[k] === filas[k - 1] + 1) continue;
       var tramo = filas.slice(desde, k).map(function (i) { return [porEscribir[columna][i]]; });
-      hoja.getRange(filas[desde] + 1, Number(columna), tramo.length, 1).setValues(tramo);
+      var rango = hoja.getRange(filas[desde] + 1, Number(columna), tramo.length, 1);
+      rango.setValues(tramo);
+      // Una nota en cada celda (el triangulito de la esquina): así se distingue lo que escribió CobroSync
+      try { rango.setNotes(tramo.map(function () { return [nota]; })); } catch (e) { /* sin nota igual sirve */ }
       desde = k;
     }
   });

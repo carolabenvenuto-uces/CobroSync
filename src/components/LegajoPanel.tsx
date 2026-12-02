@@ -24,7 +24,7 @@ import { atendidaPorOtra } from '../domain/pedidos'
 import { PedidosLegajo } from './PedidosLegajo'
 import { PresentarEn } from './PresentarEn'
 import { destinoDe } from '../domain/canal'
-import { aprobar as aprobarDocumentos, cambiarDatos, loSubioQuienRevisa, observar as observarDocumento, paraRevisar as paraRevisarDe } from '../domain/revision'
+import { aprobar as aprobarDocumentos, loSubioQuienRevisa, observar as observarDocumento, paraRevisar as paraRevisarDe } from '../domain/revision'
 import { SacarFoto } from './SacarFoto'
 import {
   calcularSemaforo,
@@ -93,7 +93,7 @@ const botonChico = 'inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1
  * En la demo los cambios se guardan solo en memoria (se pierden al recargar).
  */
 export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprobante; onCerrar: () => void }) {
-  const { datos, rol, usuario, hoy, actualizarComprobante, registrarEvento, subirDocumento, abrirLegajo, sucursalPropia, administradora } = useApp()
+  const { datos, rol, usuario, hoy, actualizarComprobante, registrarEvento, subirDocumento, abrirLegajo, sucursalPropia, administradora, corregirDatos } = useApp()
   const aseguradora = datos!.aseguradoras.find((a) => a.id === c.aseguradoraId)
   const semaforo = calcularSemaforo(c, hoy)
   // Una nota de crédito tiene un solo documento: el PDF de la NC (se guarda como tipo "factura")
@@ -133,11 +133,8 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
   const [siniestroEdit, setSiniestroEdit] = useState('')
   const [patenteEdit, setPatenteEdit] = useState('')
   function guardarDatos() {
-    const r = cambiarDatos(c, siniestroEdit, patenteEdit)
-    if (r) {
-      actualizarComprobante(c.id, r.campos)
-      registrarEvento(c.id, r.evento.tipo, r.evento.texto)
-    }
+    // Si cambia el siniestro, también el nombre de los PDF (en el Drive)
+    corregirDatos(c.id, siniestroEdit, patenteEdit).catch(() => {})
     setEditandoDatos(false)
   }
   const [fechaDemora, setFechaDemora] = useState(sumarDias(hoy, 5))

@@ -4,6 +4,7 @@ import { Card, CardTitulo, EncabezadoPagina } from '../components/ui/Card'
 import { claseSelect } from '../components/ui/Estados'
 import { useApp } from '../context/AppContext'
 import { Backups } from '../components/Backups'
+import { NombresDePdf } from '../components/NombresDePdf'
 import { AVISOS_INICIALES, PLAZOS_INICIALES, type Ajustes as AjustesGuardados, type Plazos } from '../domain/plazos'
 import { esperaALaSucursal } from '../domain/sucursales'
 import { armarTexto, DATOS_DE_TEXTO, TEXTOS_INICIALES, type TextosAvisos } from '../domain/textos'
@@ -259,6 +260,7 @@ export default function Ajustes() {
           </label>
         </Card>
       </div>
+      {conGoogle && <NombresDePdf />}
       {conGoogle && <Backups />}
     </>
   )

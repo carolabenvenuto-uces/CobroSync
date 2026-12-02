@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aprobar, cambiarDatos, linkVistaPrevia, moverDocumento, noSePuedeMover, observar, paraRevisar } from '../src/domain/revision'
+import { aprobar, cambiarDatos, conOtroSiniestro, linkVistaPrevia, moverDocumento, noSePuedeMover, observar, paraRevisar } from '../src/domain/revision'
 import type { Comprobante } from '../src/domain/tipos'
 
 function factura(cambios: Partial<Comprobante> = {}): Comprobante {
@@ -65,5 +65,9 @@ describe('revisión de Cobranzas', () => {
     const r = cambiarDatos(factura(), '104-4-153261', 'mho482')!
     expect(r.campos.siniestro).toBe('104-4-153261')
     expect(r.campos.patente).toBe('MHO482')
+  })
+  it('al corregir el siniestro cambia el nombre del PDF', () => {
+    expect(conOtroSiniestro('21-20834 104-4-13705 OR.pdf', '104-4-13705', '104-4-137055')).toBe('21-20834 104-4-137055 OR.pdf')
+    expect(conOtroSiniestro('21-20834 FC.pdf', '', '4500547')).toBe('21-20834 FC siniestro 4500547.pdf')
   })
 })

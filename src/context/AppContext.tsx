@@ -9,7 +9,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AreaEvento, Aseguradora, TipoDocumento, Comprobante, DatosApp, DocumentoEnEspera, Evento, Rol, Sucursal } from '../domain/tipos'
 import { unirEnEspera } from '../domain/espera'
-import { documentosDe, moverDocumento as moverDocumentoEntreFacturas, noSePuedeMover } from '../domain/revision'
+import { cambiarDatos, conOtroSiniestro, documentosDe, moverDocumento as moverDocumentoEntreFacturas, noSePuedeMover } from '../domain/revision'
 import { anioDe, diffDias, mesDe } from '../lib/fechas'
 import { cargarDatos } from '../services/datos'
 import {
@@ -25,6 +25,8 @@ import {
   marcarEsperaAsociadaEnGoogle,
   corregirEsperaEnGoogle,
   moverArchivosEnGoogle,
+  renombrarPorSiniestroEnGoogle,
+  tomarFacturaEnGoogle,
   descartarEsperaEnGoogle,
   type Cambio,
   type UsuarioGoogle,
@@ -254,6 +256,10 @@ interface EstadoApp {
   descartarEspera: (id: string) => Promise<void>
   /** Cobranzas corrige el número mal tipeado de un PDF en espera (si la factura ya está, se une sola) */
   corregirEspera: (id: string, puntoVenta: number, numero: number) => Promise<void>
+  /** Revisar: toma la factura (si otra persona de Cobranzas la tiene, no) */
+  tomarParaRevisar: (id: string) => Promise<{ tomada: boolean; por?: string }>
+  /** Cobranzas corrige el siniestro y la patente (si cambia el siniestro, también el nombre de los PDF) */
+  corregirDatos: (id: string, siniestro: string, patente: string) => Promise<void>
   /** Cobranzas pasa un documento a la factura que corresponde (también en el Drive) */
   moverDocumento: (origenId: string, tipo: TipoDocumento, destinoId: string) => Promise<void>
   /** reemplaza los datos de las compañías (por ejemplo, al cargar la pestaña CP de la planilla) */
@@ -713,6 +719,56 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [fuente.tipo, registrarEvento],
   )
 
+  const tomarParaRevisar = useCallback(
+    async (id: string) => {
+      if (vistaRef.current) return { tomada: true }
+      const minutos = 15
+      if (fuente.tipo === 'google') {
+        const r = await tomarFacturaEnGoogle(id, minutos)
+        // Lo que tiene el servidor, solo en pantalla (ya quedó guardado)
+        if (r.atendiendo) setDatos((d) => (d ? { ...d, comprobantes: d.comprobantes.map((c) => (c.id === id ? { ...c, atendiendo: r.atendiendo } : c)) } : d))
+        return r
+      }
+      const c = datosRef.current?.comprobantes.find((x) => x.id === id)
+      const otra = c?.atendiendo && c.atendiendo.por !== usuario && new Date(c.atendiendo.hasta) > new Date() ? c.atendiendo.por : null
+      if (otra) return { tomada: false, por: otra }
+      actualizarComprobante(id, { atendiendo: { por: usuario, hasta: new Date(Date.now() + minutos * 60_000).toISOString() } })
+      return { tomada: true }
+    },
+    [fuente.tipo, usuario, actualizarComprobante],
+  )
+
+  const corregirDatos = useCallback(
+    async (id: string, siniestroTexto: string, patenteTexto: string) => {
+      if (vistaRef.current) throw new Error(TEXTO_SOLO_MIRAR)
+      const c = datosRef.current?.comprobantes.find((x) => x.id === id)
+      if (!c) return
+      const r = cambiarDatos(c, siniestroTexto, patenteTexto)
+      if (!r) return
+      actualizarComprobante(id, r.campos)
+      registrarEvento(id, r.evento.tipo, r.evento.texto)
+      if (r.campos.siniestro === undefined) return
+      // El siniestro también va en el nombre de los PDF (en el Drive y en CobroSync)
+      const viejo = c.siniestro
+      const nuevo = r.campos.siniestro
+      const google = fuente.tipo === 'google'
+      const nombres: Record<string, string> = {}
+      if (google) {
+        ;(await renombrarPorSiniestroEnGoogle(id, viejo, nuevo)).forEach((x) => {
+          if (x.archivo) nombres[x.url] = x.archivo
+        })
+      }
+      const nombre = (url: string | undefined, archivo: string) => (url && nombres[url]) || (google ? archivo : conOtroSiniestro(archivo, viejo, nuevo))
+      const actual = datosRef.current?.comprobantes.find((x) => x.id === id)
+      if (!actual) return
+      const documentos = actual.documentos.map((d) =>
+        d.archivo ? { ...d, archivo: nombre(d.url, d.archivo), adjuntos: d.adjuntos?.map((x) => ({ ...x, archivo: nombre(x.url, x.archivo) })) } : d,
+      )
+      if (JSON.stringify(documentos) !== JSON.stringify(actual.documentos)) actualizarComprobante(id, { documentos })
+    },
+    [fuente.tipo, actualizarComprobante, registrarEvento],
+  )
+
   const moverDocumento = useCallback(
     async (origenId: string, tipo: TipoDocumento, destinoId: string) => {
       if (vistaRef.current) throw new Error(TEXTO_SOLO_MIRAR)
@@ -885,6 +941,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       descartarEspera,
       corregirEspera,
       moverDocumento,
+      corregirDatos,
+      tomarParaRevisar,
       actualizarAseguradoras,
       guardarAjustes,
       registrarEvento,
@@ -930,6 +988,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       descartarEspera,
       corregirEspera,
       moverDocumento,
+      corregirDatos,
+      tomarParaRevisar,
       actualizarAseguradoras,
       guardarAjustes,
       registrarEvento,

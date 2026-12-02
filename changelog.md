@@ -11,6 +11,10 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.19.4] - 2026-12-02
+- Al **corregir el siniestro** (en Revisar o en el legajo), los PDF de la factura cambian el siniestro en el nombre, en el Drive y en CobroSync.
+- Revisar: antes de mostrar una factura, CobroSync la **toma en el servidor**. Si otra persona de Cobranzas ya la está viendo, pasa sola a la siguiente; si las dos llegan a la vez, solo una la toma. Al pasar a otra, se libera.
+
 ## [0.19.3] - 2026-12-02
 - **Otras plataformas** ahora es otra ficha de Compañías (por ejemplo, Iutrace para Allianz): se elige de la lista en Ajustes → Compañías, y de esa ficha salen los mails y el enlace. En Revisar y en el legajo: **Presentar y reclamar a** Allianz o Iutrace.
 - Las que van por Iutrace: en **Reclamos**, la compañía dice "Allianz · Iutrace" y el mail sale a los contactos de reclamo de Iutrace; en **Saldos por compañía** y en el Resumen van en una fila aparte; en **Presentar**, con la vía, los mails y el enlace de Iutrace.

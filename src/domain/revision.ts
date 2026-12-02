@@ -141,3 +141,15 @@ export function moverDocumento(
     },
   }
 }
+
+/** El nombre de un PDF con el siniestro corregido (la misma regla que conOtroSiniestro_ del servidor). */
+export function conOtroSiniestro(nombre: string, viejo: string, nuevo: string): string {
+  const ext = nombre.match(/\.[a-z0-9]+$/i)?.[0] ?? ''
+  let base = nombre.slice(0, nombre.length - ext.length)
+  viejo = viejo.trim()
+  nuevo = nuevo.trim()
+  if (viejo && base.includes(viejo)) base = base.split(viejo).join(nuevo)
+  else if (/ siniestro .*$/i.test(base)) base = base.replace(/ siniestro .*$/i, nuevo ? ` siniestro ${nuevo}` : '')
+  else if (nuevo) base = `${base} siniestro ${nuevo}`
+  return base.replace(/\s{2,}/g, ' ').trim() + ext
+}

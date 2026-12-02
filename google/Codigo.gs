@@ -1005,6 +1005,68 @@ function moverArchivosDeDocumento(origenId, destinoId, urls) {
   });
 }
 
+/** El nombre de un archivo con el siniestro corregido (la misma regla que src/domain/revision.ts). */
+function conOtroSiniestro_(nombre, viejo, nuevo) {
+  var ext = (String(nombre).match(/\.[a-z0-9]+$/i) || [''])[0];
+  var base = String(nombre).slice(0, String(nombre).length - ext.length);
+  viejo = String(viejo || '').trim();
+  nuevo = String(nuevo || '').trim();
+  if (viejo && base.indexOf(viejo) >= 0) base = base.split(viejo).join(nuevo);
+  else if (/ siniestro .*$/i.test(base)) base = base.replace(/ siniestro .*$/i, nuevo ? ' siniestro ' + nuevo : '');
+  else if (nuevo) base = base + ' siniestro ' + nuevo;
+  return base.replace(/\s{2,}/g, ' ').trim() + ext;
+}
+
+/**
+ * Cobranzas corrigió el siniestro de una factura: los PDF de la factura cambian el siniestro en el
+ * nombre, en el Drive. Devuelve los nombres nuevos (la aplicación los guarda en los documentos).
+ */
+function renombrarPorSiniestro(comprobanteId, viejo, nuevo) {
+  var usuario = usuarioActual_();
+  if (usuario.rol !== 'auditoria') throw new Error('Solo Cobranzas corrige el siniestro.');
+  var hoja = SpreadsheetApp.getActive().getSheetByName(HOJAS.comprobantes.nombre);
+  var fila = buscarFila_(hoja, comprobanteId);
+  if (!fila) throw new Error('No se encontró la factura.');
+  var c = leerFila_(hoja, fila);
+  var urls = [];
+  (c.documentos || []).forEach(function (d) {
+    [d.url].concat((d.adjuntos || []).map(function (a) { return a.url; })).forEach(function (u) { if (u && urls.indexOf(u) < 0) urls.push(u); });
+  });
+  return urls.map(function (url) {
+    var id = (String(url).match(/[-\w]{25,}/) || [])[0];
+    if (!id) return { url: url, archivo: '' };
+    try {
+      var archivo = DriveApp.getFileById(id);
+      var nombre = conOtroSiniestro_(archivo.getName(), viejo, nuevo);
+      if (nombre !== archivo.getName()) archivo.setName(nombre);
+      return { url: url, archivo: nombre };
+    } catch (err) {
+      console.warn('No se pudo renombrar ' + url + ': ' + err);
+      return { url: url, archivo: '' };
+    }
+  });
+}
+
+/**
+ * Revisar: Cobranzas toma la factura antes de mostrarla. Con el bloqueo, si dos personas llegan a la
+ * vez, solo una la toma; la otra pasa a la siguiente. Devuelve quién la tiene si es de otra persona.
+ */
+function tomarFactura(id, minutos) {
+  var usuario = usuarioActual_();
+  if (usuario.rol !== 'auditoria') throw new Error('Solo Cobranzas revisa la documentación.');
+  return conBloqueo_(function () {
+    var hoja = SpreadsheetApp.getActive().getSheetByName(HOJAS.comprobantes.nombre);
+    var fila = buscarFila_(hoja, id);
+    if (!fila) throw new Error('No se encontró la factura.');
+    var c = leerFila_(hoja, fila);
+    var a = c.atendiendo;
+    if (a && a.por && a.por !== usuario.nombre && new Date(a.hasta) > new Date()) return { tomada: false, por: a.por };
+    c.atendiendo = { por: usuario.nombre, hasta: new Date(Date.now() + (Number(minutos) || 15) * 60000).toISOString() };
+    escribirFila_(hoja, HOJAS.comprobantes, fila, c);
+    return { tomada: true, atendiendo: c.atendiendo };
+  });
+}
+
 /** La pestaña EnEspera se crea sola si una planilla de una versión anterior no la tiene. */
 function hojaEspera_() {
   var libro = SpreadsheetApp.getActive();

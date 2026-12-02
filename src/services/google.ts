@@ -295,6 +295,16 @@ export function tomarFacturaEnGoogle(id: string, minutos: number): Promise<{ tom
   return llamar('tomarFactura', id, minutos)
 }
 
+export interface RevisionDeNombres {
+  siguiente: number
+  total: number
+  cambios: number
+  ejemplos: { antes: string; despues: string }[]
+}
+export function nombresDePdfEnGoogle(desde: number, aplicar: boolean): Promise<RevisionDeNombres> {
+  return llamar<RevisionDeNombres>('nombresDePdfSegunLegajo', desde, aplicar)
+}
+
 export function descartarEsperaEnGoogle(id: string): Promise<boolean> {
   return llamar<boolean>('descartarEspera', id)
 }

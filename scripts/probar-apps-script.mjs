@@ -838,6 +838,18 @@ prueba('Revisar: si dos personas de Cobranzas toman la misma factura, solo una l
   como('auditoria@svaauto.com.ar')
   gs('aplicarCambios', [{ id: c.id, campos: { atendiendo: null } }])
 })
+prueba('los PDF viejos toman el número y el siniestro del legajo', () => {
+  const n = (nombre, c, conNumero = true) => vm.runInContext(`nombreSegunLegajo_(${JSON.stringify(nombre)}, ${JSON.stringify(c)}, ${conNumero})`, contexto)
+  const c = { puntoVenta: 21, numero: 20834, siniestro: '104-4-137055' }
+  esperar(n('21-20834 104-4-13705 OR.pdf', c) === '21-20834 104-4-137055 OR.pdf', n('21-20834 104-4-13705 OR.pdf', c))
+  esperar(n('21-20834 104-4-137055 OR.pdf', c) === '21-20834 104-4-137055 OR.pdf', 'cambió uno que estaba bien')
+  esperar(n('21-29834 104-4-137055 OR.pdf', c) === '21-20834 104-4-137055 OR.pdf', 'no corrigió el número')
+  esperar(n('21-20834 4500546 FC OR.pdf', { ...c, siniestro: '4500547' }) === '21-20834 4500547 FC OR.pdf', 'no corrigió con FC OR')
+  esperar(n('21-29834 OR.pdf', c, false) === '21-29834 OR siniestro 104-4-137055.pdf', 'tocó el número de un archivo compartido')
+  como('auditoria@svaauto.com.ar')
+  const r = gs('nombresDePdfSegunLegajo', 0, false)
+  esperar(typeof r.total === 'number' && r.siguiente >= 0, JSON.stringify(r))
+})
 prueba('con una Administradora en Usuarios, Ajustes, compañías y planilla son solo suyos', () => {
   fila('Usuarios', ['desarrolladora@svaauto.com.ar', 'Carola', 'Administradora', 'Rocamora'])
   como('desarrolladora@svaauto.com.ar')

@@ -1067,6 +1067,100 @@ function tomarFactura(id, minutos) {
   });
 }
 
+/**
+ * El nombre que tendría que tener un PDF según los datos del legajo: el número de la factura y su
+ * siniestro (con el formato "21-20834 104-4-137055 OR"). Si el nombre ya los tiene, no cambia.
+ * `conNumero` en falso: el archivo lo comparten varias facturas del siniestro (no se le cambia el número).
+ */
+function nombreSegunLegajo_(nombre, c, conNumero) {
+  var ext = (String(nombre).match(/\.[a-z0-9]+$/i) || [''])[0];
+  var base = String(nombre).slice(0, String(nombre).length - ext.length).trim();
+  var numero = Number(c.puntoVenta) + '-' + Number(c.numero);
+  if (conNumero && !nombreTieneFactura_(base, c.puntoVenta, c.numero)) {
+    var m = base.match(/^0*\d{1,5}\s*[-._\s]\s*0*\d{1,8}(?!\d)/);
+    base = m ? numero + base.slice(m[0].length) : numero + ' ' + base;
+  }
+  var sin = limpiarSiniestro_(c.siniestro || '');
+  var digitos = sin.replace(/\D/g, '');
+  if (digitos && base.replace(/\D/g, '').indexOf(digitos) < 0) {
+    if (/ siniestro .*$/i.test(base)) {
+      base = base.replace(/ siniestro .*$/i, ' siniestro ' + sin);
+    } else {
+      // "21-20834 104-4-13705 OR": lo que está entre el número y la marca del final es el siniestro
+      var partes = base.match(/^(\S+)\s+(.+?)\s+((?:F\.?\s?C\.?\s+)?(?:O\.?\s?R\.?|F\.?\s?C\.?|N\.?\s?C\.?))$/i);
+      if (partes && nombreTieneFactura_(partes[1], c.puntoVenta, c.numero)) base = partes[1] + ' ' + sin + ' ' + partes[3];
+      else base = base + ' siniestro ' + sin;
+    }
+  }
+  return base.replace(/\s{2,}/g, ' ') + ext;
+}
+
+/**
+ * Administradora: los PDF que ya estaban subidos, con el número y el siniestro del legajo (por ejemplo,
+ * los que se corrigieron antes de que CobroSync cambiara el nombre solo). Por tandas de 4 minutos:
+ * `desde` es por dónde seguir. Con `aplicar` en falso, solo cuenta y muestra ejemplos.
+ */
+function nombresDePdfSegunLegajo(desde, aplicar) {
+  var u = usuarioActual_();
+  if (!u.administradora) throw new Error('Esto lo hace solo la administradora.');
+  var inicio = Date.now();
+  var porUrl = {};
+  leerHoja_(HOJAS.comprobantes).forEach(function (c) {
+    if (c.estado === 'anulada') return;
+    (c.documentos || []).forEach(function (d) {
+      [d.url].concat((d.adjuntos || []).map(function (a) { return a.url; })).forEach(function (url) {
+        if (!url || !/[-\w]{25,}/.test(url)) return;
+        (porUrl[url] = porUrl[url] || []).push(c);
+      });
+    });
+  });
+  var urls = Object.keys(porUrl).sort();
+  var i = Number(desde) || 0;
+  var cambios = [];
+  for (; i < urls.length && Date.now() - inicio < 240000; i++) {
+    var url = urls[i];
+    var facturas = porUrl[url].filter(function (c, k, l) { return l.map(function (x) { return x.id; }).indexOf(c.id) === k; });
+    var c = facturas[0];
+    // Compartido por varias facturas del siniestro: el número no se toca; el siniestro, si es el mismo en todas
+    var compartido = facturas.length > 1;
+    if (compartido && facturas.some(function (x) { return limpiarSiniestro_(x.siniestro || '') !== limpiarSiniestro_(c.siniestro || ''); })) continue;
+    try {
+      var archivo = DriveApp.getFileById(url.match(/[-\w]{25,}/)[0]);
+      var viejo = archivo.getName();
+      var nuevo = nombreSegunLegajo_(viejo, c, !compartido);
+      if (nuevo === viejo) continue;
+      if (aplicar) archivo.setName(nuevo);
+      cambios.push({ url: url, antes: viejo, despues: nuevo, ids: facturas.map(function (x) { return x.id; }) });
+    } catch (err) {
+      console.warn('No se pudo revisar ' + url + ': ' + err);
+    }
+  }
+  // Y el nombre que muestra CobroSync en cada documento
+  if (aplicar && cambios.length) {
+    var nombres = {};
+    var ids = {};
+    cambios.forEach(function (x) { nombres[x.url] = x.despues; x.ids.forEach(function (id) { ids[id] = true; }); });
+    conBloqueo_(function () {
+      var hoja = SpreadsheetApp.getActive().getSheetByName(HOJAS.comprobantes.nombre);
+      Object.keys(ids).forEach(function (id) {
+        var fila = buscarFila_(hoja, id);
+        if (!fila) return;
+        var c = leerFila_(hoja, fila);
+        c.documentos = (c.documentos || []).map(function (d) {
+          if (d.url && nombres[d.url]) d.archivo = nombres[d.url];
+          if (d.adjuntos) d.adjuntos = d.adjuntos.map(function (a) { if (a.url && nombres[a.url]) a.archivo = nombres[a.url]; return a; });
+          return d;
+        });
+        escribirFila_(hoja, HOJAS.comprobantes, fila, c);
+      });
+    });
+  }
+  return {
+    siguiente: i, total: urls.length, cambios: cambios.length,
+    ejemplos: cambios.slice(0, 15).map(function (x) { return { antes: x.antes, despues: x.despues }; }),
+  };
+}
+
 /** La pestaña EnEspera se crea sola si una planilla de una versión anterior no la tiene. */
 function hojaEspera_() {
   var libro = SpreadsheetApp.getActive();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aprobar, linkVistaPrevia, observar, paraRevisar } from '../src/domain/revision'
+import { aprobar, cambiarDatos, linkVistaPrevia, moverDocumento, noSePuedeMover, observar, paraRevisar } from '../src/domain/revision'
 import type { Comprobante } from '../src/domain/tipos'
 
 function factura(cambios: Partial<Comprobante> = {}): Comprobante {
@@ -39,5 +39,31 @@ describe('revisión de Cobranzas', () => {
   it('un link de Drive se muestra con la vista previa', () => {
     expect(linkVistaPrevia('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/view?usp=drivesdk')).toBe('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/preview')
     expect(linkVistaPrevia('blob:http://localhost/x')).toBe('blob:http://localhost/x')
+  })
+  it('una orden de otra factura pasa a la que corresponde y acá queda observada', () => {
+    const origen = factura({ documentos: [{ tipo: 'factura', estado: 'ok', url: 'u1' }, { tipo: 'orden', estado: 'en_revision', url: 'u2', archivo: '21-20293 OR.pdf', subidoPor: 'Suc', fecha: '2026-11-29' }] })
+    const destino = factura({ id: 'fc-2', numero: 20893, siniestro: '', fechaDrive: null, documentos: [{ tipo: 'factura', estado: 'en_revision', url: 'u3' }] })
+    expect(noSePuedeMover(origen, destino, 'orden')).toBe(null)
+    expect(noSePuedeMover(origen, undefined, 'orden')).toBe('No hay una factura con ese número.')
+    const r = moverDocumento(origen, destino, 'orden', '2026-12-02', { u2: '21-20893 OR.pdf' })
+    const enDestino = r.destino.campos.documentos!.find((d) => d.tipo === 'orden')!
+    expect(enDestino.estado).toBe('en_revision')
+    expect(enDestino.archivo).toBe('21-20893 OR.pdf')
+    expect(r.destino.campos.fechaDrive).toBe('2026-11-29')
+    const enOrigen = r.origen.campos.documentos!.find((d) => d.tipo === 'orden')!
+    expect(enOrigen.estado).toBe('observado')
+    expect(enOrigen.url).toBe(undefined)
+    // Si la otra ya tiene su orden aprobada, no
+    const conOrden = factura({ id: 'fc-3', documentos: [{ tipo: 'factura', estado: 'ok' }, { tipo: 'orden', estado: 'ok' }] })
+    expect(noSePuedeMover(origen, conOrden, 'orden')?.includes('ya tiene')).toBe(true)
+    // Factura y orden en el mismo PDF: no se separan
+    const juntas = factura({ documentos: [{ tipo: 'factura', estado: 'en_revision', url: 'u9' }, { tipo: 'orden', estado: 'en_revision', url: 'u9' }] })
+    expect(noSePuedeMover(juntas, destino, 'orden')?.includes('juntas')).toBe(true)
+  })
+  it('corregir datos: solo lo que cambió', () => {
+    expect(cambiarDatos(factura(), '103-4-339330', '')).toBe(null)
+    const r = cambiarDatos(factura(), '104-4-153261', 'mho482')!
+    expect(r.campos.siniestro).toBe('104-4-153261')
+    expect(r.campos.patente).toBe('MHO482')
   })
 })

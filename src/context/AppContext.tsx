@@ -9,6 +9,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AreaEvento, Aseguradora, TipoDocumento, Comprobante, DatosApp, DocumentoEnEspera, Evento, Rol, Sucursal } from '../domain/tipos'
 import { unirEnEspera } from '../domain/espera'
+import { documentosDe, moverDocumento as moverDocumentoEntreFacturas, noSePuedeMover } from '../domain/revision'
 import { anioDe, diffDias, mesDe } from '../lib/fechas'
 import { cargarDatos } from '../services/datos'
 import {
@@ -23,6 +24,7 @@ import {
   subirEnEsperaEnGoogle,
   marcarEsperaAsociadaEnGoogle,
   corregirEsperaEnGoogle,
+  moverArchivosEnGoogle,
   descartarEsperaEnGoogle,
   type Cambio,
   type UsuarioGoogle,
@@ -252,6 +254,8 @@ interface EstadoApp {
   descartarEspera: (id: string) => Promise<void>
   /** Cobranzas corrige el número mal tipeado de un PDF en espera (si la factura ya está, se une sola) */
   corregirEspera: (id: string, puntoVenta: number, numero: number) => Promise<void>
+  /** Cobranzas pasa un documento a la factura que corresponde (también en el Drive) */
+  moverDocumento: (origenId: string, tipo: TipoDocumento, destinoId: string) => Promise<void>
   /** reemplaza los datos de las compañías (por ejemplo, al cargar la pestaña CP de la planilla) */
   actualizarAseguradoras: (aseguradoras: Aseguradora[]) => void
   /** Ajustes (Cobranzas): plazos, compañías que reciben FCE y avisos por mail */
@@ -709,6 +713,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [fuente.tipo, registrarEvento],
   )
 
+  const moverDocumento = useCallback(
+    async (origenId: string, tipo: TipoDocumento, destinoId: string) => {
+      if (vistaRef.current) throw new Error(TEXTO_SOLO_MIRAR)
+      const lista = datosRef.current?.comprobantes ?? []
+      const origen = lista.find((c) => c.id === origenId)
+      const destino = lista.find((c) => c.id === destinoId)
+      if (!origen) return
+      const error = noSePuedeMover(origen, destino, tipo)
+      if (error || !destino) throw new Error(error ?? 'No se encontró la factura.')
+      const doc = documentosDe(origen).find((d) => d.tipo === tipo)
+      const urls = [...new Set([doc?.url, ...(doc?.adjuntos ?? []).map((x) => x.url)].filter((u): u is string => !!u))]
+      const archivos: Record<string, string> = {}
+      if (fuente.tipo === 'google' && urls.length) {
+        ;(await moverArchivosEnGoogle(origen.id, destino.id, urls)).forEach((x) => {
+          if (x.archivo) archivos[x.url] = x.archivo
+        })
+      }
+      const r = moverDocumentoEntreFacturas(origen, destino, tipo, hoy, archivos)
+      actualizarComprobante(origen.id, r.origen.campos)
+      registrarEvento(origen.id, r.origen.evento.tipo, r.origen.evento.texto)
+      actualizarComprobante(destino.id, r.destino.campos)
+      registrarEvento(destino.id, r.destino.evento.tipo, r.destino.evento.texto)
+    },
+    [fuente.tipo, hoy, actualizarComprobante, registrarEvento],
+  )
+
   const agregarDelErp = useCallback(
     (nuevas: Comprobante[]) => {
       if (soloMirar()) return 0
@@ -854,6 +884,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       subirEnEspera,
       descartarEspera,
       corregirEspera,
+      moverDocumento,
       actualizarAseguradoras,
       guardarAjustes,
       registrarEvento,
@@ -898,6 +929,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       subirEnEspera,
       descartarEspera,
       corregirEspera,
+      moverDocumento,
       actualizarAseguradoras,
       guardarAjustes,
       registrarEvento,

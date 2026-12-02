@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.19.1] - 2026-12-02
+- Revisar: **Corregir datos** (siniestro y patente) y, en cada documento para revisar, **Es de otra factura**: se escribe el número que corresponde y el documento pasa a esa factura para revisar, también en el Drive (carpeta y número en el nombre). En la factura de origen queda observado ("No corresponde a esta factura") para que la sucursal suba el correcto, y las dos conversaciones lo cuentan.
+
 ## [0.19.0] - 2026-12-02
 - **Revisar** (Cobranzas): la documentación en seguidilla, con el PDF adentro de la pantalla y los datos de la factura al lado. Aprobar u observar pasa sola a la siguiente; filtro por compañía y sucursal; teclas A, O y →. Las que está revisando otra persona no aparecen. "Para revisar y tildar" en Inicio lleva acá.
 - PDF en espera: **Corregir número** (solo Cobranzas). Cambia el número en CobroSync y el nombre en el Drive; si la factura ya está cargada, el PDF se une enseguida y queda anotado en su conversación.

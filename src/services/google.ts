@@ -283,6 +283,10 @@ export function corregirEsperaEnGoogle(id: string, puntoVenta: number, numero: n
   return llamar<{ archivo: string }>('corregirEspera', id, puntoVenta, numero)
 }
 
+export function moverArchivosEnGoogle(origenId: string, destinoId: string, urls: string[]): Promise<{ url: string; archivo: string }[]> {
+  return llamar<{ url: string; archivo: string }[]>('moverArchivosDeDocumento', origenId, destinoId, urls)
+}
+
 export function descartarEsperaEnGoogle(id: string): Promise<boolean> {
   return llamar<boolean>('descartarEspera', id)
 }

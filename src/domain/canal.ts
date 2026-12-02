@@ -30,3 +30,13 @@ export const NOMBRE_VIA: Record<Via, string> = { mail: 'Por mail', portal: 'Por 
 /** Cómo se presenta la compañía, para mostrar en la tabla y en el Excel. */
 export const nombreCanal = (a: Aseguradora | undefined) =>
   a?.canal === 'portal' ? 'Plataforma' : a?.canal === 'ambas' ? 'Mail y plataforma' : 'Mail'
+
+/** Otras plataformas donde también se presenta a la compañía (Ajustes → Compañías), por ejemplo Utrace para Allianz. */
+export const otrasPlataformas = (a: Aseguradora | undefined): string[] =>
+  separarLista(a?.otrasPlataformas).map((p) => p.trim()).filter(Boolean)
+
+/** La otra plataforma elegida en Revisar para esta factura (si sigue cargada en la compañía). */
+export function plataformaDe(a: Aseguradora | undefined, c: Pick<Comprobante, 'presentarEn'>): string | undefined {
+  const p = (c.presentarEn ?? '').trim().toLowerCase()
+  return p ? otrasPlataformas(a).find((x) => x.toLowerCase() === p) : undefined
+}

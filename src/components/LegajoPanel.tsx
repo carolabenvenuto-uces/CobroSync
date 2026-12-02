@@ -22,6 +22,7 @@ import { useApp } from '../context/AppContext'
 import { cambiosPorErrorCorregido, cambiosPorRespuesta, estadoReclamo, finDeEspera, NOMBRE_ESTADO_RECLAMO, NOMBRE_RESPUESTA } from '../domain/reclamos'
 import { atendidaPorOtra } from '../domain/pedidos'
 import { PedidosLegajo } from './PedidosLegajo'
+import { PresentarEn } from './PresentarEn'
 import { aprobar as aprobarDocumentos, cambiarDatos, loSubioQuienRevisa, observar as observarDocumento, paraRevisar as paraRevisarDe } from '../domain/revision'
 import { SacarFoto } from './SacarFoto'
 import {
@@ -534,6 +535,7 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
             )}
             <Dato titulo={c.tipo === 'NC' ? 'Emitida' : 'Factura emitida'} valor={formatoFecha(c.fecha)} />
           </dl>
+          <PresentarEn c={c} />
 
           {/* Qué pasa con la factura (en una NC lo dice el recuadro de la nota de crédito) */}
           {c.tipo !== 'NC' && <section className="rounded-lg bg-fondo p-3">

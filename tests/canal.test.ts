@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { viaDe } from '../src/domain/canal'
+import { plataformaDe, viaDe } from '../src/domain/canal'
 import type { Aseguradora } from '../src/domain/tipos'
 
 const cia = (extra: Partial<Aseguradora> = {}): Aseguradora => ({ id: 'x', nombre: 'X', email: '', plazoPagoDias: 30, ...extra })
@@ -23,5 +23,14 @@ describe('por dónde va cada factura', () => {
     const a = cia({ canal: 'ambas', siniestrosPorMail: '2, 41' })
     expect(viaDe(a, { siniestro: '4100' })).toBe('mail')
     expect(viaDe(a, { siniestro: '4200' })).toBe('ambas')
+  })
+})
+
+describe('otras plataformas (Allianz por Utrace)', () => {
+  it('solo cuenta la plataforma si sigue cargada en la compañía', () => {
+    const allianz = cia({ nombre: 'Allianz', otrasPlataformas: 'Utrace' })
+    expect(plataformaDe(allianz, { presentarEn: 'utrace' })).toBe('Utrace')
+    expect(plataformaDe(allianz, { presentarEn: null })).toBe(undefined)
+    expect(plataformaDe(cia(), { presentarEn: 'Utrace' })).toBe(undefined)
   })
 })

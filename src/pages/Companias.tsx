@@ -340,6 +340,14 @@ function FichaCompania({
             onCambiar={(v) => onCambiar({ portalUrl: v })}
           />
           <ListaEditable titulo="Mails para presentar" valor={a.email} tipo="mail" ejemplo="facturacion@compania.com" onCambiar={(v) => onCambiar({ email: v })} />
+          <ListaEditable
+            titulo="Otras plataformas"
+            valor={a.otrasPlataformas}
+            tipo="texto"
+            ejemplo="Utrace"
+            ayuda="Se elige en Revisar, factura por factura. En Presentar van en una fila aparte."
+            onCambiar={(v) => onCambiar({ otrasPlataformas: v })}
+          />
           <p className="text-xs text-slate-500">Paga a los {a.plazoPagoDias} días de presentada.</p>
         </section>
 
@@ -404,7 +412,7 @@ function ListaEditable({
 }: {
   titulo: string
   valor: string | undefined
-  tipo: 'mail' | 'enlace'
+  tipo: 'mail' | 'enlace' | 'texto'
   ejemplo: string
   ayuda?: string
   onCambiar: (v: string) => void
@@ -463,7 +471,7 @@ function ListaEditable({
               agregar()
             }
           }}
-          type={tipo === 'mail' ? 'email' : 'url'}
+          type={tipo === 'mail' ? 'email' : tipo === 'enlace' ? 'url' : 'text'}
           placeholder={ejemplo}
           className="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal text-noche focus:border-marca focus:outline-none focus:ring-2 focus:ring-marca/20"
         />

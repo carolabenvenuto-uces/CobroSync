@@ -803,6 +803,16 @@ prueba('solo Cobranzas pasa los archivos de un documento a otra factura', () => 
   esperar(Array.isArray(gs('moverArchivosDeDocumento', o.id, d.id, ['https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/view'])), 'no respondió')
   esperar(vm.runInContext("conOtroNumero_('21-20293 104-4-153261 OR.pdf', 21, 20293, 21, 20893)", contexto) === '21-20893 104-4-153261 OR.pdf', 'no cambió el número del nombre')
 })
+prueba('otra plataforma de la compañía (Utrace) y la factura que se presenta ahí', () => {
+  como('auditoria@svaauto.com.ar')
+  const d = gs('obtenerDatos').datos
+  const c = d.comprobantes.find((x) => x.tipo === 'FC' && d.aseguradoras.some((a) => a.id === x.aseguradoraId))
+  gs('guardarAseguradoras', [{ id: c.aseguradoraId, otrasPlataformas: 'Utrace' }], true, true)
+  gs('aplicarCambios', [{ id: c.id, campos: { presentarEn: 'Utrace' } }])
+  const despues = gs('obtenerDatos').datos
+  esperar(despues.aseguradoras.find((a) => a.id === c.aseguradoraId).otrasPlataformas === 'Utrace', 'no guardó la plataforma de la compañía')
+  esperar(despues.comprobantes.find((x) => x.id === c.id).presentarEn === 'Utrace', 'no guardó dónde se presenta')
+})
 prueba('con una Administradora en Usuarios, Ajustes, compañías y planilla son solo suyos', () => {
   fila('Usuarios', ['desarrolladora@svaauto.com.ar', 'Carola', 'Administradora', 'Rocamora'])
   como('desarrolladora@svaauto.com.ar')

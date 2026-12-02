@@ -28,7 +28,7 @@ var HOJAS = {
   sucursales: { nombre: 'Sucursales', columnas: ['nombre', 'puntosVenta', 'gerente', 'correoGerente'] },
   aseguradoras: {
     nombre: 'Aseguradoras',
-    columnas: ['id', 'nombre', 'razonSocial', 'cuit', 'email', 'emailReclamos', 'plazoPagoDias', 'recibeFce', 'canal', 'portalUrl', 'toleranciaReclamo', 'pausada', 'siniestrosPorMail', 'siniestrosPorPlataforma', 'usuarioPlataforma', 'clavePlataforma'],
+    columnas: ['id', 'nombre', 'razonSocial', 'cuit', 'email', 'emailReclamos', 'plazoPagoDias', 'recibeFce', 'canal', 'portalUrl', 'toleranciaReclamo', 'pausada', 'siniestrosPorMail', 'siniestrosPorPlataforma', 'usuarioPlataforma', 'clavePlataforma', 'otrasPlataformas'],
   },
   comprobantes: {
     nombre: 'Comprobantes',
@@ -45,6 +45,8 @@ var HOJAS = {
       'montoOrden',
       // Si lo anulado con nota de crédito se vuelve a facturar (JSON)
       'refacturacion',
+      // Otra plataforma de la compañía donde se presenta (por ejemplo, Allianz por Utrace)
+      'presentarEn',
     ],
   },
   lecturas: { nombre: 'Lecturas', columnas: ['email', 'ids', 'actualizado'] },
@@ -730,7 +732,7 @@ function guardarAseguradoras(lista, completarExistentes, exacto) {
       if (completarExistentes) {
         ['razonSocial', 'cuit', 'email', 'emailReclamos', 'plazoPagoDias'].forEach(function (k) { if (a[k]) actual[k] = a[k]; });
         // Cómo presenta y cuánta tolerancia tiene: se cambian desde la pantalla Compañías (también vacíos)
-        ['canal', 'portalUrl', 'toleranciaReclamo', 'siniestrosPorMail', 'siniestrosPorPlataforma'].forEach(function (k) { if (k in a) actual[k] = a[k] === null || a[k] === undefined ? '' : a[k]; });
+        ['canal', 'portalUrl', 'toleranciaReclamo', 'siniestrosPorMail', 'siniestrosPorPlataforma', 'otrasPlataformas'].forEach(function (k) { if (k in a) actual[k] = a[k] === null || a[k] === undefined ? '' : a[k]; });
         escribirFila_(hoja, HOJAS.aseguradoras, buscarFila_(hoja, a.id), actual);
       }
     });

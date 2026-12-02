@@ -10,7 +10,7 @@ import { esMipyme } from '../domain/plazos'
 import { calcularSemaforo } from '../domain/semaforo'
 import type { Aseguradora, Comprobante } from '../domain/tipos'
 import { descargarDocumentosDeGoogle, guardarAccesoEnGoogle } from '../services/google'
-import { NOMBRE_VIA, viaDe, type Via } from '../domain/canal'
+import { NOMBRE_VIA, plataformaDe, viaDe, type Via } from '../domain/canal'
 import { diffDias, sumarDias } from '../lib/fechas'
 import { completarEnlace, separarLista } from '../lib/listas'
 import { descargarExcel, fechaExcel } from '../lib/exportar'
@@ -33,7 +33,7 @@ export default function Presentar() {
   const [elegidas, setElegidas] = useState<Set<string>>(new Set())
   const [fecha, setFecha] = useState(hoy)
   const [buscar, setBuscar] = useState('')
-  const [mails, setMails] = useState<{ a: Aseguradora | undefined; via: Via; lista: Comprobante[] } | null>(null)
+  const [mails, setMails] = useState<{ a: Aseguradora | undefined; via: Via; lista: Comprobante[]; plataforma?: string } | null>(null)
   const [mensaje, setMensaje] = useState<{ texto: string; error?: boolean } | null>(null)
   const [descargando, setDescargando] = useState<string | null>(null)
 
@@ -52,17 +52,19 @@ export default function Presentar() {
   // Agrupadas por compañía y por vía (cómo está definida en Ajustes → Compañías), de la que tiene más facturas a la que menos.
   // Una compañía que recibe por las dos queda dividida según cómo empieza el siniestro.
   const grupos = useMemo(() => {
-    const m = new Map<string, { a: Aseguradora | undefined; via: Via; lista: Comprobante[] }>()
+    const m = new Map<string, { a: Aseguradora | undefined; via: Via; lista: Comprobante[]; plataforma?: string }>()
     for (const c of visibles) {
       const a = compania(c.aseguradoraId)
-      const via = viaDe(a, c)
-      const clave = `${c.aseguradoraId}|${via}`
-      const g = m.get(clave) ?? { a, via, lista: [] }
+      // Marcada en Revisar para otra plataforma de la compañía (por ejemplo, Allianz por Utrace): fila aparte
+      const plataforma = plataformaDe(a, c)
+      const via = plataforma ? 'portal' : viaDe(a, c)
+      const clave = plataforma ? `${c.aseguradoraId}|en:${plataforma}` : `${c.aseguradoraId}|${via}`
+      const g = m.get(clave) ?? { a, via, lista: [], plataforma }
       g.lista.push(c)
       m.set(clave, g)
     }
     return [...m.entries()]
-      .map(([id, g]) => ({ ...g, id, dividida: g.a?.canal === 'ambas', lista: g.lista.sort((x, y) => x.fecha.localeCompare(y.fecha)) }))
+      .map(([id, g]) => ({ ...g, id, dividida: !g.plataforma && g.a?.canal === 'ambas', lista: g.lista.sort((x, y) => x.fecha.localeCompare(y.fecha)) }))
       .sort((x, y) => y.lista.length - x.lista.length)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visibles, aseguradoras])
@@ -88,7 +90,7 @@ export default function Presentar() {
   }
 
   const porDonde: Record<Via, string> = { mail: 'por mail', portal: 'por su plataforma', ambas: 'por mail o su plataforma' }
-  function marcarPresentadas(a: Aseguradora | undefined, via: Via, lista: Comprobante[]) {
+  function marcarPresentadas(a: Aseguradora | undefined, via: Via, lista: Comprobante[], plataforma?: string) {
     for (const c of lista) {
       actualizarComprobante(c.id, {
         fechaPresentacion: fecha,
@@ -97,20 +99,20 @@ export default function Presentar() {
         reenviar: null,
         atendiendo: null,
       })
-      registrarEvento(c.id, 'presentacion', `${c.reenviar ? 'Documentación reenviada' : 'Presentado'} a ${a?.nombre ?? 'la compañía'} ${porDonde[via]} (con ${lista.length} facturas)`)
+      registrarEvento(c.id, 'presentacion', `${c.reenviar ? 'Documentación reenviada' : 'Presentado'} a ${a?.nombre ?? 'la compañía'} ${plataforma ? `por ${plataforma}` : porDonde[via]} (con ${lista.length} facturas)`)
     }
     elegirTodas(lista, false)
     setMensaje({ texto: `Listo: ${lista.length} ${lista.length === 1 ? 'factura quedó presentada' : 'facturas quedaron presentadas'} a ${a?.nombre ?? 'la compañía'} el ${formatoFecha(fecha)}.` })
   }
 
   // Un mail por factura, cada uno con el detalle de su factura y siniestro
-  function armarMails(a: Aseguradora | undefined, via: Via, lista: Comprobante[]) {
+  function armarMails(a: Aseguradora | undefined, via: Via, lista: Comprobante[], plataforma?: string) {
     tomarlas(lista)
-    setMails({ a, via, lista })
+    setMails({ a, via, lista, plataforma })
   }
 
   // Todos los PDF de las facturas elegidas, en un solo .zip, con el número de factura en cada nombre
-  async function descargar(id: string, a: Aseguradora | undefined, via: Via, lista: Comprobante[]) {
+  async function descargar(id: string, a: Aseguradora | undefined, via: Via, lista: Comprobante[], plataforma?: string) {
     tomarlas(lista)
     if (fuente.tipo !== 'google') {
       setMensaje({ texto: 'La descarga de los documentos funciona en la versión conectada a la cuenta de la empresa.', error: true })
@@ -118,7 +120,7 @@ export default function Presentar() {
     }
     setDescargando(id)
     try {
-      const r = await descargarDocumentosDeGoogle(lista.map((c) => c.id), `${a?.nombre ?? 'compania'}${a?.canal === 'ambas' ? ` ${{ mail: 'mail', portal: 'plataforma', ambas: 'mail o plataforma' }[via]}` : ''} ${hoy}`)
+      const r = await descargarDocumentosDeGoogle(lista.map((c) => c.id), `${a?.nombre ?? 'compania'}${plataforma ? ` ${plataforma}` : a?.canal === 'ambas' ? ` ${{ mail: 'mail', portal: 'plataforma', ambas: 'mail o plataforma' }[via]}` : ''} ${hoy}`)
       const bytes = Uint8Array.from(atob(r.base64), (ch) => ch.charCodeAt(0))
       const url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }))
       const enlace = document.createElement('a')
@@ -142,7 +144,7 @@ export default function Presentar() {
       ['Compañía', 'Canal', 'Comprobante', 'Sucursal', 'Siniestro', 'Patente', 'Total', 'Doc. aprobada', 'Reenvío'],
       filas.map((c) => {
         const a = compania(c.aseguradoraId)
-        return [a?.nombre ?? '', { mail: 'Mail', portal: 'Plataforma', ambas: 'Mail o plataforma' }[viaDe(a, c)], formatoComprobante(c), c.sucursal, c.siniestro, c.patente, c.total, fechaExcel(c.fechaAprobacion ?? null), c.reenviar ? 'Sí' : '']
+        return [a?.nombre ?? '', plataformaDe(a, c) ?? { mail: 'Mail', portal: 'Plataforma', ambas: 'Mail o plataforma' }[viaDe(a, c)], formatoComprobante(c), c.sucursal, c.siniestro, c.patente, c.total, fechaExcel(c.fechaAprobacion ?? null), c.reenviar ? 'Sí' : '']
       }),
     )
   }
@@ -187,7 +189,7 @@ export default function Presentar() {
 
       {/* Una fila por compañía; al tocarla se abre su pantalla */}
       <div className="space-y-2">
-        {grupos.map(({ a, id, via, dividida, lista }) => {
+        {grupos.map(({ a, id, via, dividida, lista, plataforma }) => {
           const mipymes = lista.filter((c) => esMipyme(c)).length
           const reenvios = lista.filter((c) => c.reenviar).length
           const tomadas = lista.filter((c) => atendidaPorOtra(c, usuario)).length
@@ -203,13 +205,14 @@ export default function Presentar() {
                 <span className="flex flex-wrap items-center gap-2 font-bold">
                   {a?.nombre ?? id}
                   {dividida && <span className="font-semibold text-slate-500">· {NOMBRE_VIA[via].toLowerCase()}</span>}
+                  {plataforma && <span className="font-semibold text-slate-500">· {plataforma}</span>}
                   {mipymes > 0 && <EtiquetaMipyme texto={`${mipymes} MiPyME`} />}
                   {reenvios > 0 && <span className="rounded bg-sem-rojo/10 px-1.5 py-0.5 text-[11px] font-bold text-red-800">{reenvios} reenvío{reenvios === 1 ? '' : 's'}</span>}
                   {tomadas > 0 && <span className="rounded bg-sky-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-sky-800">{tomadas} en curso por otra persona</span>}
                 </span>
                 <span className="flex items-center gap-1.5 text-xs text-slate-500">
                   <IconoVia via={via} />
-                  {NOMBRE_VIA[via]}
+                  {plataforma ? `Por ${plataforma}` : NOMBRE_VIA[via]}
                 </span>
               </span>
               <span className="shrink-0 text-sm font-semibold tabular-nums">{formatoPesos(lista.reduce((t, c) => t + c.total, 0))}</span>
@@ -229,7 +232,7 @@ export default function Presentar() {
       {/* Pantalla de una compañía: elegir, descargar, enviar y marcar */}
       {grupo &&
         (() => {
-          const { a, id, via, dividida, lista } = grupo
+          const { a, id, via, dividida, lista, plataforma } = grupo
           const elegidasAca = elegidasDe(lista)
           const disponibles = lista.filter((c) => !atendidaPorOtra(c, usuario))
           const todas = disponibles.length > 0 && disponibles.every((c) => elegidas.has(c.id))
@@ -243,9 +246,10 @@ export default function Presentar() {
                   <div className="min-w-0 flex-1">
                     <h2 id="titulo-compania" className="font-extrabold">
                       {a?.nombre ?? id}
-                      {dividida && ` · ${NOMBRE_VIA[via].toLowerCase()}`} · {lista.length} {lista.length === 1 ? 'factura' : 'facturas'}
+                      {dividida && ` · ${NOMBRE_VIA[via].toLowerCase()}`}
+                      {plataforma && ` · ${plataforma}`} · {lista.length} {lista.length === 1 ? 'factura' : 'facturas'}
                     </h2>
-                    {a ? <ContactosCompania a={a} via={via} /> : null}
+                    {a && !plataforma ? <ContactosCompania a={a} via={via} /> : null}
                   </div>
                   <button type="button" onClick={() => setAbierta(null)} aria-label="Cerrar" className="rounded-lg p-1.5 hover:bg-fondo">
                     <X className="h-5 w-5" />
@@ -264,11 +268,11 @@ export default function Presentar() {
                     )}
                   </span>
                   <div className="ml-auto flex flex-wrap items-center gap-2">
-                    <button type="button" disabled={!elegidasAca.length || descargando === id} onClick={() => descargar(id, a, via, elegidasAca)} className={boton}>
+                    <button type="button" disabled={!elegidasAca.length || descargando === id} onClick={() => descargar(id, a, via, elegidasAca, plataforma)} className={boton}>
                       <Download className="h-4 w-4 text-marca" /> {descargando === id ? 'Preparando…' : 'Descargar documentos'}
                     </button>
                     {via !== 'portal' && (
-                      <button type="button" disabled={!elegidasAca.length} onClick={() => armarMails(a, via, elegidasAca)} className={boton}>
+                      <button type="button" disabled={!elegidasAca.length} onClick={() => armarMails(a, via, elegidasAca, plataforma)} className={boton}>
                         <Mail className="h-4 w-4 text-marca" /> Armar los mails
                       </button>
                     )}
@@ -276,7 +280,7 @@ export default function Presentar() {
                     <button
                       type="button"
                       disabled={!elegidasAca.length}
-                      onClick={() => marcarPresentadas(a, via, elegidasAca)}
+                      onClick={() => marcarPresentadas(a, via, elegidasAca, plataforma)}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-marca px-3 py-1.5 text-sm font-semibold text-white hover:bg-marca-oscuro disabled:opacity-50"
                     >
                       <CalendarCheck className="h-4 w-4" /> Marcar como presentadas
@@ -348,7 +352,7 @@ export default function Presentar() {
           {...mails}
           descargando={descargando}
           onDescargar={(c) => void descargar(`mail-${c.id}`, mails.a, mails.via, [c])}
-          onPresentada={(c) => marcarPresentadas(mails.a, mails.via, [c])}
+          onPresentada={(c) => marcarPresentadas(mails.a, mails.via, [c], mails.plataforma)}
           presentada={(c) => !comprobantes.some((x) => x.id === c.id && (x.reenviar || calcularSemaforo(x, hoy).etapa === 'pres_pendiente'))}
           onCerrar={() => setMails(null)}
         />

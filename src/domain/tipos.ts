@@ -96,6 +96,8 @@ export interface Aseguradora {
   toleranciaReclamo?: number
   /** ya no se trabaja con ella: queda guardada pero oculta en Compañías, y se puede reactivar */
   pausada?: boolean
+  /** otras plataformas donde también se le presenta (por ejemplo, Utrace para Allianz); se elige en Revisar */
+  otrasPlataformas?: string
 }
 
 export interface Sucursal {
@@ -223,6 +225,8 @@ export interface Comprobante {
   anulacionInformada?: { fecha: string; motivo: string; parcial?: boolean; importe?: number } | null
   /** después de una nota de crédito: si lo anulado se vuelve a facturar (lo dice la sucursal o Cobranzas) */
   refacturacion?: Refacturacion | null
+  /** se presenta en otra plataforma de la compañía (por ejemplo, Allianz por Utrace); lo elige Cobranzas */
+  presentarEn?: string | null
   /** lo que restan las notas de crédito parciales vinculadas */
   acreditado?: number | null
   /** monto aprobado de la orden del siniestro (lo carga Cobranzas en la primera factura del siniestro) */

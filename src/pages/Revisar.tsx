@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, ChevronRight, ExternalLink, FileText } from 'lucide-react'
+import { PresentarEn } from '../components/PresentarEn'
 import { EncabezadoPagina } from '../components/ui/Card'
 import { claseSelect } from '../components/ui/Estados'
 import { useApp } from '../context/AppContext'
@@ -355,6 +356,9 @@ export default function Revisar() {
                 ))}
               </dl>
               {editando && <EditarDatos c={c} onListo={() => setEditando(false)} />}
+              <div className="mt-3">
+                <PresentarEn c={c} />
+              </div>
             </div>
 
             <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm">

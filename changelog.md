@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.19.2] - 2026-12-02
+- **Otras plataformas** de una compañía (Ajustes → Compañías), por ejemplo Utrace para Allianz. En Revisar y en el legajo, Cobranzas elige **Presentar en** Allianz o Utrace; la factura sigue siendo de Allianz (saldos, vencimiento con el mismo plazo, reclamos). En Presentar, las de Utrace van en una fila aparte ("Allianz · Utrace") y al marcarlas queda "Presentado a Allianz por Utrace".
+
 ## [0.19.1] - 2026-12-02
 - Revisar: **Corregir datos** (siniestro y patente) y, en cada documento para revisar, **Es de otra factura**: se escribe el número que corresponde y el documento pasa a esa factura para revisar, también en el Drive (carpeta y número en el nombre). En la factura de origen queda observado ("No corresponde a esta factura") para que la sucursal suba el correcto, y las dos conversaciones lo cuentan.
 

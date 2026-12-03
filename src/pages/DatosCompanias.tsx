@@ -202,7 +202,7 @@ function FichaCompania({
  * Usuario y contraseña de la plataforma (las cuentas que comparte el sector): se ven, se copian y se
  * cargan acá mismo. Solo le llegan a Cobranzas; las sucursales y gerencia no los reciben.
  */
-function AccesoPlataforma({ a, copiar, copiado }: { a: Aseguradora; copiar: (t: string) => Promise<void>; copiado: string | null }) {
+export function AccesoPlataforma({ a, copiar, copiado }: { a: Aseguradora; copiar: (t: string) => Promise<void>; copiado: string | null }) {
   const { fuente, datos, actualizarAseguradoras } = useApp()
   const [editando, setEditando] = useState(false)
   const [ver, setVer] = useState(false)

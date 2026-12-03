@@ -16,6 +16,7 @@ Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts
 - **Nombre de cada plataforma**: los enlaces de una compañía llevan nombre (por ejemplo, Federación Patronal: Taller y Repuestos) en vez de "Plataforma 1 / Plataforma 2". Se ve en Presentar y en Compañías.
 - **Compañías** de Cobranzas en filas, como la de Ajustes: compañía, cómo se presenta, plataformas, acceso y mails. Al tocar una se abre su ficha para cambiar enlaces, mails y acceso.
 - La ficha de una compañía (en Compañías y en Ajustes → Compañías) se abre en una ventana grande en el centro en vez del panel angosto de la derecha.
+- La administradora ya no ve la pestaña Compañías del menú (es lo mismo que Ajustes → Compañías). Su ficha suma el usuario y la contraseña de la plataforma.
 
 ## [0.23.1] - 2026-12-03
 - Enviar por mail: cada factura muestra el mail completo antes de enviarlo (para, asunto, adjuntos —se pueden abrir— y texto). El primero se ve abierto; los demás, con "Ver el mail".

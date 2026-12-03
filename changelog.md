@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.19.8] - 2026-12-03
+- "Cobranzas pasó … a la FC …" ya no aparece en las notificaciones de la sucursal (tampoco en Resueltas): lo resolvió Cobranzas y no le pide nada. Sigue en la conversación de la factura.
+
 ## [0.19.7] - 2026-12-03
 - Notificaciones de la sucursal: los rechazos y pedidos ya resueltos no desaparecen, pasan a la solapa **Resueltas** con la etiqueta "Resuelto" (no cuentan como sin leer). Todas y Rechazos y pedidos muestran solo lo pendiente.
 

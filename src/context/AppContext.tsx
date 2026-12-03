@@ -215,7 +215,8 @@ function crearNotificaciones(c: Comprobante, e: Evento): Notificacion[] {
   // compañía), los pedidos de Cobranzas y los mensajes que Cobranzas le escribe en la conversación.
   // Nada más: ni aprobaciones, ni datos corregidos, ni avisos de plazo (eso ya se ve en Mis facturas)
   if (e.area === 'auditoria') {
-    const rechazo = e.tipo === 'rechazo' || /^Pedido de Cobranzas/.test(e.texto)
+    // "Cobranzas pasó … a la FC …" (versión anterior lo guardaba como rechazo): lo resolvió Cobranzas, no le pide nada
+    const rechazo = (e.tipo === 'rechazo' && !/^Cobranzas pasó /.test(e.texto)) || /^Pedido de Cobranzas/.test(e.texto)
     if (rechazo || e.escrito) lista.push({ ...base(), para: c.sucursal, tema: rechazo ? 'rechazo' : 'mensaje', texto: `Cobranzas · ${numero}: ${e.texto}` })
   }
   if (e.area === 'sistema' && /gerencia general/i.test(e.texto)) {

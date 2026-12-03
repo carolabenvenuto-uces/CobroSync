@@ -1,5 +1,6 @@
 import { Zap } from 'lucide-react'
 import type { ColorSemaforo, EstadoComprobante, Etapa } from '../../domain/tipos'
+import { laPresentaLaSucursal } from '../../domain/plazos'
 
 /**
  * Cada etapa tiene su color y el nombre que se usa en la planilla de control,
@@ -53,8 +54,17 @@ export const AYUDA_ETAPA: Record<Etapa, string> = {
 /** Etapas abiertas, en el orden en que avanza una factura. */
 export const ETAPAS_ACTIVAS: Etapa[] = ['doc_pendiente', 'doc_atrasada', 'doc_observada', 'en_revision', 'pres_pendiente', 'al_dia', 'vencida']
 
-export function nombreEtapa(etapa: Etapa): string {
+/** Las que presenta la sucursal (RDA): lo que le falta es presentarla, no la documentación. */
+function textoDe(etapa: Etapa, aseguradoraId?: string): string {
+  if (aseguradoraId && laPresentaLaSucursal(aseguradoraId)) {
+    if (etapa === 'doc_pendiente') return 'Sin presentar'
+    if (etapa === 'doc_atrasada') return 'Pres. atrasada'
+  }
   return ESTILO_ETAPA[etapa].texto
+}
+
+export function nombreEtapa(etapa: Etapa, aseguradoraId?: string): string {
+  return textoDe(etapa, aseguradoraId)
 }
 
 export function quienEtapa(etapa: Etapa): string {
@@ -70,15 +80,17 @@ export function PuntoEtapa({ etapa }: { etapa: Etapa }) {
   )
 }
 
-export function BadgeEtapa({ etapa }: { etapa: Etapa }) {
+/** `aseguradoraId`: si es una compañía que presenta la sucursal (RDA), dice "Sin presentar" en vez de "Doc. pendiente". */
+export function BadgeEtapa({ etapa, aseguradoraId }: { etapa: Etapa; aseguradoraId?: string }) {
   const estilo = ESTILO_ETAPA[etapa]
+  const texto = textoDe(etapa, aseguradoraId)
   return (
     <span
       className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${estilo.fondo}`}
-      title={AYUDA_ETAPA[etapa]}
+      title={texto === estilo.texto ? AYUDA_ETAPA[etapa] : 'La presenta la sucursal: falta marcar que se presentó'}
     >
       <PuntoEtapa etapa={etapa} />
-      {estilo.texto}
+      {texto}
     </span>
   )
 }

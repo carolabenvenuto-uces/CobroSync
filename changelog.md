@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.20.0] - 2026-12-03
+- **Compañías que presenta la sucursal** (por ejemplo, RDA): nueva opción "La presenta la sucursal" en Ajustes → Compañías → Presentación. Esas facturas no piden documentación ni pasan por Revisar y Presentar: la sucursal (o Cobranzas) marca **"Marcar presentada"** en el legajo, con el número de OT y la fecha. Mientras no se presenta, figura "Sin presentar" (o "Pres. atrasada" si pasó el plazo, el mismo de la documentación) y cuenta como pendiente de la sucursal. Una vez presentada, vence con el plazo de pago de la compañía y Cobranzas reclama como siempre. Los avisos de plazo dicen "sin presentar".
+
 ## [0.19.8] - 2026-12-03
 - "Cobranzas pasó … a la FC …" ya no aparece en las notificaciones de la sucursal (tampoco en Resueltas): lo resolvió Cobranzas y no le pide nada. Sigue en la conversación de la factura.
 

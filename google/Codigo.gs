@@ -28,7 +28,7 @@ var HOJAS = {
   sucursales: { nombre: 'Sucursales', columnas: ['nombre', 'puntosVenta', 'gerente', 'correoGerente'] },
   aseguradoras: {
     nombre: 'Aseguradoras',
-    columnas: ['id', 'nombre', 'razonSocial', 'cuit', 'email', 'emailReclamos', 'plazoPagoDias', 'recibeFce', 'canal', 'portalUrl', 'toleranciaReclamo', 'pausada', 'siniestrosPorMail', 'siniestrosPorPlataforma', 'usuarioPlataforma', 'clavePlataforma', 'otrasPlataformas'],
+    columnas: ['id', 'nombre', 'razonSocial', 'cuit', 'email', 'emailReclamos', 'plazoPagoDias', 'recibeFce', 'canal', 'portalUrl', 'toleranciaReclamo', 'pausada', 'siniestrosPorMail', 'siniestrosPorPlataforma', 'usuarioPlataforma', 'clavePlataforma', 'otrasPlataformas', 'presentaSucursal'],
   },
   comprobantes: {
     nombre: 'Comprobantes',
@@ -348,9 +348,10 @@ function obtenerDatosSinControl_(usuarioYa, sinComprobantes) {
  * - nuevo: una factura nueva completa (por ejemplo, desde el ERP). Solo Cobranzas.
  */
 // siniestro: lo informa la sucursal al subir la orden (antes no se conoce)
-var CAMPOS_SUCURSAL = ['fechaDrive', 'subidoPor', 'compromiso', 'ncInformada', 'estado', 'anulacionInformada', 'siniestro', 'patente', 'refacturacion'];
+var CAMPOS_SUCURSAL = ['fechaDrive', 'subidoPor', 'compromiso', 'ncInformada', 'estado', 'anulacionInformada', 'siniestro', 'patente', 'refacturacion', 'fechaPresentacion', 'vencimiento'];
 
 function aplicarCambios(cambios) {
+  presentanSucursal_ = null; // se lee de nuevo en cada llamada
   var usuario = usuarioActual_();
   if (usuario.rol === 'gerencia') throw new Error('Gerencia solo puede consultar.');
   return conBloqueo_(function () {
@@ -425,6 +426,8 @@ function aplicarUno_(hoja, usuario, op, tocadas) {
       if (usuario.rol === 'sucursal' && !mismaSucursal_(c.sucursal, usuario.sucursal)) throw new Error('Esta factura es de otra sucursal.');
 
       if (op.campos) {
+        // La presentación la marca la sucursal solo en las compañías que presenta ella (RDA), y una sola vez
+        var presentaElla = usuario.rol === 'sucursal' && laPresentaLaSucursal_(c.aseguradoraId) && !c.fechaPresentacion && c.estado !== 'anulada' && c.estado !== 'cobrada';
         Object.keys(op.campos).forEach(function (k) {
           if (k === 'id' || k === 'documentos' || k === 'eventos') return;
           if (k === 'pedidos') { c.pedidos = combinarPedidos_(c.pedidos || [], op.campos.pedidos || [], usuario); return; }
@@ -432,7 +435,8 @@ function aplicarUno_(hoja, usuario, op, tocadas) {
           if (usuario.rol === 'sucursal') {
             // La sucursal solo cambia lo suyo; importes, presentación y cobro quedan como estaban
             if (CAMPOS_SUCURSAL.indexOf(k) < 0) return;
-            if (k === 'estado' && !(op.campos.estado === 'en_gestion' && c.estado === 'pendiente_drive')) return;
+            if ((k === 'fechaPresentacion' || k === 'vencimiento') && !presentaElla) return;
+            if (k === 'estado' && !(op.campos.estado === 'en_gestion' && c.estado === 'pendiente_drive') && !(op.campos.estado === 'presentada' && presentaElla)) return;
           }
           if (k === 'siniestro') { c.siniestro = limpiarSiniestro_(op.campos.siniestro); return; }
           // La respuesta de si se refactura la firma el servidor (quién y cuándo)
@@ -718,6 +722,7 @@ function guardarAseguradoras(lista, completarExistentes, exacto) {
     lista.forEach(function (a) {
       a = Object.assign({}, a);
       if ('pausada' in a) a.pausada = a.pausada ? 'SI' : '';
+      if ('presentaSucursal' in a) a.presentaSucursal = a.presentaSucursal ? 'SI' : '';
       var actual = existentes[a.id];
       if (!actual) {
         if (!String(a.id || '').trim() || !String(a.nombre || '').trim()) throw new Error('A la compañía nueva le falta el nombre.');
@@ -726,6 +731,7 @@ function guardarAseguradoras(lista, completarExistentes, exacto) {
         return;
       }
       actual.pausada = actual.pausada ? 'SI' : '';
+      actual.presentaSucursal = actual.presentaSucursal ? 'SI' : '';
       if (exacto) {
         Object.keys(a).forEach(function (k) { if (k !== 'id' && HOJAS.aseguradoras.columnas.indexOf(k) >= 0) actual[k] = a[k] === null || a[k] === undefined ? '' : a[k]; });
         escribirFila_(hoja, HOJAS.aseguradoras, buscarFila_(hoja, a.id), actual);
@@ -1193,6 +1199,7 @@ function leerEspera_() {
  * Los mails salen solo los lunes (resumenSemanal), con lo que quedó pendiente.
  */
 function avisosDiarios() {
+  presentanSucursal_ = null; // se lee de nuevo en cada llamada
   var hoy = hoy_();
   var p = plazos_();
   var sinFce = companiasSinFce_();
@@ -1209,11 +1216,11 @@ function avisosDiarios() {
       var cambio = false;
       if (dias > plazo && !yaAvisado('se avisó a') && !yaAvisado('resumen del lunes')) {
         var suc = sucursales[c.sucursal] || buscarSucursal_(sucursales, c.sucursal);
-        eventos.push({ fecha: hoy, autor: 'CobroSync', area: 'sistema', tipo: 'aviso', texto: 'Pasaron ' + plazo + ' días sin legajo completo' + (esMipyme_(c, p, sinFce) ? ' (factura MiPyME)' : '') + ': se incluye en el resumen del lunes para ' + ((suc && suc.gerente) || 'el gerente de la sucursal') });
+        eventos.push({ fecha: hoy, autor: 'CobroSync', area: 'sistema', tipo: 'aviso', texto: 'Pasaron ' + plazo + ' días ' + (laPresentaLaSucursal_(c.aseguradoraId) ? 'sin presentar' : 'sin legajo completo') + (esMipyme_(c, p, sinFce) ? ' (factura MiPyME)' : '') + ': se incluye en el resumen del lunes para ' + ((suc && suc.gerente) || 'el gerente de la sucursal') });
         cambio = true;
       }
       if (dias > critica && !yaAvisado('gerencia general')) {
-        eventos.push({ fecha: hoy, autor: 'CobroSync', area: 'sistema', tipo: 'aviso', texto: 'Más de ' + critica + ' días sin legajo completo: se avisó a la gerencia general' });
+        eventos.push({ fecha: hoy, autor: 'CobroSync', area: 'sistema', tipo: 'aviso', texto: 'Más de ' + critica + ' días ' + (laPresentaLaSucursal_(c.aseguradoraId) ? 'sin presentar' : 'sin legajo completo') + ': se avisó a la gerencia general' });
         cambio = true;
       }
       if (cambio) {
@@ -1235,6 +1242,7 @@ function compromisoVigente_(c, hoy) {
  * lo ve en las notificaciones de CobroSync.
  */
 function resumenSemanal() {
+  presentanSucursal_ = null; // se lee de nuevo en cada llamada
   if (config_('avisosPorMail') !== 'SI') return;
   var hoy = hoy_();
   var comprobantes = leerHoja_(HOJAS.comprobantes);
@@ -2120,7 +2128,7 @@ function filaAObjeto_(h, fila) {
     else if (COLUMNAS_NUMERO.indexOf(col) >= 0) v = v === '' ? 0 : Number(v);
     else if (COLUMNAS_NUMERO_OPCIONAL.indexOf(col) >= 0) v = v === '' ? null : Number(v);
     else if (col === 'ncInformada') v = v === '' ? null : v === true || v === 'TRUE' || v === 'SI';
-    else if (col === 'pausada') v = v === true || /^(si|true)$/i.test(String(v));
+    else if (col === 'pausada' || col === 'presentaSucursal') v = v === true || /^(si|true)$/i.test(String(v));
     else if (col === 'recibeFce') v = v === '' || v === null || v === undefined ? null : !/^(no|false)$/i.test(String(v));
     else if (v === '') v = null;
     else if (typeof v === 'number') v = String(v);
@@ -2217,8 +2225,20 @@ function nombreSucursal_(nombre) {
   return s ? s.nombre : nombre;
 }
 
+/** Compañías que presenta cada sucursal (por ejemplo, RDA): no se les pide documentación, sino presentarlas. */
+var presentanSucursal_ = null;
+function laPresentaLaSucursal_(aseguradoraId) {
+  if (!presentanSucursal_) {
+    presentanSucursal_ = {};
+    leerHoja_(HOJAS.aseguradoras).forEach(function (a) { if (a.presentaSucursal) presentanSucursal_[a.id] = true; });
+  }
+  return !!presentanSucursal_[aseguradoraId];
+}
+
 function esperaALaSucursal_(c) {
   if (c.tipo !== 'FC' || c.estado === 'anulada' || c.estado === 'cobrada' || c.fechaPresentacion || (c.anulacionInformada && !c.anulacionInformada.parcial)) return false;
+  // La presenta la sucursal: le toca hasta que la marque presentada
+  if (laPresentaLaSucursal_(c.aseguradoraId)) return true;
   var docs = c.documentos || [];
   return docs.length === 0 || docs.some(function (d) { return d.estado === 'faltante' || d.estado === 'observado'; });
 }

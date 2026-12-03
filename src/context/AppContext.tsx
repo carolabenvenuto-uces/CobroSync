@@ -249,6 +249,8 @@ interface EstadoApp {
   /** PDF de una factura de hoy (todavía no cargada), hasta que se cargue el Excel de Quiter */
   subirEnEspera: (puntoVenta: number, numero: number, tipo: DocumentoEnEspera['tipo'], siniestro: string, archivo: File) => Promise<void>
   descartarEspera: (id: string) => Promise<void>
+  /** Facturas que cambió el servidor directamente (por ejemplo, al presentarlas por mail) */
+  refrescarComprobantes: (lista: Comprobante[]) => void
   /** Cobranzas corrige el número mal tipeado de un PDF en espera (si la factura ya está, se une sola) */
   corregirEspera: (id: string, puntoVenta: number, numero: number) => Promise<void>
   /** Revisar: toma la factura (si otra persona de Cobranzas la tiene, no) */
@@ -697,6 +699,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [fuente.tipo],
   )
 
+  const refrescarComprobantes = useCallback((lista: Comprobante[]) => aplicarDelServidor(lista, false), [aplicarDelServidor])
+
   const corregirEspera = useCallback(
     async (id: string, puntoVenta: number, numero: number) => {
       if (vistaRef.current) throw new Error(TEXTO_SOLO_MIRAR)
@@ -945,6 +949,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       subirEnEspera,
       descartarEspera,
       corregirEspera,
+      refrescarComprobantes,
       moverDocumento,
       corregirDatos,
       tomarParaRevisar,
@@ -992,6 +997,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       subirEnEspera,
       descartarEspera,
       corregirEspera,
+      refrescarComprobantes,
       moverDocumento,
       corregirDatos,
       tomarParaRevisar,

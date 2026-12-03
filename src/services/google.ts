@@ -233,8 +233,17 @@ export function actualizarPlanillaEnGoogle(): Promise<{ completadas: number; aho
 
 /** Guarda los ajustes en la pestaña Config (plazos y avisos) y en Aseguradoras (recibe FCE). Solo Cobranzas. */
 /** Los documentos de varias facturas en un .zip (para presentarlas a la compañía). */
-export function descargarDocumentosDeGoogle(ids: string[], nombre: string): Promise<{ nombre: string; base64: string; cantidad: number; faltan: number }> {
+export function descargarDocumentosDeGoogle(ids: string[], nombre: string): Promise<{ nombre: string; base64: string; cantidad: number; faltan: number; tipo?: string }> {
   return llamar('descargarDocumentos', ids, nombre)
+}
+
+/** Presentar por mail desde la cuenta de CobroSync: un mail por factura con sus PDF; la que sale queda presentada. */
+export async function presentarPorMailEnGoogle(
+  ids: string[],
+  fecha: string,
+): Promise<{ resultados: { id: string; ok: boolean; error?: string; para?: string }[]; comprobantes: Comprobante[] }> {
+  const r = await llamar<{ resultados: { id: string; ok: boolean; error?: string; para?: string }[]; comprobantes: Comprobante[] }>('presentarPorMail', ids, fecha)
+  return { ...r, comprobantes: r.comprobantes.map(completarComprobante) }
 }
 
 /** Reporte de un problema técnico: le llega por mail solo a la desarrolladora. */

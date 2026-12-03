@@ -13,6 +13,8 @@ Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts
 
 ## [0.19.5] - 2026-12-03
 - Notificaciones de la sucursal: solo lo que le pide algo. **Rechazos** (de documentación, de Cobranzas o de la compañía), **pedidos de Cobranzas** y los **mensajes que Cobranzas escribe** en la conversación. Ya no avisan las aprobaciones, los datos corregidos (siniestro, patente), los cambios de compañía ni los avisos de plazo: todo eso se sigue viendo en la factura y en Mis facturas. La solapa "Documentación faltante" de Notificaciones se saca; "Rechazos" pasa a "Rechazos y pedidos".
+- Criterio de las notificaciones de la sucursal: avisan solo **mientras haya algo pendiente** (un documento observado o un pedido sin responder). Si ya se resolvió, la notificación deja de aparecer.
+- "Es de otra factura": en la factura de origen el documento queda como **faltante** (antes, observado), sin rechazo ni notificación. Los que ya se habían pasado se ven igual.
 - El número de **Revisar** en el menú cuenta lo mismo que muestra la pantalla: sin las que subió esa persona (las aprueba otra) ni las que está revisando otra.
 
 ## [0.19.4] - 2026-12-02

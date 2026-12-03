@@ -9,7 +9,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AreaEvento, Aseguradora, TipoDocumento, Comprobante, DatosApp, DocumentoEnEspera, Evento, Rol, Sucursal } from '../domain/tipos'
 import { unirEnEspera } from '../domain/espera'
-import { cambiarDatos, conOtroSiniestro, documentosDe, moverDocumento as moverDocumentoEntreFacturas, noSePuedeMover } from '../domain/revision'
+import { cambiarDatos, conOtroSiniestro, documentosDe, tareaDeLaSucursal, moverDocumento as moverDocumentoEntreFacturas, noSePuedeMover } from '../domain/revision'
 import { anioDe, diffDias, mesDe } from '../lib/fechas'
 import { cargarDatos } from '../services/datos'
 import {
@@ -873,10 +873,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
         : (datos?.meta.sucursales.find((s) => s.nombre === 'Rocamora')?.nombre ?? null)
 
   const destinatario = rol === 'sucursal' ? sucursal : rol
-  const misNotificaciones = useMemo(
-    () => (destinatario ? notificaciones.filter((n) => n.para === destinatario) : []),
-    [notificaciones, destinatario],
-  )
+  const misNotificaciones = useMemo(() => {
+    if (!destinatario) return []
+    const porId = new Map((datos?.comprobantes ?? []).map((c) => [c.id, c]))
+    return notificaciones.filter((n) => {
+      if (n.para !== destinatario) return false
+      // A la sucursal: un rechazo o un pedido avisa mientras siga pendiente; si ya se resolvió, no
+      if (rol === 'sucursal' && n.tema === 'rechazo') {
+        const c = n.comprobanteId ? porId.get(n.comprobanteId) : undefined
+        return !!c && tareaDeLaSucursal(c)
+      }
+      return true
+    })
+  }, [notificaciones, destinatario, rol, datos])
   // Las leídas se guardan en la cuenta (con Google): valen en cualquier computadora o celular
   const recordarLeidas = useCallback(
     (ids: string[]) => {

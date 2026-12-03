@@ -58,9 +58,12 @@ export interface ResultadoSemaforo {
 export function documentosDelLegajo(documentos: Documento[]): Documento[] {
   // Datos de antes tenían la firma como documento aparte: ya no se pide (va en la orden)
   documentos = documentos.filter((d) => DOCUMENTOS_REQUERIDOS.includes(d.tipo))
-  return DOCUMENTOS_REQUERIDOS.map(
-    (tipo): Documento => documentos.find((d) => d.tipo === tipo) ?? { tipo, estado: 'faltante' },
-  )
+  return DOCUMENTOS_REQUERIDOS.map((tipo): Documento => {
+    const d = documentos.find((x) => x.tipo === tipo)
+    // Un documento que Cobranzas pasó a otra factura (versión anterior: quedaba observado y sin archivo): falta
+    if (d && d.estado === 'observado' && !d.url && !d.archivo && d.motivo === 'No corresponde a esta factura') return { tipo, estado: 'faltante' }
+    return d ?? { tipo, estado: 'faltante' }
+  })
 }
 
 function textoProblema(d: Documento): string {

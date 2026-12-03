@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aprobar, cambiarDatos, conOtroSiniestro, linkVistaPrevia, moverDocumento, noSePuedeMover, observar, paraRevisar } from '../src/domain/revision'
+import { aprobar, cambiarDatos, conOtroSiniestro, tareaDeLaSucursal, linkVistaPrevia, moverDocumento, noSePuedeMover, observar, paraRevisar } from '../src/domain/revision'
 import type { Comprobante } from '../src/domain/tipos'
 
 function factura(cambios: Partial<Comprobante> = {}): Comprobante {
@@ -40,7 +40,7 @@ describe('revisión de Cobranzas', () => {
     expect(linkVistaPrevia('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/view?usp=drivesdk')).toBe('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/preview')
     expect(linkVistaPrevia('blob:http://localhost/x')).toBe('blob:http://localhost/x')
   })
-  it('una orden de otra factura pasa a la que corresponde y acá queda observada', () => {
+  it('una orden de otra factura pasa a la que corresponde y acá queda faltante (no es un rechazo)', () => {
     const origen = factura({ documentos: [{ tipo: 'factura', estado: 'ok', url: 'u1' }, { tipo: 'orden', estado: 'en_revision', url: 'u2', archivo: '21-20293 OR.pdf', subidoPor: 'Suc', fecha: '2026-11-29' }] })
     const destino = factura({ id: 'fc-2', numero: 20893, siniestro: '', fechaDrive: null, documentos: [{ tipo: 'factura', estado: 'en_revision', url: 'u3' }] })
     expect(noSePuedeMover(origen, destino, 'orden')).toBe(null)
@@ -51,7 +51,8 @@ describe('revisión de Cobranzas', () => {
     expect(enDestino.archivo).toBe('21-20893 OR.pdf')
     expect(r.destino.campos.fechaDrive).toBe('2026-11-29')
     const enOrigen = r.origen.campos.documentos!.find((d) => d.tipo === 'orden')!
-    expect(enOrigen.estado).toBe('observado')
+    expect(enOrigen.estado).toBe('faltante')
+    expect(r.origen.evento.tipo).toBe('mensaje')
     expect(enOrigen.url).toBe(undefined)
     // Si la otra ya tiene su orden aprobada, no
     const conOrden = factura({ id: 'fc-3', documentos: [{ tipo: 'factura', estado: 'ok' }, { tipo: 'orden', estado: 'ok' }] })
@@ -69,5 +70,13 @@ describe('revisión de Cobranzas', () => {
   it('al corregir el siniestro cambia el nombre del PDF', () => {
     expect(conOtroSiniestro('21-20834 104-4-13705 OR.pdf', '104-4-13705', '104-4-137055')).toBe('21-20834 104-4-137055 OR.pdf')
     expect(conOtroSiniestro('21-20834 FC.pdf', '', '4500547')).toBe('21-20834 FC siniestro 4500547.pdf')
+  })
+  it('la sucursal tiene algo que hacer solo con un documento observado o un pedido sin responder', () => {
+    expect(tareaDeLaSucursal(factura())).toBe(false)
+    expect(tareaDeLaSucursal(factura({ documentos: [{ tipo: 'factura', estado: 'ok' }, { tipo: 'orden', estado: 'observado', motivo: 'Sin firma del cliente', url: 'u' }] }))).toBe(true)
+    // La orden que Cobranzas pasó a otra factura (versión anterior): ya está resuelto
+    expect(tareaDeLaSucursal(factura({ documentos: [{ tipo: 'factura', estado: 'ok' }, { tipo: 'orden', estado: 'observado', motivo: 'No corresponde a esta factura' }] }))).toBe(false)
+    const pedido = { id: 'p', fecha: '2026-12-01', tipo: 'otro', detalle: 'x', autor: 'Carola' } as never
+    expect(tareaDeLaSucursal(factura({ pedidos: [pedido] }))).toBe(true)
   })
 })

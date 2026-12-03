@@ -423,7 +423,7 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
 
   function enviarMensaje() {
     if (!mensaje.trim()) return
-    registrarEvento(c.id, 'mensaje', mensaje.trim())
+    registrarEvento(c.id, 'mensaje', mensaje.trim(), true)
     setMensaje('')
   }
 

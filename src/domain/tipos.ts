@@ -147,6 +147,8 @@ export interface Evento {
   area: AreaEvento
   tipo: TipoEvento
   texto: string
+  /** lo escribió una persona en la conversación (no es un movimiento automático) */
+  escrito?: boolean
 }
 
 /**

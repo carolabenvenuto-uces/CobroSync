@@ -869,6 +869,13 @@ prueba('los PDF viejos toman el número y el siniestro del legajo', () => {
   const r = gs('nombresDePdfSegunLegajo', 0, false)
   esperar(typeof r.total === 'number' && r.siguiente >= 0, JSON.stringify(r))
 })
+prueba('el mensaje escrito en la conversación queda marcado (a la sucursal le avisa)', () => {
+  como('auditoria@svaauto.com.ar')
+  const c = gs('obtenerDatos').datos.comprobantes[0]
+  gs('aplicarCambios', [{ id: c.id, evento: { tipo: 'mensaje', texto: 'Falta la firma', escrito: true } }, { id: c.id, evento: { tipo: 'mensaje', texto: 'Patente: AB123CD' } }])
+  const ev = gs('obtenerDatos').datos.comprobantes.find((x) => x.id === c.id).eventos.slice(-2)
+  esperar(ev[0].escrito === true && !ev[1].escrito, JSON.stringify(ev))
+})
 prueba('con una Administradora en Usuarios, Ajustes, compañías y planilla son solo suyos', () => {
   fila('Usuarios', ['desarrolladora@svaauto.com.ar', 'Carola', 'Administradora', 'Rocamora'])
   como('desarrolladora@svaauto.com.ar')

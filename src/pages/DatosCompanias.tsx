@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { Check, Copy, ExternalLink, Eye, EyeOff, X } from 'lucide-react'
+import { Check, Copy, Eye, EyeOff, X } from 'lucide-react'
+import { BadgeCanal, EnlacesPlataforma, textoCanal } from '../components/BadgeCanal'
 import { ListaEditable } from '../components/ListaEditable'
 import { EncabezadoPagina } from '../components/ui/Card'
 import { Tabla, type Columna } from '../components/ui/Tabla'
 import { useApp } from '../context/AppContext'
 import { NOMBRE_VIA } from '../domain/canal'
 import type { Aseguradora } from '../domain/tipos'
-import { enlacesDe, separarLista } from '../lib/listas'
+import { separarLista } from '../lib/listas'
 import { guardarAccesoEnGoogle, guardarContactosEnGoogle } from '../services/google'
 
 /**
@@ -56,33 +57,14 @@ export default function DatosCompanias() {
     {
       clave: 'canal',
       titulo: 'Se presenta por',
-      filtro: (a) => (a.presentaSucursal ? 'La sucursal' : NOMBRE_VIA[a.canal ?? 'mail']),
-      celda: (a) => <span className="whitespace-nowrap text-xs">{a.presentaSucursal ? 'La sucursal' : NOMBRE_VIA[a.canal ?? 'mail']}</span>,
+      filtro: (a) => textoCanal(a),
+      celda: (a) => <BadgeCanal a={a} />,
     },
     {
       clave: 'plataformas', movil: 'ancha',
       titulo: 'Plataformas',
-      celda: (a) => {
-        const enlaces = enlacesDe(a.portalUrl)
-        return enlaces.length ? (
-          <span className="flex flex-wrap gap-1">
-            {enlaces.map((e) => (
-              <a
-                key={e.url}
-                href={e.url}
-                target="_blank"
-                rel="noreferrer"
-                onClick={(ev) => ev.stopPropagation()}
-                className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-marca/30 bg-marca/5 px-2 py-0.5 text-xs font-semibold text-marca hover:bg-marca/10"
-              >
-                {e.nombre} <ExternalLink className="h-3 w-3" />
-              </a>
-            ))}
-          </span>
-        ) : (
-          <span className="text-xs text-slate-400">—</span>
-        )
-      },
+      celda: (a) => <EnlacesPlataforma a={a} />,
+    },
     },
     {
       clave: 'acceso',

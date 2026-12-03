@@ -5,7 +5,8 @@ import { AccesoPlataforma } from './DatosCompanias'
 import { EncabezadoPagina } from '../components/ui/Card'
 import { Tabla, type Columna } from '../components/ui/Tabla'
 import { useApp } from '../context/AppContext'
-import { nombreCanal, prefijos } from '../domain/canal'
+import { prefijos } from '../domain/canal'
+import { BadgeCanal, EnlacesPlataforma, textoCanal } from '../components/BadgeCanal'
 import type { Aseguradora } from '../domain/tipos'
 import { descargarExcel } from '../lib/exportar'
 import { separarLista, unirLista } from '../lib/listas'
@@ -127,23 +128,10 @@ export default function Companias() {
     {
       clave: 'canal',
       titulo: 'Se presenta por',
-      filtro: (a) => nombreCanal(a),
-      celda: (a) =>
-        a.canal === 'ambas' ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-900">
-            <Mail className="h-3.5 w-3.5" />
-            <MonitorUp className="h-3.5 w-3.5" /> Mail y plataforma
-          </span>
-        ) : a.canal === 'portal' ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-800">
-            <MonitorUp className="h-3.5 w-3.5" /> Plataforma
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-800">
-            <Mail className="h-3.5 w-3.5" /> Mail
-          </span>
-        ),
+      filtro: (a) => textoCanal(a),
+      celda: (a) => <BadgeCanal a={a} />,
     },
+    { clave: 'plataformas', titulo: 'Plataformas', celda: (a) => <EnlacesPlataforma a={a} /> },
     {
       clave: 'plazo',
       titulo: 'Plazo de pago',

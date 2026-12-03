@@ -90,7 +90,7 @@ export default function Presentar() {
     setElegidas(n)
   }
 
-  const porDonde: Record<Via, string> = { mail: 'por mail', portal: 'por su plataforma', ambas: 'por mail o su plataforma' }
+  const porDonde: Record<Via, string> = { mail: 'por mail', portal: 'por su plataforma', ambas: 'por mail y su plataforma' }
   function marcarPresentadas(a: Aseguradora | undefined, via: Via, lista: Comprobante[], plataforma?: Aseguradora) {
     for (const c of lista) {
       actualizarComprobante(c.id, {
@@ -121,7 +121,7 @@ export default function Presentar() {
     }
     setDescargando(id)
     try {
-      const r = await descargarDocumentosDeGoogle(lista.map((c) => c.id), `${a?.nombre ?? 'compania'}${plataforma ? ` ${plataforma.nombre}` : a?.canal === 'ambas' ? ` ${{ mail: 'mail', portal: 'plataforma', ambas: 'mail o plataforma' }[via]}` : ''} ${hoy}`)
+      const r = await descargarDocumentosDeGoogle(lista.map((c) => c.id), `${a?.nombre ?? 'compania'}${plataforma ? ` ${plataforma.nombre}` : a?.canal === 'ambas' ? ` ${{ mail: 'mail', portal: 'plataforma', ambas: 'mail y plataforma' }[via]}` : ''} ${hoy}`)
       const bytes = Uint8Array.from(atob(r.base64), (ch) => ch.charCodeAt(0))
       const url = URL.createObjectURL(new Blob([bytes], { type: r.tipo ?? 'application/zip' }))
       const enlace = document.createElement('a')
@@ -145,7 +145,7 @@ export default function Presentar() {
       ['Compañía', 'Canal', 'Comprobante', 'Sucursal', 'Siniestro', 'Patente', 'Total', 'Doc. aprobada', 'Reenvío'],
       filas.map((c) => {
         const a = compania(c.aseguradoraId)
-        return [a?.nombre ?? '', plataformaDe(a, c, aseguradoras)?.nombre ?? { mail: 'Mail', portal: 'Plataforma', ambas: 'Mail o plataforma' }[viaDe(a, c)], formatoComprobante(c), c.sucursal, c.siniestro, c.patente, c.total, fechaExcel(c.fechaAprobacion ?? null), c.reenviar ? 'Sí' : '']
+        return [a?.nombre ?? '', plataformaDe(a, c, aseguradoras)?.nombre ?? { mail: 'Mail', portal: 'Plataforma', ambas: 'Mail y plataforma' }[viaDe(a, c)], formatoComprobante(c), c.sucursal, c.siniestro, c.patente, c.total, fechaExcel(c.fechaAprobacion ?? null), c.reenviar ? 'Sí' : '']
       }),
     )
   }

@@ -11,6 +11,10 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.24.1] - 2026-12-03
+- Compañías y Ajustes → Compañías con el mismo formato: "Se presenta por" con la misma etiqueta de color (Mail, Plataforma, Mail y plataforma, La sucursal) y la columna Plataformas con el nombre de cada enlace.
+- "Mail y plataforma" en vez de "mail o plataforma" en Presentar y en Compañías.
+
 ## [0.24.0] - 2026-12-03
 - Ajustes → **Mail de presentación a las compañías**: se cambia el asunto y el texto del mail que sale desde Presentar → Enviar por mail, con los datos entre llaves ({factura}, {siniestro}, {patente}, {importe}, {compania}) y cómo queda con una factura de ejemplo. Si una factura no tiene un dato, se saca esa parte.
 - **Nombre de cada plataforma**: los enlaces de una compañía llevan nombre (por ejemplo, Federación Patronal: Taller y Repuestos) en vez de "Plataforma 1 / Plataforma 2". Se ve en Presentar y en Compañías.

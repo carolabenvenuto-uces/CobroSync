@@ -25,7 +25,7 @@ export function viaDe(a: Aseguradora | undefined, c: Pick<Comprobante, 'siniestr
   return 'ambas'
 }
 
-export const NOMBRE_VIA: Record<Via, string> = { mail: 'Por mail', portal: 'Por su plataforma', ambas: 'Por mail o plataforma' }
+export const NOMBRE_VIA: Record<Via, string> = { mail: 'Por mail', portal: 'Por su plataforma', ambas: 'Por mail y plataforma' }
 
 /** Cómo se presenta la compañía, para mostrar en la tabla y en el Excel. */
 export const nombreCanal = (a: Aseguradora | undefined) =>

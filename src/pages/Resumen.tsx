@@ -2,9 +2,10 @@ import { useMemo, useState } from 'react'
 import logoSva from '../assets/grupo-sva.png'
 import { Link } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { CalendarDays, Printer } from 'lucide-react'
+import { CalendarDays, FileText, Printer } from 'lucide-react'
 import { Card, CardTitulo, EncabezadoPagina, Indicador } from '../components/ui/Card'
 import { TODAS_LAS_SUCURSALES, useApp, useComprobantes } from '../context/AppContext'
+import { bajarInformeEnGoogle } from '../services/google'
 import { calcularTotales, previstoVsCobrado, saldosPorAseguradora, totalesDelMes } from '../domain/finanzas'
 import { separarPorPlataforma } from '../domain/canal'
 import { calcularSemaforo, enGrupo, type GrupoSaldo } from '../domain/semaforo'
@@ -24,7 +25,8 @@ import { saldoFactura } from '../domain/importes'
 const GRANDE = { fontSize: 'clamp(1.05rem, 1.4vw, 1.45rem)' }
 
 export default function Resumen() {
-  const { datos, anio, mes: mesGlobal, setMes: setMesGlobal, hoy, parametros, sucursal, veCompanias } = useApp()
+  const { datos, anio, mes: mesGlobal, setMes: setMesGlobal, hoy, parametros, sucursal, veCompanias, fuente } = useApp()
+  const [informe, setInforme] = useState<string | null>(null)
   // Cada tarjeta abre el Detalle de facturas con ese grupo (y la sucursal elegida)
   const verFacturas = (grupo: GrupoSaldo) =>
     `/app/control-diario?grupo=${grupo}${sucursal === TODAS_LAS_SUCURSALES ? '' : `&sucursal=${encodeURIComponent(sucursal)}`}`
@@ -133,14 +135,47 @@ export default function Resumen() {
           titulo="Resumen"
           sucursal
           acciones={
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-noche shadow-sm hover:bg-fondo"
-              title="Abre la ventana de impresión: impresora o «Guardar como PDF»"
-            >
-              <Printer className="h-4 w-4 text-marca" /> Imprimir o guardar en PDF
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {/* El informe de los viernes, con los números del momento (Cobranzas y Gerencia) */}
+              {fuente.tipo === 'google' && !veCompanias && (
+                <button
+                  type="button"
+                  disabled={!!informe}
+                  onClick={() => {
+                    setInforme('Armando el PDF…')
+                    bajarInformeEnGoogle()
+                      .then(() => setInforme(null))
+                      .catch((e: Error) => setInforme(e.message))
+                  }}
+                  className="inline-flex items-center gap-2 rounded-lg bg-marca px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-marca-oscuro disabled:opacity-60"
+                >
+                  <FileText className="h-4 w-4" /> {informe ?? 'Informe semanal (PDF)'}
+                </button>
+              )}
+              {fuente.tipo === 'google' && !veCompanias && (
+                <button
+                  type="button"
+                  disabled={!!informe}
+                  onClick={() => {
+                    setInforme('Armando el PDF…')
+                    bajarInformeEnGoogle('sucursales')
+                      .then(() => setInforme(null))
+                      .catch((e: Error) => setInforme(e.message))
+                  }}
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-noche shadow-sm hover:bg-fondo disabled:opacity-60"
+                >
+                  <FileText className="h-4 w-4 text-marca" /> Pendiente de las sucursales (PDF)
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-noche shadow-sm hover:bg-fondo"
+                title="Abre la ventana de impresión: impresora o «Guardar como PDF»"
+              >
+                <Printer className="h-4 w-4 text-marca" /> Imprimir o guardar en PDF
+              </button>
+            </div>
           }
         />
       </div>

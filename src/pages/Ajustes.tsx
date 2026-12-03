@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
-import { BellRing, CalendarClock, Mail, RotateCcw, Save, Timer } from 'lucide-react'
+import { BellRing, CalendarClock, FileText, Mail, RotateCcw, Save, Timer } from 'lucide-react'
 import { Card, CardTitulo, EncabezadoPagina } from '../components/ui/Card'
 import { claseSelect } from '../components/ui/Estados'
 import { useApp } from '../context/AppContext'
 import { Backups } from '../components/Backups'
 import { NombresDePdf } from '../components/NombresDePdf'
-import { AVISOS_INICIALES, PLAZOS_INICIALES, type Ajustes as AjustesGuardados, type Plazos } from '../domain/plazos'
+import { AVISOS_INICIALES, INFORME_INICIAL, PLAZOS_INICIALES, type Ajustes as AjustesGuardados, type AjustesInforme, type Plazos } from '../domain/plazos'
+import { bajarInformeEnGoogle, informeDePruebaEnGoogle } from '../services/google'
 import { esperaALaSucursal } from '../domain/sucursales'
 import { armarTexto, DATOS_DE_TEXTO, TEXTOS_INICIALES, type TextosAvisos } from '../domain/textos'
 import { formatoPesos } from '../lib/formato'
@@ -23,6 +24,8 @@ export default function Ajustes() {
   const [textos, setTextos] = useState<TextosAvisos>({ ...TEXTOS_INICIALES, ...(meta.textos ?? {}) })
   const [puntos, setPuntos] = useState(plazos.puntosVentaMipyme.join(', '))
   const [estado, setEstado] = useState<{ texto: string; error?: boolean } | null>(null)
+  const [informe, setInforme] = useState<AjustesInforme>({ ...INFORME_INICIAL, ...(meta.informe ?? {}), texto: meta.informe?.texto || INFORME_INICIAL.texto, asunto: meta.informe?.asunto || INFORME_INICIAL.asunto })
+  const [informeEstado, setInformeEstado] = useState<string | null>(null)
   const conGoogle = fuente.tipo === 'google'
 
   const plazosAGuardar: Plazos = { ...plazos, puntosVentaMipyme: puntos.split(/[^0-9]+/).filter(Boolean).map(Number) }
@@ -65,7 +68,7 @@ export default function Ajustes() {
     }
     try {
       setEstado({ texto: 'Guardando…' })
-      await guardarAjustes({ plazos: plazosAGuardar, companiasSinFce: [...sinFce], avisos, textos })
+      await guardarAjustes({ plazos: plazosAGuardar, companiasSinFce: [...sinFce], avisos, textos, informe })
       setEstado({ texto: conGoogle ? 'Listo: se guardó en la pestaña Config. Ya rige para todos.' : 'Listo: se guardó.' })
     } catch (e) {
       setEstado({ texto: e instanceof Error ? e.message : String(e), error: true })
@@ -258,6 +261,106 @@ export default function Ajustes() {
             />
             <span className="mt-1 block font-normal text-slate-500">Aparece en la ventana de Soporte técnico, para que se sepa a quién se le escribe. El correo no se muestra.</span>
           </label>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardTitulo>
+            <span className="inline-flex items-center gap-2">
+              <FileText className="h-4 w-4 text-marca" /> Informe semanal
+            </span>
+          </CardTitulo>
+          <p className="-mt-2 mb-4 text-xs text-slate-600">
+            Dos PDF: el informe (lo facturado, cobrado y pendiente del año, el ingreso a los bancos y la previsión de cobros del mes por semana) y
+            el pendiente de las sucursales (falta de documentación y rechazos o pedidos sin responder, por sucursal). Salen juntos por mail desde la
+            cuenta de CobroSync. Cobranzas y Gerencia también los bajan desde Informes.
+          </p>
+          <div className="flex flex-wrap items-end gap-6">
+            <label className="flex items-center gap-2 text-sm font-semibold">
+              <input type="checkbox" checked={informe.activo} onChange={(e) => setInforme({ ...informe, activo: e.target.checked })} />
+              Mandarlo todos los viernes
+            </label>
+            <label className="block text-xs font-semibold text-slate-500">
+              A partir de las
+              <select value={informe.hora} onChange={(e) => setInforme({ ...informe, hora: Number(e.target.value) })} className={`${claseSelect} mt-1 block`}>
+                {Array.from({ length: 13 }, (_, i) => i + 8).map((h) => (
+                  <option key={h} value={h}>{h}:00</option>
+                ))}
+              </select>
+            </label>
+            <label className="block flex-1 text-xs font-semibold text-slate-500">
+              A quiénes
+              <input
+                value={informe.correos}
+                onChange={(e) => setInforme({ ...informe, correos: e.target.value })}
+                placeholder="nombre@empresa.com.ar, otro@empresa.com.ar"
+                className={`${claseSelect} mt-1 block w-full max-w-xl`}
+              />
+            </label>
+          </div>
+          <label className="mt-4 block text-xs font-semibold text-slate-500">
+            Asunto
+            <input value={informe.asunto} onChange={(e) => setInforme({ ...informe, asunto: e.target.value })} className={`${claseSelect} mt-1 block w-full max-w-xl`} />
+          </label>
+          <label className="mt-4 block text-xs font-semibold text-slate-500">
+            Texto del mail
+            <textarea rows={8} value={informe.texto} onChange={(e) => setInforme({ ...informe, texto: e.target.value })} className={`${claseSelect} mt-1 block w-full max-w-xl font-normal`} />
+          </label>
+          <label className="mt-4 block text-xs font-semibold text-slate-500">
+            Cobrado este año de facturas del año anterior
+            <input
+              type="number"
+              step="0.01"
+              value={informe.cobradoAnioAnterior || ''}
+              onChange={(e) => setInforme({ ...informe, cobradoAnioAnterior: Number(e.target.value) || 0 })}
+              placeholder="Por ejemplo 1037018962"
+              className={`${claseSelect} mt-1 block w-56`}
+            />
+            <span className="mt-1 block font-normal text-slate-500">
+              Esas facturas no están en CobroSync: se suma al ingreso a los bancos. Actualizalo cuando cambie ({formatoPesos(informe.cobradoAnioAnterior)}).
+            </span>
+          </label>
+          {conGoogle && (
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setInformeEstado('Armando el PDF…')
+                  bajarInformeEnGoogle()
+                    .then(() => setInformeEstado(null))
+                    .catch((e: Error) => setInformeEstado(e.message))
+                }}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-fondo"
+              >
+                Bajar el informe
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setInformeEstado('Armando el PDF…')
+                  bajarInformeEnGoogle('sucursales')
+                    .then(() => setInformeEstado(null))
+                    .catch((e: Error) => setInformeEstado(e.message))
+                }}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-fondo"
+              >
+                Bajar el pendiente de las sucursales
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setInformeEstado('Mandando…')
+                  informeDePruebaEnGoogle()
+                    .then((r) => setInformeEstado(`Listo: se mandó a ${r.para}.`))
+                    .catch((e: Error) => setInformeEstado(e.message))
+                }}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-fondo"
+              >
+                Mandármelo de prueba
+              </button>
+              {informeEstado && <span className="text-xs text-slate-600">{informeEstado}</span>}
+              <span className="w-full text-[11px] text-slate-500">La prueba usa el asunto y el texto guardados: guardá antes de probar.</span>
+            </div>
+          )}
         </Card>
       </div>
       {conGoogle && <NombresDePdf />}

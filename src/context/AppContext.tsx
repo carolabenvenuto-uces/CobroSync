@@ -602,7 +602,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             // copia nueva de las facturas: así todas las pantallas recalculan con los plazos nuevos
             comprobantes: [...actual.comprobantes],
             aseguradoras: actual.aseguradoras.map((x) => ({ ...x, recibeFce: !sinFce.has(x.id) })),
-            meta: { ...actual.meta, plazos: a.plazos, avisos: a.avisos, textos: a.textos },
+            meta: { ...actual.meta, plazos: a.plazos, avisos: a.avisos, textos: a.textos, ...(a.informe ? { informe: a.informe } : {}) },
           }
         : actual,
     )

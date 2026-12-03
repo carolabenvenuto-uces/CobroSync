@@ -373,6 +373,7 @@ function obtenerDatosSinControl_(usuarioYa, sinComprobantes) {
 var CAMPOS_SUCURSAL = ['fechaDrive', 'subidoPor', 'compromiso', 'ncInformada', 'estado', 'anulacionInformada', 'siniestro', 'patente', 'refacturacion', 'fechaPresentacion', 'vencimiento'];
 
 function aplicarCambios(cambios) {
+  esperaPorUrl_ = null;
   presentanSucursal_ = null; // se lee de nuevo en cada llamada
   var usuario = usuarioActual_();
   if (usuario.rol === 'gerencia') throw new Error('Gerencia solo puede consultar.');
@@ -473,6 +474,7 @@ function aplicarUno_(hoja, usuario, op, tocadas) {
       if (op.documentos) {
         var docs = c.documentos || [];
         var cambiadosPorOtro = [];
+        var propios = [];
         op.documentos.forEach(function (d) {
           var i = docs.map(function (x) { return x.tipo; }).indexOf(d.tipo);
           // Si el documento ya no está como se veía en pantalla (otra persona lo aprobó, observó o
@@ -486,9 +488,13 @@ function aplicarUno_(hoja, usuario, op, tocadas) {
           if (usuario.rol === 'sucursal' && d.estado !== 'en_revision' && !quita && !(i >= 0 && docs[i].estado === d.estado)) return;
           // Un archivo nuevo para revisar queda firmado por quien lo sube (lo firma el servidor)
           var nuevo = d.estado === 'en_revision' && (i < 0 || docs[i].estado !== 'en_revision' || docs[i].url !== d.url || docs[i].archivo !== d.archivo);
-          if (nuevo) d.subidoPor = usuario.nombre;
+          // Salvo el PDF que la sucursal había subido en espera y une Cobranzas: queda de quien lo subió
+          // (si no, quedaba a nombre de quien lo unía y esa persona después no lo podía aprobar)
+          var deEspera = usuario.rol === 'auditoria' && d.origen === 'varios-automatico' && d.subidoPor && esperaDe_(d.url, d.subidoPor);
+          if (nuevo && !deEspera) d.subidoPor = usuario.nombre;
           // Lo que escaneó una persona de Cobranzas lo aprueba otra: así se controla dos veces (salvo la administradora)
           if (usuario.rol === 'auditoria' && !usuario.administradora && d.estado === 'ok' && i >= 0 && docs[i].estado === 'en_revision' && docs[i].subidoPor === usuario.nombre) {
+            propios.push(d.tipo);
             return;
           }
           if (i >= 0) docs[i] = d; else docs.push(d);
@@ -509,9 +515,64 @@ function aplicarUno_(hoja, usuario, op, tocadas) {
       }
       escribirFila_(hoja, HOJAS.comprobantes, fila, c);
       tocadas[op.id] = fila;
+      if (propios && propios.length) {
+        throw new Error('No se aprobó: ' + (propios.length > 1 ? 'esos documentos los subiste vos' : 'ese documento lo subiste vos') + '. Lo aprueba otra persona de Cobranzas.');
+      }
       if (cambiadosPorOtro && cambiadosPorOtro.length) {
         throw new Error('No se guardó: ' + (cambiadosPorOtro.length > 1 ? 'los documentos ya habían cambiado' : 'el documento ya había cambiado') + ' (otra persona lo revisó o lo cambió). Se muestra como está ahora.');
       }
+}
+
+/** ¿Ese PDF lo subió esa persona en espera? (la pestaña EnEspera guarda quién y el enlace) */
+var esperaPorUrl_ = null;
+function esperaDe_(url, subidoPor) {
+  if (!url) return false;
+  if (!esperaPorUrl_) {
+    esperaPorUrl_ = {};
+    leerEspera_().forEach(function (e) { if (e.url) esperaPorUrl_[e.url] = e.subidoPor; });
+  }
+  return esperaPorUrl_[url] === subidoPor;
+}
+
+/**
+ * Reparación (corre sola cada hora, sin repetir cambios): los PDF unidos desde "en espera" que quedaron a
+ * nombre de la persona de Cobranzas que los unió vuelven a quien los subió. Y si esa persona ya había
+ * aprobado la documentación completa (el servidor lo había ignorado, porque creía que lo había subido
+ * ella), queda aprobada con esa fecha. Devuelve cuántas facturas arregló.
+ */
+function repararQuienSubio_() {
+  var espera = {};
+  leerEspera_().forEach(function (e) { if (e.url && e.subidoPor) espera[e.url] = e.subidoPor; });
+  if (!Object.keys(espera).length) return 0;
+  var cobranzas = {};
+  usuarios_().forEach(function (u) { if (/^(admin|desarroll|audit|cobran)/i.test(String(u.rol))) cobranzas[u.nombre] = true; });
+  var arregladas = 0;
+  conBloqueo_(function () {
+    var hoja = hoja_(HOJAS.comprobantes);
+    leerHoja_(HOJAS.comprobantes).forEach(function (c, i) {
+      var docs = c.documentos || [];
+      var cambio = false;
+      docs.forEach(function (d) {
+        if (!d || d.estado !== 'en_revision' || !d.url || !espera[d.url]) return;
+        if (d.subidoPor !== espera[d.url] && cobranzas[d.subidoPor]) { d.subidoPor = espera[d.url]; cambio = true; }
+      });
+      if (!cambio) return;
+      // La aprobación completa que se había ignorado: la última, de Cobranzas, posterior a la subida
+      var aprobacion = (c.eventos || []).filter(function (e) {
+        return e && e.area === 'auditoria' && /^Documentación revisada y aprobada/.test(e.texto || '');
+      }).pop();
+      var subida = docs.reduce(function (m, d) { return d && d.fecha && d.fecha > m ? d.fecha : m; }, '');
+      if (aprobacion && String(aprobacion.fecha) >= subida && docs.every(function (d) { return d.estado === 'ok' || (d.estado === 'en_revision' && d.subidoPor !== aprobacion.autor); })) {
+        docs.forEach(function (d) { if (d.estado === 'en_revision') { d.estado = 'ok'; delete d.motivo; } });
+        if (c.tipo === 'FC' && !c.fechaAprobacion) c.fechaAprobacion = aprobacion.fecha;
+      }
+      c.documentos = docs;
+      escribirFila_(hoja, HOJAS.comprobantes, i + 2, c);
+      arregladas++;
+    });
+  });
+  if (arregladas) console.log('Reparadas ' + arregladas + ' facturas (quién subió el PDF en espera)');
+  return arregladas;
 }
 
 /** Lo que cambió desde la última consulta (la aplicación pregunta cada minuto). */
@@ -1813,6 +1874,8 @@ function actualizarPlanillaDeControl() {
   try { prepararIngreso(); } catch (e) { console.warn('No se pudo preparar el ingreso: ' + e); }
   // Y los PDF en espera que ya tienen factura pasan a su carpeta en Drive
   try { moverEsperaAsociada_(); } catch (e) { console.warn('Drive: ' + e); }
+  // Los PDF unidos desde "en espera" que quedaron a nombre de quien los unió (ver repararQuienSubio_)
+  try { repararQuienSubio_(); } catch (e) { console.warn('Reparación: ' + e); }
   // Los viernes, el informe semanal por mail (si está activado en Ajustes)
   try { informeSemanalSiCorresponde_(); } catch (e) { console.warn('Informe semanal: ' + e); }
   return completadas;

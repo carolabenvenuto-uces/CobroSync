@@ -926,6 +926,20 @@ prueba('pendiente de las sucursales: documentación y rechazos o pedidos sin res
   const html = vm.runInContext("htmlPendientesSucursales_(datosPendientesSucursales_('2026-12-03'), '2026-12-03')", contexto)
   esperar(html.includes('Pendiente de las sucursales') && html.includes('Falta documentación'), 'el PDF no tiene las partes')
 })
+prueba('el PDF en espera que une Cobranzas queda de quien lo subió (y Cobranzas lo puede aprobar)', () => {
+  fila('Usuarios', ['meli3@svaauto.com.ar', 'Meli Tres', 'Cobranzas', ''])
+  como('rocamora@svaauto.com.ar')
+  const e = gs('subirEnEspera', 37, 999301, 'orden', '22365', '37-999301 22365 OR.pdf', 'application/pdf', 'AAAA')
+  const quien = gs('obtenerDatos').datos.enEspera.find((x) => x.id === e.id)
+  como('meli3@svaauto.com.ar')
+  const c = gs('obtenerDatos').datos.comprobantes.find((x) => x.tipo === 'FC' && x.sucursal === 'Rocamora')
+  const doc = { tipo: 'orden', estado: 'en_revision', url: quien.url, archivo: quien.archivo, subidoPor: quien.subidoPor, fecha: '2026-12-01', origen: 'varios-automatico', antes: (c.documentos.find((d) => d.tipo === 'orden') || {}).estado || 'faltante' }
+  gs('aplicarCambios', [{ id: c.id, documentos: [doc] }])
+  const despues = gs('obtenerDatos').datos.comprobantes.find((x) => x.id === c.id).documentos.find((d) => d.tipo === 'orden')
+  esperar(despues.subidoPor === quien.subidoPor, `quedó a nombre de ${despues.subidoPor}`)
+  gs('aplicarCambios', [{ id: c.id, documentos: [{ ...despues, estado: 'ok', antes: 'en_revision' }] }])
+  esperar(gs('obtenerDatos').datos.comprobantes.find((x) => x.id === c.id).documentos.find((d) => d.tipo === 'orden').estado === 'ok', 'Cobranzas no la pudo aprobar')
+})
 prueba('con una Administradora en Usuarios, Ajustes, compañías y planilla son solo suyos', () => {
   fila('Usuarios', ['desarrolladora@svaauto.com.ar', 'Carola', 'Administradora', 'Rocamora'])
   como('desarrolladora@svaauto.com.ar')

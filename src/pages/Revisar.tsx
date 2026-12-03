@@ -136,7 +136,7 @@ function PasarAOtraFactura({ c, tipo, onListo }: { c: Comprobante; tipo: TipoDoc
           Cancelar
         </button>
       </div>
-      <p className="text-[11px] text-slate-500">Acá queda observado para que la sucursal suba el correcto.</p>
+      <p className="text-[11px] text-slate-500">En esta factura queda como faltante.</p>
     </div>
   )
 }

@@ -101,7 +101,8 @@ export function noSePuedeMover(origen: Comprobante, destino: Comprobante | undef
 
 /**
  * La sucursal tipeó mal el número y el documento quedó en otra factura: pasa a la que corresponde,
- * para revisar. En la de origen queda observado ("No corresponde a esta factura"), así la sucursal sube el correcto.
+ * para revisar. En la de origen queda como faltante: ya está resuelto, no es un rechazo (no le avisa a la sucursal;
+ * lo que falta se ve en Mis facturas).
  * `archivos`: los nombres nuevos que devolvió el Drive (si se movieron).
  */
 export function moverDocumento(
@@ -126,10 +127,10 @@ export function moverDocumento(
   return {
     origen: {
       campos: {
-        documentos: documentosDe(origen).map((d): Documento => (d.tipo === tipo ? { tipo, estado: 'observado', motivo: 'No corresponde a esta factura' } : d)),
+        documentos: documentosDe(origen).map((d): Documento => (d.tipo === tipo ? { tipo, estado: 'faltante' } : d)),
         fechaAprobacion: null,
       },
-      evento: { tipo: 'rechazo', texto: `Cobranzas pasó ${docNombre} a la ${formatoComprobante(destino)}: no correspondía a esta factura. Por favor, subir la correcta.` },
+      evento: { tipo: 'mensaje', texto: `Cobranzas pasó ${docNombre} a la ${formatoComprobante(destino)}: no correspondía a esta factura` },
     },
     destino: {
       campos: {
@@ -152,4 +153,13 @@ export function conOtroSiniestro(nombre: string, viejo: string, nuevo: string): 
   else if (/ siniestro .*$/i.test(base)) base = base.replace(/ siniestro .*$/i, nuevo ? ` siniestro ${nuevo}` : '')
   else if (nuevo) base = `${base} siniestro ${nuevo}`
   return base.replace(/\s{2,}/g, ' ').trim() + ext
+}
+
+/**
+ * ¿La sucursal tiene algo que hacer en esta factura? Un documento observado (por Cobranzas o por la
+ * compañía) o un pedido de Cobranzas sin responder. Las notificaciones de rechazos y pedidos se muestran
+ * solo mientras eso siga pendiente: si ya está resuelto, no avisan.
+ */
+export function tareaDeLaSucursal(c: Comprobante): boolean {
+  return documentosDe(c).some((d) => d.estado === 'observado') || (c.pedidos ?? []).some((p) => !p.cerrado && !p.respuesta)
 }

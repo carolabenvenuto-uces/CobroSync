@@ -908,6 +908,16 @@ prueba('cualquiera de Cobranzas cambia mails y enlaces de una compañía (y nada
   como('rocamora@svaauto.com.ar')
   falla(() => gs('guardarContactosCompania', a.id, { email: 'x@y.com' }), 'Solo Cobranzas')
 })
+prueba('informe semanal: totales del año, pendiente presentado aparte de lo sin presentar, semanas del mes', () => {
+  const d = vm.runInContext("datosInformeSemanal_('2026-11-20')", contexto)
+  esperar(d.anio === 2026 && d.mes === 11 && d.porVencimiento.length === 4 && d.informado.length === 4, JSON.stringify(d).slice(0, 200))
+  esperar(d.facturado > 0, 'no sumó lo facturado')
+  const html = vm.runInContext('htmlInformeSemanal_(datosInformeSemanal_("2026-11-20"))', contexto)
+  esperar(html.includes('Pendiente de cobro (presentado)') && html.includes('22 al 30') && html.includes('Total noviembre'), 'el informe no tiene las partes')
+  esperar(vm.runInContext('pesosInforme_(-1234567.5)', contexto) === '-$ 1.234.567,50', vm.runInContext('pesosInforme_(-1234567.5)', contexto))
+  como('rocamora@svaauto.com.ar')
+  falla(() => gs('bajarInformeSemanal'), 'Cobranzas y Gerencia')
+})
 prueba('con una Administradora en Usuarios, Ajustes, compañías y planilla son solo suyos', () => {
   fila('Usuarios', ['desarrolladora@svaauto.com.ar', 'Carola', 'Administradora', 'Rocamora'])
   como('desarrolladora@svaauto.com.ar')

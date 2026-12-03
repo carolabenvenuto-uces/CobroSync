@@ -101,6 +101,28 @@ export interface Ajustes {
   /** correoSoporte: la desarrolladora; recibe los reportes de problemas técnicos del Manual */
   avisos: { porMail: boolean; correosGerencia: string; correoSoporte?: string; nombreSoporte?: string }
   textos: TextosAvisos
+  /** informe semanal en PDF por mail los viernes (solo la administradora) */
+  informe?: AjustesInforme
+}
+
+export interface AjustesInforme {
+  activo: boolean
+  correos: string
+  /** a partir de qué hora del viernes sale (0 a 23) */
+  hora: number
+  asunto: string
+  texto: string
+  /** lo cobrado este año de facturas del año anterior (no están en CobroSync): se suma al ingreso a los bancos */
+  cobradoAnioAnterior: number
+}
+
+export const INFORME_INICIAL: AjustesInforme = {
+  activo: false,
+  correos: '',
+  hora: 16,
+  asunto: 'Informe semanal del sector Seguros',
+  texto: 'Estimados,\n\nLes envío adjunto el informe semanal del sector Seguros, con lo facturado, cobrado y pendiente del año, el ingreso a los bancos y la previsión de cobros del mes.\n\nQuedamos a disposición por cualquier consulta.\n\nSaludos,\nCobranzas Seguros',
+  cobradoAnioAnterior: 0,
 }
 
 export const AVISOS_INICIALES = { porMail: false, correosGerencia: '', correoSoporte: '', nombreSoporte: '' }

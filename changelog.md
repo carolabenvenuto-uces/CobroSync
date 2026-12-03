@@ -11,6 +11,11 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.22.0] - 2026-12-03
+- **Informe semanal del sector Seguros en PDF**: año (facturado, notas de crédito, cobrado, pendiente de cobro presentado —al día y vencido— y lo sin presentar), ingreso total a los bancos (lo cobrado de facturas del año más lo cobrado de facturas del año anterior, que se carga en Ajustes), proyección según vencimiento y previsión informada por las compañías del mes, por semana (1–7, 8–14, 15–21, 22 a fin de mes).
+- Informes → **Informe semanal (PDF)** para Cobranzas y Gerencia.
+- Ajustes → **Informe semanal**: mandarlo por mail los viernes a partir de una hora, destinatarios, asunto y texto; botones para bajar el PDF y mandárselo de prueba.
+
 ## [0.21.0] - 2026-12-03
 - Nueva pantalla **Compañías** en el menú de Cobranzas: cada compañía con su plataforma, acceso (usuario y contraseña, para ver y copiar), mails para presentar y para reclamos. Cualquiera de Cobranzas cambia los mails, los enlaces y el acceso; el resto de la ficha sigue solo en Ajustes → Compañías.
 - **Presentar** más limpio: solo por dónde se presenta cada compañía (abrir la plataforma o sus mails). Sin mails de reclamo, sin acceso y sin editar contactos (eso está en Compañías).

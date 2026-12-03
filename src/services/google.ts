@@ -39,7 +39,7 @@ export const conectadoAGoogle = (): boolean => corredor() !== null
 
 /** Llama a una función de google/Codigo.gs y espera la respuesta. */
 /** Lo que se puede pedir al servidor mientras la administradora mira como otro usuario (nada que guarde). */
-const SOLO_LECTURA = new Set(['obtenerDatosRapidos', 'compararConPlanilla', 'obtenerDatos', 'obtenerDatosComprimidos', 'obtenerCambios', 'descargarDocumentos', 'reportarProblema'])
+const SOLO_LECTURA = new Set(['obtenerDatosRapidos', 'compararConPlanilla', 'obtenerDatos', 'obtenerDatosComprimidos', 'obtenerCambios', 'descargarDocumentos', 'reportarProblema', 'bajarInformeSemanal'])
 let textoSoloMirar: string | null = null
 /** Con un texto, el servidor solo se consulta: todo lo que guarda se rechaza con ese texto. */
 export function fijarSoloMirar(texto: string | null) {
@@ -240,6 +240,23 @@ export function descargarDocumentosDeGoogle(ids: string[], nombre: string): Prom
 /** Reporte de un problema técnico: le llega por mail solo a la desarrolladora. */
 export function reportarProblemaEnGoogle(texto: string, contexto: { pantalla: string; navegador: string }): Promise<boolean> {
   return llamar('reportarProblema', texto, contexto)
+}
+
+/** Informe semanal en PDF (Cobranzas y Gerencia). */
+export async function bajarInformeEnGoogle(): Promise<void> {
+  const r = await llamar<{ nombre: string; b64: string }>('bajarInformeSemanal')
+  const bytes = Uint8Array.from(atob(r.b64), (ch) => ch.charCodeAt(0))
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = r.nombre
+  a.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
+/** Manda el informe a la administradora, para ver cómo llega. */
+export function informeDePruebaEnGoogle(): Promise<{ para: string }> {
+  return llamar('enviarInformeSemanal', true)
 }
 
 export function guardarAjustesEnGoogle(ajustes: Ajustes): Promise<boolean> {

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Info, Mail, MonitorUp, Pause, Play, Plus, Upload, X } from 'lucide-react'
 import { ListaEditable } from '../components/ListaEditable'
 import { AccesoPlataforma } from './DatosCompanias'
@@ -6,7 +6,7 @@ import { EncabezadoPagina } from '../components/ui/Card'
 import { Tabla, type Columna } from '../components/ui/Tabla'
 import { useApp } from '../context/AppContext'
 import { prefijos } from '../domain/canal'
-import { BadgeCanal, EnlacesPlataforma, textoCanal } from '../components/BadgeCanal'
+import { BadgeCanal, CeldaQueAbre, EnlacesPlataforma, TextoAcceso, TITULO_DATO, textoCanal, type DatoCompania } from '../components/BadgeCanal'
 import type { Aseguradora } from '../domain/tipos'
 import { descargarExcel } from '../lib/exportar'
 import { separarLista, unirLista } from '../lib/listas'
@@ -83,6 +83,12 @@ export default function Companias() {
 
   const [abierta, setAbierta] = useState<string | null>(null)
   const ficha = aseguradoras.find((a) => a.id === abierta) ?? null
+  const [solo, setSolo] = useState<DatoCompania | undefined>()
+  const abrir = (a: Aseguradora, d?: DatoCompania) => {
+    setSolo(d)
+    setAbierta(a.id)
+  }
+  const celda = (a: Aseguradora, d: DatoCompania, contenido: ReactNode) => <CeldaQueAbre onAbrir={() => abrir(a, d)}>{contenido}</CeldaQueAbre>
   const [verPausadas, setVerPausadas] = useState(false)
   const [nueva, setNueva] = useState(false)
   const pausadas = aseguradoras.filter((a) => a.pausada).length
@@ -102,6 +108,7 @@ export default function Companias() {
     actualizarAseguradoras([...aseguradoras, a])
     setNueva(false)
     setVerPausadas(false)
+    setSolo(undefined)
     setAbierta(id)
     try {
       if (fuente.tipo === 'google') await guardarAseguradorasEnGoogle([a])
@@ -129,9 +136,17 @@ export default function Companias() {
       clave: 'canal',
       titulo: 'Se presenta por',
       filtro: (a) => textoCanal(a),
-      celda: (a) => <BadgeCanal a={a} />,
+      celda: (a) => celda(a, 'canal', <BadgeCanal a={a} />),
     },
-    { clave: 'plataformas', titulo: 'Plataformas', celda: (a) => <EnlacesPlataforma a={a} /> },
+    { clave: 'plataformas', titulo: 'Plataformas', celda: (a) => celda(a, 'enlaces', <EnlacesPlataforma a={a} />) },
+    {
+      clave: 'acceso',
+      titulo: 'Acceso',
+      filtro: (a) => (a.usuarioPlataforma || a.clavePlataforma ? 'Cargado' : 'Sin cargar'),
+      celda: (a) => celda(a, 'acceso', <TextoAcceso a={a} />),
+    },
+    { clave: 'email', titulo: 'Mails para presentar', celda: (a) => celda(a, 'email', correo(a.email)) },
+    { clave: 'reclamos', titulo: 'Mails para reclamos', celda: (a) => celda(a, 'reclamos', correo(a.emailReclamos)) },
     {
       clave: 'plazo',
       titulo: 'Plazo de pago',
@@ -143,25 +158,27 @@ export default function Companias() {
       clave: 'tolerancia',
       titulo: 'Tolerancia para reclamar',
       orden: (a) => a.toleranciaReclamo ?? 0,
-      celda: (a) => <span className={`whitespace-nowrap ${a.toleranciaReclamo ? '' : 'text-slate-400'}`}>{a.toleranciaReclamo ? `${a.toleranciaReclamo} días` : 'Sin tolerancia'}</span>,
+      celda: (a) => celda(a, 'tolerancia', <span className={`whitespace-nowrap ${a.toleranciaReclamo ? '' : 'text-slate-400'}`}>{a.toleranciaReclamo ? `${a.toleranciaReclamo} días` : 'Sin tolerancia'}</span>),
     },
     {
       clave: 'datos', movil: 'no',
       titulo: 'Datos',
       filtro: (a) => (faltan(a).length ? 'Incompletos' : 'Completos'),
-      celda: (a) =>
-        faltan(a).length ? (
-          <span className="text-xs font-semibold text-amber-700" title={`Falta: ${faltan(a).join(', ')}`}>
-            Falta {faltan(a).join(', ')}
+      celda: (a) => {
+        const f = faltan(a)
+        if (!f.length) return <span className="text-xs text-teal-700">Completos</span>
+        const texto = (
+          <span className="text-xs font-semibold text-amber-700" title={`Falta: ${f.join(', ')}`}>
+            Falta {f.join(', ')}
           </span>
-        ) : (
-          <span className="text-xs text-teal-700">Completos</span>
-        ),
+        )
+        // Si falta una sola cosa, se abre justo eso para completarlo
+        const dato = f.length === 1 ? ({ 'enlace a la plataforma': 'enlaces', mail: 'email', 'mail de reclamos': 'reclamos' } as Record<string, DatoCompania>)[String(f[0])] : undefined
+        return dato ? celda(a, dato, texto) : texto
+      },
     },
     { clave: 'facturas', titulo: `Facturas ${anio}`, derecha: true, orden: (a) => facturas[a.id] ?? 0, celda: (a) => (facturas[a.id] ?? 0).toLocaleString('es-AR') },
     { clave: 'cuit', titulo: 'CUIT', oculta: true, celda: (a) => <span className="whitespace-nowrap tabular-nums">{formatoCuit(a.cuit) || '—'}</span> },
-    { clave: 'email', titulo: 'Mail para presentar', oculta: true, celda: (a) => correo(a.email) },
-    { clave: 'reclamos', titulo: 'Mail para reclamar', oculta: true, celda: (a) => correo(a.emailReclamos) },
   ]
 
   function exportar(lista: Aseguradora[]) {
@@ -234,12 +251,12 @@ export default function Companias() {
       )}
 
       <Tabla
-        id="companias-v2"
+        id="companias-v3"
         key={verPausadas ? 'pausadas' : 'activas'}
         filas={visibles}
         columnas={columnas}
         clave={(a) => a.id}
-        onFila={(a) => setAbierta(a.id)}
+        onFila={(a) => abrir(a)}
         buscar={(a) => [a.nombre, a.razonSocial ?? '', a.cuit ?? '', a.email, a.emailReclamos ?? ''].join(' ')}
         textoBusqueda="Buscar por nombre, razón social, CUIT o correo"
         ordenInicial={{ clave: 'facturas', dir: 'desc' }}
@@ -251,7 +268,7 @@ export default function Companias() {
         )}
       />
       {nueva && <AltaCompania onCrear={darDeAlta} onCerrar={() => setNueva(false)} existentes={aseguradoras.map((a) => a.nombre.toLowerCase())} />}
-      {ficha && <FichaCompania a={ficha} facturas={facturas[ficha.id] ?? 0} anio={anio} onCambiar={(c) => cambiar(ficha, c)} onCerrar={() => setAbierta(null)} />}
+      {ficha && <FichaCompania key={`${ficha.id}-${solo ?? 'todo'}`} solo={solo} a={ficha} facturas={facturas[ficha.id] ?? 0} anio={anio} onCambiar={(c) => cambiar(ficha, c)} onCerrar={() => setAbierta(null)} />}
     </>
   )
 }
@@ -263,13 +280,18 @@ function FichaCompania({
   anio,
   onCambiar,
   onCerrar,
+  solo: soloInicial,
 }: {
   a: Aseguradora
   facturas: number
   anio: string
   onCambiar: (c: Partial<Aseguradora>) => void
   onCerrar: () => void
+  /** abre solo ese dato (desde una celda de la tabla) */
+  solo?: DatoCompania
 }) {
+  const [solo, setSolo] = useState<DatoCompania | undefined>(soloInicial)
+  const ver = (...d: DatoCompania[]) => !solo || d.includes(solo)
   const [copiado, setCopiado] = useState<string | null>(null)
   const copiar = async (texto: string) => {
     try {
@@ -282,7 +304,7 @@ function FichaCompania({
   }
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-noche/30 p-4" role="dialog" aria-modal="true" aria-labelledby="titulo-ficha" onClick={onCerrar}>
-      <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <div className={`max-h-[90vh] w-full ${solo ? 'max-w-lg' : 'max-w-4xl'} overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl`} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 id="titulo-ficha" className="text-lg font-extrabold">
@@ -290,7 +312,18 @@ function FichaCompania({
             </h2>
             {a.pausada && <span className="mb-1 inline-block rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-bold text-slate-700">Pausada</span>}
             <p className="text-xs text-slate-500">
-              {a.razonSocial ?? 'Sin razón social'} · CUIT {formatoCuit(a.cuit) || 'sin cargar'} · {facturas.toLocaleString('es-AR')} facturas en {anio}
+              {solo ? (
+                <>
+                  {TITULO_DATO[solo]} ·{' '}
+                  <button type="button" onClick={() => setSolo(undefined)} className="font-semibold text-marca hover:underline">
+                    Ver toda la ficha
+                  </button>
+                </>
+              ) : (
+                <>
+                  {a.razonSocial ?? 'Sin razón social'} · CUIT {formatoCuit(a.cuit) || 'sin cargar'} · {facturas.toLocaleString('es-AR')} facturas en {anio}
+                </>
+              )}
             </p>
           </div>
           <button type="button" onClick={onCerrar} aria-label="Cerrar" className="rounded-lg p-1.5 text-slate-400 hover:bg-fondo">
@@ -298,9 +331,12 @@ function FichaCompania({
           </button>
         </div>
 
-        <div className="mt-5 grid items-start gap-4 md:grid-cols-2">
+        <div className={`mt-5 grid items-start gap-4 ${solo ? '' : 'md:grid-cols-2'}`}>
+        {ver('canal', 'enlaces', 'email') && (
         <section className="space-y-3 rounded-xl border border-slate-200 p-4">
-          <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Presentación</h3>
+          {!solo && <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Presentación</h3>}
+          {ver('canal') && (
+          <>
           <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" className="mt-0.5" checked={!!a.presentaSucursal} onChange={(e) => onCambiar({ presentaSucursal: e.target.checked })} />
             <span>
@@ -342,25 +378,41 @@ function FichaCompania({
               <ComienzoSiniestro key={`${a.id}-portal`} titulo="Van por plataforma los que empiezan con" valor={a.siniestrosPorPlataforma} onCambiar={(v) => onCambiar({ siniestrosPorPlataforma: v })} />
             </div>
           )}
+          </>
+          )}
+          {ver('enlaces') && (
           <ListaEditable
             titulo="Enlaces a la plataforma"
             valor={a.portalUrl}
             tipo="enlace"
             ejemplo="https://portal.compania.com"
+            ayuda="Poné un nombre a cada uno (por ejemplo, Taller y Repuestos)."
             onCambiar={(v) => onCambiar({ portalUrl: v })}
           />
+          )}
+          {ver('email') && (
           <ListaEditable titulo="Mails para presentar" valor={a.email} tipo="mail" ejemplo="facturacion@compania.com" onCambiar={(v) => onCambiar({ email: v })} />
+          )}
+          {!solo && (
+          <>
           <OtrasPlataformas a={a} onCambiar={(v) => onCambiar({ otrasPlataformas: v })} />
           <p className="text-xs text-slate-500">Paga a los {a.plazoPagoDias} días de presentada.</p>
+          </>
+          )}
         </section>
+        )}
 
         <div className="space-y-4">
+        {ver('acceso') && (
         <section className="space-y-2 rounded-xl border border-slate-200 p-4 text-xs text-slate-500">
-          <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Acceso a la plataforma</h3>
+          {!solo && <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Acceso a la plataforma</h3>}
           <AccesoPlataforma a={a} copiar={copiar} copiado={copiado} />
         </section>
+        )}
+        {ver('reclamos', 'tolerancia') && (
         <section className="space-y-3 rounded-xl border border-slate-200 p-4">
-          <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Reclamos</h3>
+          {!solo && <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Reclamos</h3>}
+          {ver('reclamos') && (
           <ListaEditable
             titulo="Mails para reclamar"
             valor={a.emailReclamos}
@@ -369,6 +421,8 @@ function FichaCompania({
             ayuda="Si no hay ninguno, el reclamo va a los de presentar."
             onCambiar={(v) => onCambiar({ emailReclamos: v })}
           />
+          )}
+          {ver('tolerancia') && (
           <label className="block text-xs font-semibold text-slate-600">
             Tolerancia antes de reclamar
             <span className="mt-1 flex items-center gap-2">
@@ -384,7 +438,10 @@ function FichaCompania({
               <span className="font-normal text-slate-500">días después del vencimiento (para las que suelen pagar)</span>
             </span>
           </label>
+          )}
         </section>
+        )}
+        {!solo && (
         <section className="rounded-xl border border-slate-200 p-4">
           <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">{a.pausada ? 'Compañía pausada' : 'Dejar de usar'}</h3>
           <p className="mt-1 text-xs text-slate-600">
@@ -400,6 +457,7 @@ function FichaCompania({
             {a.pausada ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />} {a.pausada ? 'Reactivar' : 'Pausar compañía'}
           </button>
         </section>
+        )}
         </div>
         </div>
         <p className="mt-3 text-[11px] text-slate-500">Los cambios se guardan solos y valen para todo el sector.</p>

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { ExternalLink, Mail, MonitorUp, Store } from 'lucide-react'
 import { enlacesDe } from '../lib/listas'
 import type { Aseguradora } from '../domain/tipos'
@@ -53,5 +54,50 @@ export function EnlacesPlataforma({ a }: { a: Aseguradora }) {
         </a>
       ))}
     </span>
+  )
+}
+
+/** Lo que se puede cambiar desde una celda: se abre la ficha solo con ese dato. */
+export type DatoCompania = 'canal' | 'enlaces' | 'acceso' | 'email' | 'reclamos' | 'tolerancia'
+
+export const TITULO_DATO: Record<DatoCompania, string> = {
+  canal: 'Cómo se presenta',
+  enlaces: 'Plataformas',
+  acceso: 'Acceso a la plataforma',
+  email: 'Mails para presentar',
+  reclamos: 'Mails para reclamos',
+  tolerancia: 'Tolerancia para reclamar',
+}
+
+/** Celda que, al tocarla, abre solo ese dato para completarlo (no toda la ficha). */
+export function CeldaQueAbre({ onAbrir, children }: { onAbrir: () => void; children: ReactNode }) {
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      title="Cambiar"
+      onClick={(e) => {
+        e.stopPropagation()
+        onAbrir()
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.stopPropagation()
+          onAbrir()
+        }
+      }}
+      className="-mx-1 cursor-pointer rounded px-1 py-0.5 hover:bg-marca/5"
+    >
+      {children}
+    </div>
+  )
+}
+
+/** Columna Acceso: el usuario (la contraseña no se muestra en la tabla). */
+export function TextoAcceso({ a }: { a: Aseguradora }) {
+  return a.usuarioPlataforma || a.clavePlataforma ? (
+    <span className="whitespace-nowrap text-xs text-slate-700">{a.usuarioPlataforma || 'Cargado'}</span>
+  ) : (
+    <span className="text-xs text-slate-400">—</span>
   )
 }

@@ -270,8 +270,9 @@ export default function Ajustes() {
             </span>
           </CardTitulo>
           <p className="-mt-2 mb-4 text-xs text-slate-600">
-            Un PDF con lo facturado, cobrado y pendiente del año, el ingreso a los bancos y la previsión de cobros del mes por semana. Sale por mail
-            desde la cuenta de CobroSync, con el PDF adjunto. Cobranzas y Gerencia también lo bajan desde Informes.
+            Dos PDF: el informe (lo facturado, cobrado y pendiente del año, el ingreso a los bancos y la previsión de cobros del mes por semana) y
+            el pendiente de las sucursales (falta de documentación y rechazos o pedidos sin responder, por sucursal). Salen juntos por mail desde la
+            cuenta de CobroSync. Cobranzas y Gerencia también los bajan desde Informes.
           </p>
           <div className="flex flex-wrap items-end gap-6">
             <label className="flex items-center gap-2 text-sm font-semibold">
@@ -330,7 +331,19 @@ export default function Ajustes() {
                 }}
                 className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-fondo"
               >
-                Bajar el PDF
+                Bajar el informe
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setInformeEstado('Armando el PDF…')
+                  bajarInformeEnGoogle('sucursales')
+                    .then(() => setInformeEstado(null))
+                    .catch((e: Error) => setInformeEstado(e.message))
+                }}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-fondo"
+              >
+                Bajar el pendiente de las sucursales
               </button>
               <button
                 type="button"

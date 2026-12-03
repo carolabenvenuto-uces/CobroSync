@@ -152,6 +152,21 @@ export default function Resumen() {
                   <FileText className="h-4 w-4" /> {informe ?? 'Informe semanal (PDF)'}
                 </button>
               )}
+              {fuente.tipo === 'google' && !veCompanias && (
+                <button
+                  type="button"
+                  disabled={!!informe}
+                  onClick={() => {
+                    setInforme('Armando el PDF…')
+                    bajarInformeEnGoogle('sucursales')
+                      .then(() => setInforme(null))
+                      .catch((e: Error) => setInforme(e.message))
+                  }}
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-noche shadow-sm hover:bg-fondo disabled:opacity-60"
+                >
+                  <FileText className="h-4 w-4 text-marca" /> Pendiente de las sucursales (PDF)
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => window.print()}

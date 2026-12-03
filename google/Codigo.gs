@@ -1513,11 +1513,101 @@ function pdfInformeSemanal_() {
   return blob;
 }
 
+/**
+ * Lo pendiente de cada sucursal: facturas sin documentación (o sin presentar, si la presenta la sucursal)
+ * y rechazos o pedidos de Cobranzas sin responder. Va junto con el informe de los viernes.
+ */
+function datosPendientesSucursales_(hoy) {
+  hoy = hoy || hoy_();
+  presentanSucursal_ = null;
+  var p = plazos_();
+  var sinFce = companiasSinFce_();
+  var cias = indexar_(leerHoja_(HOJAS.aseguradoras), 'id');
+  var NOMBRE = { factura: 'factura', orden: 'orden firmada' };
+  var porSucursal = {};
+  leerHoja_(HOJAS.comprobantes).forEach(function (c) {
+    if (c.tipo !== 'FC' || c.estado === 'anulada' || c.estado === 'cobrada' || (c.anulacionInformada && !c.anulacionInformada.parcial)) return;
+    var docs = c.documentos || [];
+    var doc = function (t) { return docs.filter(function (d) { return d && d.tipo === t; })[0] || { tipo: t, estado: 'faltante' }; };
+    var rda = laPresentaLaSucursal_(c.aseguradoraId);
+    var observados = rda ? [] : ['factura', 'orden'].map(doc).filter(function (d) { return d.estado === 'observado'; });
+    var pedidos = (c.pedidos || []).filter(function (x) { return x && !x.cerrado && !x.respuesta; });
+    var motivo = '';
+    var tipo = '';
+    if (observados.length || pedidos.length) {
+      tipo = 'rechazo';
+      motivo = observados.map(function (d) { return NOMBRE[d.tipo] + ' observada' + (d.motivo ? ' (' + String(d.motivo).toLowerCase() + ')' : ''); })
+        .concat(pedidos.map(function (x) { return 'pedido sin responder' + (x.detalle ? ': ' + String(x.detalle).slice(0, 80) : ''); })).join(' · ');
+    } else if (!c.fechaPresentacion) {
+      var faltan = rda ? [] : ['factura', 'orden'].map(doc).filter(function (d) { return d.estado === 'faltante'; });
+      if (rda) { tipo = 'documentacion'; motivo = 'sin presentar a la compañía'; }
+      else if (faltan.length) { tipo = 'documentacion'; motivo = faltan.length === 2 ? 'falta la documentación' : 'falta ' + NOMBRE[faltan[0].tipo]; }
+    }
+    if (!tipo) return;
+    var dias = diasEntre_(c.fecha, hoy);
+    var suc = nombreSucursal_(c.sucursal);
+    var s = porSucursal[suc] = porSucursal[suc] || { sucursal: suc, documentacion: [], rechazo: [], atrasadas: 0, total: 0 };
+    var atrasada = tipo === 'documentacion' && dias > plazoDe_(c, p, sinFce);
+    if (atrasada) s.atrasadas++;
+    s.total += Number(c.total) || 0;
+    s[tipo].push({
+      numero: c.tipo + ' ' + Number(c.puntoVenta) + '-' + Number(c.numero), compania: (cias[c.aseguradoraId] || {}).nombre || c.aseguradoraId,
+      siniestro: c.siniestro || '', fecha: c.fecha, dias: dias, total: Number(c.total) || 0, motivo: motivo, atrasada: atrasada,
+      compromiso: compromisoVigente_(c, hoy) ? c.compromiso.fecha : '',
+    });
+  });
+  return Object.keys(porSucursal).sort().map(function (k) {
+    var s = porSucursal[k];
+    var orden = function (a, b) { return b.dias - a.dias; };
+    s.documentacion.sort(orden);
+    s.rechazo.sort(orden);
+    return s;
+  });
+}
+
+function htmlPendientesSucursales_(lista, hoy) {
+  var violeta = '#5b4bc4', claro = '#efedfb';
+  var celda = 'border:1px solid #c9c4ee;padding:4px 7px;';
+  var num = celda + 'text-align:right;white-space:nowrap;';
+  var fecha = function (f) { return String(f || '').split('-').reverse().join('/'); };
+  var resumen = '<table style="border-collapse:collapse;margin:0 0 18px;font-size:11px;">' +
+    '<tr>' + ['Sucursal', 'Falta documentación', 'Atrasadas', 'Rechazos y pedidos sin responder', 'Total facturado'].map(function (t) { return '<th style="' + celda + 'background:' + violeta + ';color:#fff;">' + t + '</th>'; }).join('') + '</tr>' +
+    lista.map(function (s) {
+      return '<tr><td style="' + celda + 'font-weight:bold;">' + s.sucursal + '</td><td style="' + num + '">' + s.documentacion.length + '</td><td style="' + num + (s.atrasadas ? 'color:#b91c1c;font-weight:bold;' : '') + '">' + s.atrasadas + '</td><td style="' + num + (s.rechazo.length ? 'color:#c2410c;font-weight:bold;' : '') + '">' + s.rechazo.length + '</td><td style="' + num + '">' + pesosInforme_(s.total) + '</td></tr>';
+    }).join('') + '</table>';
+  var detalle = function (titulo, filas, color) {
+    if (!filas.length) return '';
+    return '<p style="margin:8px 0 4px;font-weight:bold;color:' + color + ';">' + titulo + ' (' + filas.length + ')</p>' +
+      '<table style="border-collapse:collapse;font-size:10px;width:100%;">' +
+      '<tr>' + ['Factura', 'Compañía', 'Siniestro / OT', 'Fecha', 'Días', 'Total', 'Qué falta'].map(function (t) { return '<th style="' + celda + 'background:' + claro + ';text-align:left;">' + t + '</th>'; }).join('') + '</tr>' +
+      filas.map(function (f) {
+        return '<tr><td style="' + celda + 'white-space:nowrap;">' + f.numero + '</td><td style="' + celda + '">' + f.compania + '</td><td style="' + celda + '">' + (f.siniestro || '—') + '</td><td style="' + celda + 'white-space:nowrap;">' + fecha(f.fecha) + '</td><td style="' + num + (f.atrasada ? 'color:#b91c1c;font-weight:bold;' : '') + '">' + f.dias + '</td><td style="' + num + '">' + pesosInforme_(f.total) + '</td><td style="' + celda + '">' + f.motivo + (f.compromiso ? ' · fecha estimada ' + fecha(f.compromiso) : '') + '</td></tr>';
+      }).join('') + '</table>';
+  };
+  return '<html><body style="font-family:Arial,Helvetica,sans-serif;color:#1e1b3a;font-size:12px;">' +
+    '<h1 style="font-size:18px;color:' + violeta + ';margin:0;">Pendiente de las sucursales</h1>' +
+    '<p style="margin:2px 0 16px;color:#666;">Grupo SVA · al ' + fecha(hoy) + ' · CobroSync · Días: desde la fecha de la factura (en rojo, pasó el plazo)</p>' +
+    (lista.length ? resumen : '<p>No hay nada pendiente de las sucursales.</p>') +
+    lista.map(function (s) {
+      return '<div style="page-break-inside:avoid;margin-bottom:14px;"><h2 style="font-size:14px;margin:12px 0 2px;color:' + violeta + ';">' + s.sucursal + '</h2>' +
+        detalle('Rechazos y pedidos sin responder', s.rechazo, '#c2410c') +
+        detalle('Falta documentación', s.documentacion, '#92400e') + '</div>';
+    }).join('') +
+    '</body></html>';
+}
+
+function pdfPendientesSucursales_() {
+  var hoy = hoy_();
+  var blob = Utilities.newBlob(htmlPendientesSucursales_(datosPendientesSucursales_(hoy), hoy), 'text/html', 'pendientes.html').getAs('application/pdf');
+  blob.setName('Pendiente de las sucursales ' + hoy + '.pdf');
+  return blob;
+}
+
 /** Botón de Informes: Cobranzas y Gerencia bajan el PDF con los números del momento. */
-function bajarInformeSemanal() {
+function bajarInformeSemanal(cual) {
   var u = usuarioActual_();
   if (u.rol === 'sucursal') throw new Error('El informe semanal es para Cobranzas y Gerencia.');
-  var blob = pdfInformeSemanal_();
+  var blob = cual === 'sucursales' ? pdfPendientesSucursales_() : pdfInformeSemanal_();
   return { nombre: blob.getName(), b64: Utilities.base64Encode(blob.getBytes()) };
 }
 
@@ -1530,8 +1620,8 @@ function enviarInformeSemanal(prueba) {
   MailApp.sendEmail({
     to: para,
     subject: String(config_('informeAsunto') || 'Informe semanal del sector Seguros'),
-    body: String(config_('informeTexto') || 'Estimados,\n\nLes envío adjunto el informe semanal del sector Seguros, con lo facturado, cobrado y pendiente del año, el ingreso a los bancos y la previsión de cobros del mes.\n\nQuedamos a disposición por cualquier consulta.\n\nSaludos,\nCobranzas Seguros'),
-    attachments: [blob],
+    body: String(config_('informeTexto') || 'Estimados,\n\nLes envío adjuntos el informe semanal del sector Seguros (lo facturado, cobrado y pendiente del año, el ingreso a los bancos y la previsión de cobros del mes) y el detalle de lo pendiente de cada sucursal: documentación faltante y rechazos o pedidos sin responder.\n\nQuedamos a disposición por cualquier consulta.\n\nSaludos,\nCobranzas Seguros'),
+    attachments: [blob, pdfPendientesSucursales_()],
     name: 'Cobranzas Seguros',
   });
   if (!prueba) PropertiesService.getScriptProperties().setProperty('informeEnviado', hoy_());

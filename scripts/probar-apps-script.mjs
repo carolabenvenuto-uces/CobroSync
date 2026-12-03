@@ -918,6 +918,14 @@ prueba('informe semanal: totales del año, pendiente presentado aparte de lo sin
   como('rocamora@svaauto.com.ar')
   falla(() => gs('bajarInformeSemanal'), 'Cobranzas y Gerencia')
 })
+prueba('pendiente de las sucursales: documentación y rechazos o pedidos sin responder, por sucursal', () => {
+  const lista = vm.runInContext("datosPendientesSucursales_('2026-12-03')", contexto)
+  esperar(Array.isArray(lista) && lista.length > 0, 'no armó la lista')
+  esperar(lista.every((s) => s.sucursal && Array.isArray(s.documentacion) && Array.isArray(s.rechazo)), 'faltan partes')
+  esperar(lista.some((s) => s.documentacion.length > 0), 'no encontró facturas sin documentación')
+  const html = vm.runInContext("htmlPendientesSucursales_(datosPendientesSucursales_('2026-12-03'), '2026-12-03')", contexto)
+  esperar(html.includes('Pendiente de las sucursales') && html.includes('Falta documentación'), 'el PDF no tiene las partes')
+})
 prueba('con una Administradora en Usuarios, Ajustes, compañías y planilla son solo suyos', () => {
   fila('Usuarios', ['desarrolladora@svaauto.com.ar', 'Carola', 'Administradora', 'Rocamora'])
   como('desarrolladora@svaauto.com.ar')

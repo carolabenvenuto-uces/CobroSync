@@ -243,8 +243,8 @@ export function reportarProblemaEnGoogle(texto: string, contexto: { pantalla: st
 }
 
 /** Informe semanal en PDF (Cobranzas y Gerencia). */
-export async function bajarInformeEnGoogle(): Promise<void> {
-  const r = await llamar<{ nombre: string; b64: string }>('bajarInformeSemanal')
+export async function bajarInformeEnGoogle(cual: 'informe' | 'sucursales' = 'informe'): Promise<void> {
+  const r = await llamar<{ nombre: string; b64: string }>('bajarInformeSemanal', cual)
   const bytes = Uint8Array.from(atob(r.b64), (ch) => ch.charCodeAt(0))
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
   const a = document.createElement('a')

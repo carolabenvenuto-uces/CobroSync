@@ -13,7 +13,8 @@ Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts
 
 ## [0.22.0] - 2026-12-03
 - **Informe semanal del sector Seguros en PDF**: año (facturado, notas de crédito, cobrado, pendiente de cobro presentado —al día y vencido— y lo sin presentar), ingreso total a los bancos (lo cobrado de facturas del año más lo cobrado de facturas del año anterior, que se carga en Ajustes), proyección según vencimiento y previsión informada por las compañías del mes, por semana (1–7, 8–14, 15–21, 22 a fin de mes).
-- Informes → **Informe semanal (PDF)** para Cobranzas y Gerencia.
+- **Pendiente de las sucursales en PDF**: resumen por sucursal (falta documentación, atrasadas, rechazos y pedidos sin responder) y el detalle de cada factura (compañía, siniestro u OT, fecha, días, total y qué falta). Va adjunto junto con el informe los viernes.
+- Informes → **Informe semanal (PDF)** y **Pendiente de las sucursales (PDF)** para Cobranzas y Gerencia.
 - Ajustes → **Informe semanal**: mandarlo por mail los viernes a partir de una hora, destinatarios, asunto y texto; botones para bajar el PDF y mandárselo de prueba.
 
 ## [0.21.0] - 2026-12-03

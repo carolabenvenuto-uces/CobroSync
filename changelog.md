@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.20.2] - 2026-12-03
+- Ajustes → Planilla: **"Última lectura"** con la hora de Argentina (antes mostraba la hora UTC, 3 horas más) y también se actualiza con la lectura automática de cada hora, no solo con el botón.
+
 ## [0.20.1] - 2026-12-03
 - RDA (la presenta la sucursal): en el legajo queda la **Documentación (opcional)** para subir la factura u orden si hace falta, también desde Cobranzas. No frena nada ni pasa por Revisar.
 - Presentar: cualquiera de Cobranzas puede **sumar o cambiar los mails** (para presentar y para reclamos) y **los enlaces a la plataforma** de una compañía, debajo de sus contactos. El usuario y la contraseña ya se cambiaban ahí. El resto de la ficha sigue solo en Ajustes → Compañías.

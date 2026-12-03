@@ -1572,6 +1572,8 @@ function actualizarPlanillaDeControl() {
   // Primero se trae lo nuevo de la planilla (mientras se usan las dos) y después se le completa lo de CobroSync
   try {
     traerDiario_(libro);
+    // "Última lectura" en Ajustes → Planilla: también la de cada hora, no solo la del botón
+    PropertiesService.getScriptProperties().setProperty('ultimaLecturaPlanilla', ahora_());
   } catch (e) {
     console.warn('No se pudo leer la planilla de control: ' + e);
   }

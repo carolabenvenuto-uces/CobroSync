@@ -358,7 +358,7 @@ function ConexionPlanilla({ onCompletar, mensajeCompletar }: { onCompletar: () =
         </li>
       </ul>
       <p className="mt-2 text-xs text-slate-500">
-        Última lectura: {info.ultimaLectura ? info.ultimaLectura.replace('T', ' ').slice(0, 16) : 'todavía no se leyó'}
+        Última lectura: {info.ultimaLectura ? new Date(info.ultimaLectura).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : 'todavía no se leyó'}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" onClick={() => void traer()} disabled={trayendo === 'Leyendo tu planilla…'} className="inline-flex items-center gap-2 rounded-lg bg-marca px-4 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro disabled:opacity-60">

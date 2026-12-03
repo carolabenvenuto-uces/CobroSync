@@ -26,6 +26,8 @@ import {
 } from 'lucide-react'
 import { NOMBRE_ROL, useApp, useComprobantes, type Vista } from '../../context/AppContext'
 import { esperaALaSucursal } from '../../domain/sucursales'
+import { paraRevisar } from '../../domain/revision'
+import { atendidaPorOtra } from '../../domain/pedidos'
 import { calcularSemaforo } from '../../domain/semaforo'
 import { paraResolver } from '../../domain/resolver'
 import { pedidosAbiertos, pedidosParaSucursal } from '../../domain/pedidos'
@@ -130,12 +132,15 @@ export function Sidebar({ abierto, onCerrar }: { abierto: boolean; onCerrar: () 
         const e = estadoReclamo(c, hoy)
         return e !== null && RECLAMO_PARA_ACTUAR.includes(e)
       }).length,
-      revisar: comprobantes.filter((c) => calcularSemaforo(c, hoy).etapa === 'en_revision').length,
+      // Lo mismo que muestra Revisar: sin las que subió esta persona (las aprueba otra) ni las que está revisando otra
+      revisar: comprobantes.filter(
+        (c) => calcularSemaforo(c, hoy).etapa === 'en_revision' && paraRevisar(c, usuario, administradora).length > 0 && !atendidaPorOtra(c, usuario),
+      ).length,
       presentar: comprobantes.filter((c) => c.tipo === 'FC' && (c.reenviar || calcularSemaforo(c, hoy).etapa === 'pres_pendiente')).length,
       pedidos: pedidosAbiertos(comprobantes, hoy).length,
       resolver: paraResolver(comprobantes, hoy).length,
     }
-  }, [datos, comprobantes, hoy, rol])
+  }, [datos, comprobantes, hoy, rol, usuario, administradora])
 
   return (
     <>

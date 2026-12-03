@@ -13,6 +13,7 @@ Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts
 
 ## [0.19.5] - 2026-12-03
 - Notificaciones de la sucursal: solo lo que le pide algo. **Rechazos** (de documentación, de Cobranzas o de la compañía), **pedidos de Cobranzas** y los **mensajes que Cobranzas escribe** en la conversación. Ya no avisan las aprobaciones, los datos corregidos (siniestro, patente), los cambios de compañía ni los avisos de plazo: todo eso se sigue viendo en la factura y en Mis facturas. La solapa "Documentación faltante" de Notificaciones se saca; "Rechazos" pasa a "Rechazos y pedidos".
+- El número de **Revisar** en el menú cuenta lo mismo que muestra la pantalla: sin las que subió esa persona (las aprueba otra) ni las que está revisando otra.
 
 ## [0.19.4] - 2026-12-02
 - Al **corregir el siniestro** (en Revisar o en el legajo), los PDF de la factura cambian el siniestro en el nombre, en el Drive y en CobroSync.

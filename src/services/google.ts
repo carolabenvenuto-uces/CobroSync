@@ -141,7 +141,7 @@ export interface Cambio {
   /** solo los documentos que cambiaron, con el estado que tenían en pantalla (antes) */
   documentos?: (Documento & { antes?: Documento['estado'] })[]
   /** mensaje nuevo para la conversación (lo firma el servidor) */
-  evento?: Pick<Evento, 'tipo' | 'texto'>
+  evento?: Pick<Evento, 'tipo' | 'texto' | 'escrito'>
   /** factura nueva completa (solo Cobranzas) */
   nuevo?: Comprobante
 }

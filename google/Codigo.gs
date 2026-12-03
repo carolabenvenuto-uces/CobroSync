@@ -476,7 +476,10 @@ function aplicarUno_(hoja, usuario, op, tocadas) {
       }
       if (op.evento) {
         // El servidor firma el mensaje: nadie puede escribir en nombre de otro
-        (c.eventos = c.eventos || []).push({ fecha: hoy_(), autor: usuario.nombre, area: usuario.rol, tipo: op.evento.tipo, texto: String(op.evento.texto) });
+        var evento = { fecha: hoy_(), autor: usuario.nombre, area: usuario.rol, tipo: op.evento.tipo, texto: String(op.evento.texto) };
+        // Lo escribió una persona en la conversación (a la sucursal le avisa)
+        if (op.evento.escrito) evento.escrito = true;
+        (c.eventos = c.eventos || []).push(evento);
       }
       escribirFila_(hoja, HOJAS.comprobantes, fila, c);
       tocadas[op.id] = fila;

@@ -209,20 +209,12 @@ function crearNotificaciones(c: Comprobante, e: Evento): Notificacion[] {
     const subida = e.tipo === 'subida'
     lista.push({ ...base(), para: 'auditoria', ...(subida ? { clase: 'subidas' as const, sucursal: c.sucursal } : {}), texto: `${c.sucursal} · ${numero}: ${e.texto}` })
   }
-  // A la sucursal le llega lo que le pide algo (observaciones, mensajes); las aprobaciones no,
-  // porque ya se ven en la factura (pasa de "en revisión" a "aprobado")
-  const esAprobacion = e.tipo === 'mensaje' && /^(Aprobado|Documentación revisada y aprobada)/.test(e.texto)
-  // Las actualizaciones automáticas desde la planilla de control no le piden nada a nadie
-  const esDePlanilla = /^Actualizado desde la planilla/.test(e.texto)
-  if (e.area === 'auditoria' && e.tipo !== 'presentacion' && e.tipo !== 'reclamo' && !esAprobacion && !esDePlanilla) {
-    const rechazo = e.tipo === 'rechazo' || /^(Observad|Rechaz|Pedido de Cobranzas)/i.test(e.texto)
-    lista.push({ ...base(), para: c.sucursal, tema: rechazo ? 'rechazo' : 'mensaje', texto: `Cobranzas · ${numero}: ${e.texto}` })
-  }
-  // A la sucursal: los avisos de plazo, juntos en uno por día (ver agruparGerencia). La carga de Quiter no avisa:
-  // la factura ya aparece en Mis facturas
-  if (e.area === 'sistema' && !/cargada desde (el Excel|Quiter)/.test(e.texto)) {
-    const clase = /gerencia general/i.test(e.texto) ? ('gerencia_general' as const) : /sin legajo completo/.test(e.texto) ? ('plazo' as const) : undefined
-    lista.push({ ...base(), para: c.sucursal, tema: 'documentacion', ...(clase ? { clase } : {}), texto: `${numero}: ${e.texto}` })
+  // A la sucursal le llega solo lo que le pide algo: los rechazos (de documentación, de Cobranzas o de la
+  // compañía), los pedidos de Cobranzas y los mensajes que Cobranzas le escribe en la conversación.
+  // Nada más: ni aprobaciones, ni datos corregidos, ni avisos de plazo (eso ya se ve en Mis facturas)
+  if (e.area === 'auditoria') {
+    const rechazo = e.tipo === 'rechazo' || /^Pedido de Cobranzas/.test(e.texto)
+    if (rechazo || e.escrito) lista.push({ ...base(), para: c.sucursal, tema: rechazo ? 'rechazo' : 'mensaje', texto: `Cobranzas · ${numero}: ${e.texto}` })
   }
   if (e.area === 'sistema' && /gerencia general/i.test(e.texto)) {
     lista.push({ ...base(), para: 'gerencia', clase: 'critica', sucursal: c.sucursal, texto: `Documentación crítica · ${c.sucursal} · ${numero}` })
@@ -267,7 +259,8 @@ interface EstadoApp {
   /** Ajustes (Cobranzas): plazos, compañías que reciben FCE y avisos por mail */
   guardarAjustes: (ajustes: Ajustes) => Promise<void>
   /** Agrega un evento a la conversación del legajo, firmado por el usuario actual. */
-  registrarEvento: (id: string, tipo: Evento['tipo'], texto: string) => void
+  /** `escrito`: lo escribió una persona en la conversación (a la sucursal le avisa) */
+  registrarEvento: (id: string, tipo: Evento['tipo'], texto: string, escrito?: boolean) => void
   /** tasa y objetivo de días para el informe de impacto económico */
   parametros: ParametrosImpacto
   setParametros: (p: ParametrosImpacto) => void
@@ -621,15 +614,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   )
 
   const registrarEvento = useCallback(
-    (id: string, tipo: Evento['tipo'], texto: string) => {
+    (id: string, tipo: Evento['tipo'], texto: string, escrito = false) => {
       if (soloMirar()) return
       const area: AreaEvento = rol
-      const evento: Evento = { fecha: hoy, autor: usuario, area, tipo, texto }
+      const evento: Evento = { fecha: hoy, autor: usuario, area, tipo, texto, ...(escrito ? { escrito } : {}) }
       // Cada movimiento le avisa al otro lado: lo de la sucursal a Cobranzas y al revés
       const comprobante = datos?.comprobantes.find((c) => c.id === id)
       const avisos = comprobante ? crearNotificaciones(comprobante, evento) : []
       if (avisos.length) setNotificaciones((lista) => agruparGerencia([...avisos, ...lista], nombresDe(datos)))
-      encolar({ id, evento: { tipo, texto } })
+      encolar({ id, evento: { tipo, texto, ...(escrito ? { escrito } : {}) } })
       setDatos((actual) =>
         actual
           ? {

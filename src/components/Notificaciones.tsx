@@ -80,7 +80,7 @@ export default function BandejaNotificaciones() {
   const navigate = useNavigate()
   // Sucursal: todas, rechazos o documentación faltante (lo no leído ya se distingue en negrita).
   // Cobranzas y Gerencia: todas o sin leer.
-  const [ver, setVer] = useState<'todas' | 'sin_leer' | 'rechazos' | 'documentacion' | 'destacadas'>('todas')
+  const [ver, setVer] = useState<'todas' | 'sin_leer' | 'rechazos' | 'destacadas'>('todas')
   const [buscar, setBuscar] = useState('')
   const [elegida, setElegida] = useState<string | null>(null)
 
@@ -88,7 +88,6 @@ export default function BandejaNotificaciones() {
   const nombreCompania = (id: string) => datos?.aseguradoras.find((a) => a.id === id)?.nombre ?? id
   const sinLeer = misNotificaciones.filter((n) => !n.leida).length
   const rechazos = misNotificaciones.filter((n) => n.tema === 'rechazo').length
-  const documentacion = misNotificaciones.filter((n) => n.tema === 'documentacion').length
   const normal = (t: string) => t.toLowerCase().replace(/[^0-9a-z]/g, '')
   const lista = useMemo(
     () =>
@@ -96,7 +95,6 @@ export default function BandejaNotificaciones() {
         .filter((n) => {
           if (n.id === elegida) return true
           if (ver === 'rechazos' && n.tema !== 'rechazo') return false
-          if (ver === 'documentacion' && n.tema !== 'documentacion') return false
           if (ver === 'sin_leer' && n.leida) return false
           if (ver === 'destacadas' && !marcas.esDestacada(n.id)) return false
           // Búsqueda por número de factura (o cualquier texto del mensaje)
@@ -258,8 +256,7 @@ export default function BandejaNotificaciones() {
                 ['todas', `Todas (${misNotificaciones.length})`],
                 ...(rol === 'sucursal'
                   ? ([
-                      ['rechazos', `Rechazos (${rechazos})`],
-                      ['documentacion', `Documentación faltante (${documentacion})`],
+                      ['rechazos', `Rechazos y pedidos (${rechazos})`],
                     ] as const)
                   : ([['sin_leer', `Sin leer (${sinLeer})`]] as const)),
                 ['destacadas', `★ Destacadas (${marcas.cantidadDestacadas})`],

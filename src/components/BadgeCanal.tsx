@@ -58,7 +58,7 @@ export function EnlacesPlataforma({ a }: { a: Aseguradora }) {
 }
 
 /** Lo que se puede cambiar desde una celda: se abre la ficha solo con ese dato. */
-export type DatoCompania = 'canal' | 'enlaces' | 'acceso' | 'email' | 'reclamos' | 'tolerancia'
+export type DatoCompania = 'canal' | 'enlaces' | 'acceso' | 'email' | 'reclamos' | 'tolerancia' | 'plazo' | 'cuit'
 
 export const TITULO_DATO: Record<DatoCompania, string> = {
   canal: 'Cómo se presenta',
@@ -67,6 +67,8 @@ export const TITULO_DATO: Record<DatoCompania, string> = {
   email: 'Mails para presentar',
   reclamos: 'Mails para reclamos',
   tolerancia: 'Tolerancia para reclamar',
+  plazo: 'Plazo de pago',
+  cuit: 'CUIT',
 }
 
 /** Celda que, al tocarla, abre solo ese dato para completarlo (no toda la ficha). */
@@ -100,4 +102,9 @@ export function TextoAcceso({ a }: { a: Aseguradora }) {
   ) : (
     <span className="text-xs text-slate-400">—</span>
   )
+}
+
+/** Celda que no abre nada (solo se mira, por ejemplo la cantidad de facturas). */
+export function CeldaQuieta({ children }: { children: ReactNode }) {
+  return <div onClick={(e) => e.stopPropagation()} className="cursor-default">{children}</div>
 }

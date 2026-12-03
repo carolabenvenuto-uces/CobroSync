@@ -1,12 +1,13 @@
 import { useState, type ReactNode } from 'react'
 import { Check, Copy, Eye, EyeOff, X } from 'lucide-react'
-import { BadgeCanal, CeldaQueAbre, EnlacesPlataforma, TextoAcceso, TITULO_DATO, textoCanal, type DatoCompania } from '../components/BadgeCanal'
+import { BadgeCanal, CeldaQueAbre, CeldaQuieta, EnlacesPlataforma, TextoAcceso, TITULO_DATO, textoCanal, type DatoCompania } from '../components/BadgeCanal'
 import { ListaEditable } from '../components/ListaEditable'
 import { EncabezadoPagina } from '../components/ui/Card'
 import { Tabla, type Columna } from '../components/ui/Tabla'
 import { useApp } from '../context/AppContext'
 import { NOMBRE_VIA } from '../domain/canal'
 import type { Aseguradora } from '../domain/tipos'
+import { enOrden } from '../lib/enOrden'
 import { separarLista } from '../lib/listas'
 import { guardarAccesoEnGoogle, guardarContactosEnGoogle } from '../services/google'
 
@@ -64,7 +65,7 @@ export default function DatosCompanias() {
       clave: 'canal',
       titulo: 'Se presenta por',
       filtro: (a) => textoCanal(a),
-      celda: (a) => <BadgeCanal a={a} />,
+      celda: (a) => <CeldaQuieta><BadgeCanal a={a} /></CeldaQuieta>,
     },
     {
       clave: 'plataformas', movil: 'ancha',
@@ -120,14 +121,15 @@ function FichaCompania({
 }) {
   const [solo, setSolo] = useState<DatoCompania | undefined>(soloInicial)
   const ver = (...d: DatoCompania[]) => !solo || d.includes(solo)
-  const { fuente, datos, actualizarAseguradoras } = useApp()
+  const { fuente, cambiarAseguradora } = useApp()
   const [error, setError] = useState('')
 
   async function guardar(campos: { email?: string; emailReclamos?: string; portalUrl?: string }) {
     setError('')
+    // Se ve enseguida; el guardado sale después, en orden, sin pisar lo que se cargó mientras tanto
+    cambiarAseguradora(a.id, campos)
     try {
-      const r = fuente.tipo === 'google' ? await guardarContactosEnGoogle(a.id, campos) : campos
-      actualizarAseguradoras((datos?.aseguradoras ?? []).map((x) => (x.id === a.id ? { ...x, ...r } : x)))
+      if (fuente.tipo === 'google') await enOrden(() => guardarContactosEnGoogle(a.id, campos))
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     }
@@ -209,7 +211,7 @@ function FichaCompania({
  * cargan acá mismo. Solo le llegan a Cobranzas; las sucursales y gerencia no los reciben.
  */
 export function AccesoPlataforma({ a, copiar, copiado }: { a: Aseguradora; copiar: (t: string) => Promise<void>; copiado: string | null }) {
-  const { fuente, datos, actualizarAseguradoras } = useApp()
+  const { fuente, cambiarAseguradora } = useApp()
   const [editando, setEditando] = useState(false)
   const [ver, setVer] = useState(false)
   const [usuario, setUsuario] = useState(a.usuarioPlataforma ?? '')
@@ -220,8 +222,8 @@ export function AccesoPlataforma({ a, copiar, copiado }: { a: Aseguradora; copia
   async function guardar() {
     setEstado('Guardando…')
     try {
-      const r = fuente.tipo === 'google' ? await guardarAccesoEnGoogle(a.id, usuario, clave) : { usuarioPlataforma: usuario.trim(), clavePlataforma: clave }
-      actualizarAseguradoras((datos?.aseguradoras ?? []).map((x) => (x.id === a.id ? { ...x, ...r } : x)))
+      const r = fuente.tipo === 'google' ? await enOrden(() => guardarAccesoEnGoogle(a.id, usuario, clave)) : { usuarioPlataforma: usuario.trim(), clavePlataforma: clave }
+      cambiarAseguradora(a.id, r)
       setEditando(false)
       setEstado(null)
     } catch (e) {

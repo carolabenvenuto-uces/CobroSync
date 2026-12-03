@@ -261,6 +261,8 @@ interface EstadoApp {
   moverDocumento: (origenId: string, tipo: TipoDocumento, destinoId: string) => Promise<void>
   /** reemplaza los datos de las compañías (por ejemplo, al cargar la pestaña CP de la planilla) */
   actualizarAseguradoras: (aseguradoras: Aseguradora[]) => void
+  /** Cambia datos de una compañía sobre lo último que hay en pantalla (no sobre una copia vieja) */
+  cambiarAseguradora: (id: string, cambios: Partial<Aseguradora>) => void
   /** Ajustes (Cobranzas): plazos, compañías que reciben FCE y avisos por mail */
   guardarAjustes: (ajustes: Ajustes) => Promise<void>
   /** Agrega un evento a la conversación del legajo, firmado por el usuario actual. */
@@ -617,6 +619,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     [soloMirar],
   )
+  const cambiarAseguradora = useCallback(
+    (id: string, cambios: Partial<Aseguradora>) => {
+      if (soloMirar()) return
+      setDatos((actual) => (actual ? { ...actual, aseguradoras: actual.aseguradoras.map((x) => (x.id === id ? { ...x, ...cambios } : x)) } : actual))
+    },
+    [soloMirar],
+  )
 
   const registrarEvento = useCallback(
     (id: string, tipo: Evento['tipo'], texto: string, escrito = false) => {
@@ -954,6 +963,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       corregirDatos,
       tomarParaRevisar,
       actualizarAseguradoras,
+      cambiarAseguradora,
       guardarAjustes,
       registrarEvento,
       parametros,
@@ -1002,6 +1012,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       corregirDatos,
       tomarParaRevisar,
       actualizarAseguradoras,
+      cambiarAseguradora,
       guardarAjustes,
       registrarEvento,
       parametros,

@@ -270,6 +270,8 @@ export interface MetaDemo {
   plazos?: Plazos
   /** avisos por mail (solo lo ve Cobranzas) */
   avisos?: { porMail: boolean; correosGerencia: string; correoSoporte?: string; nombreSoporte?: string }
+  /** Cobranzas: el asunto y el texto del mail de presentación (vacío = el de siempre) */
+  plantillaPresentacion?: { asunto: string; texto: string }
   /** solo la administradora: el informe semanal (ver AjustesInforme) */
   informe?: { activo: boolean; correos: string; hora: number; asunto: string; texto: string; cobradoAnioAnterior: number }
   /** quién da soporte a la plataforma (lo ven todos los sectores) */

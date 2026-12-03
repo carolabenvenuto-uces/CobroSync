@@ -11,6 +11,12 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.24.0] - 2026-12-03
+- Ajustes → **Mail de presentación a las compañías**: se cambia el asunto y el texto del mail que sale desde Presentar → Enviar por mail, con los datos entre llaves ({factura}, {siniestro}, {patente}, {importe}, {compania}) y cómo queda con una factura de ejemplo. Si una factura no tiene un dato, se saca esa parte.
+- **Nombre de cada plataforma**: los enlaces de una compañía llevan nombre (por ejemplo, Federación Patronal: Taller y Repuestos) en vez de "Plataforma 1 / Plataforma 2". Se ve en Presentar y en Compañías.
+- **Compañías** de Cobranzas en filas, como la de Ajustes: compañía, cómo se presenta, plataformas, acceso y mails. Al tocar una se abre su ficha para cambiar enlaces, mails y acceso.
+- La ficha de una compañía (en Compañías y en Ajustes → Compañías) se abre en una ventana grande en el centro en vez del panel angosto de la derecha.
+
 ## [0.23.1] - 2026-12-03
 - Enviar por mail: cada factura muestra el mail completo antes de enviarlo (para, asunto, adjuntos —se pueden abrir— y texto). El primero se ve abierto; los demás, con "Ver el mail".
 

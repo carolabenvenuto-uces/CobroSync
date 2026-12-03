@@ -7,6 +7,8 @@ import { Backups } from '../components/Backups'
 import { NombresDePdf } from '../components/NombresDePdf'
 import { AVISOS_INICIALES, INFORME_INICIAL, PLAZOS_INICIALES, type Ajustes as AjustesGuardados, type AjustesInforme, type Plazos } from '../domain/plazos'
 import { bajarInformeEnGoogle, informeDePruebaEnGoogle } from '../services/google'
+import { armarMailPresentacion, ASUNTO_PRESENTACION, DATOS_MAIL_PRESENTACION, TEXTO_PRESENTACION } from '../domain/mailPresentacion'
+import type { Comprobante } from '../domain/tipos'
 import { esperaALaSucursal } from '../domain/sucursales'
 import { armarTexto, DATOS_DE_TEXTO, TEXTOS_INICIALES, type TextosAvisos } from '../domain/textos'
 import { formatoPesos } from '../lib/formato'
@@ -26,6 +28,16 @@ export default function Ajustes() {
   const [estado, setEstado] = useState<{ texto: string; error?: boolean } | null>(null)
   const [informe, setInforme] = useState<AjustesInforme>({ ...INFORME_INICIAL, ...(meta.informe ?? {}), texto: meta.informe?.texto || INFORME_INICIAL.texto, asunto: meta.informe?.asunto || INFORME_INICIAL.asunto })
   const [informeEstado, setInformeEstado] = useState<string | null>(null)
+  const [plantilla, setPlantilla] = useState({
+    asunto: meta.plantillaPresentacion?.asunto || ASUNTO_PRESENTACION,
+    texto: meta.plantillaPresentacion?.texto || TEXTO_PRESENTACION,
+  })
+  // Para ver cómo queda: una factura de ejemplo
+  const ejemplo = armarMailPresentacion(
+    plantilla,
+    { tipo: 'FC', puntoVenta: 21, numero: 20834, siniestro: '104-4-137055', patente: 'AB123CD', total: 1234567.89, reenviar: null } as unknown as Comprobante,
+    { id: 'x', nombre: 'Compañía', razonSocial: 'COMPAÑÍA DE SEGUROS S.A.', email: '', plazoPagoDias: 30 },
+  )
   const conGoogle = fuente.tipo === 'google'
 
   const plazosAGuardar: Plazos = { ...plazos, puntosVentaMipyme: puntos.split(/[^0-9]+/).filter(Boolean).map(Number) }
@@ -68,7 +80,7 @@ export default function Ajustes() {
     }
     try {
       setEstado({ texto: 'Guardando…' })
-      await guardarAjustes({ plazos: plazosAGuardar, companiasSinFce: [...sinFce], avisos, textos, informe })
+      await guardarAjustes({ plazos: plazosAGuardar, companiasSinFce: [...sinFce], avisos, textos, informe, plantillaPresentacion: plantilla })
       setEstado({ texto: conGoogle ? 'Listo: se guardó en la pestaña Config. Ya rige para todos.' : 'Listo: se guardó.' })
     } catch (e) {
       setEstado({ texto: e instanceof Error ? e.message : String(e), error: true })
@@ -261,6 +273,50 @@ export default function Ajustes() {
             />
             <span className="mt-1 block font-normal text-slate-500">Aparece en la ventana de Soporte técnico, para que se sepa a quién se le escribe. El correo no se muestra.</span>
           </label>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardTitulo>
+            <span className="inline-flex items-center gap-2">
+              <Mail className="h-4 w-4 text-marca" /> Mail de presentación a las compañías
+            </span>
+          </CardTitulo>
+          <p className="-mt-2 mb-3 text-xs text-slate-600">
+            El que sale desde Presentar → Enviar por mail, uno por factura. Los datos van entre llaves; si una factura no tiene un dato (por ejemplo,
+            la patente), se saca esa parte del asunto y ese renglón del texto. Al reenviar, el asunto empieza con "Reenvío de documentación".
+          </p>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="space-y-3">
+              <label className="block text-xs font-semibold text-slate-500">
+                Asunto
+                <input value={plantilla.asunto} onChange={(e) => setPlantilla({ ...plantilla, asunto: e.target.value })} className={`${claseSelect} mt-1 block w-full`} />
+              </label>
+              <label className="block text-xs font-semibold text-slate-500">
+                Texto
+                <textarea rows={12} value={plantilla.texto} onChange={(e) => setPlantilla({ ...plantilla, texto: e.target.value })} className={`${claseSelect} mt-1 block w-full font-normal`} />
+              </label>
+              <div className="flex flex-wrap gap-1.5 text-[11px] text-slate-500">
+                {DATOS_MAIL_PRESENTACION.map(([dato, ayuda]) => (
+                  <span key={dato} title={ayuda} className="rounded bg-fondo px-1.5 py-0.5 font-mono">
+                    {dato}
+                  </span>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setPlantilla({ asunto: ASUNTO_PRESENTACION, texto: TEXTO_PRESENTACION })}
+                  className="ml-auto font-semibold text-marca hover:underline"
+                >
+                  Volver al de siempre
+                </button>
+              </div>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-fondo p-3 text-xs">
+              <div className="mb-1 font-semibold text-slate-500">Así queda (factura de ejemplo)</div>
+              <div className="font-semibold">{ejemplo.asunto}</div>
+              <div className="mt-2 whitespace-pre-wrap">{ejemplo.texto}</div>
+            </div>
+          </div>
+          <p className="mt-2 text-[11px] text-slate-500">Se guarda con el botón Guardar de arriba.</p>
         </Card>
 
         <Card className="lg:col-span-2">

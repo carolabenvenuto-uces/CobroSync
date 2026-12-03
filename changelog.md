@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.19.7] - 2026-12-03
+- Notificaciones de la sucursal: los rechazos y pedidos ya resueltos no desaparecen, pasan a la solapa **Resueltas** con la etiqueta "Resuelto" (no cuentan como sin leer). Todas y Rechazos y pedidos muestran solo lo pendiente.
+
 ## [0.19.6] - 2026-12-03
 - Criterio de las notificaciones de la sucursal: avisan solo **mientras haya algo pendiente** (un documento observado o un pedido sin responder). Si ya se resolvió, la notificación deja de aparecer.
 - "Es de otra factura": en la factura de origen el documento queda como **faltante** (antes, observado), sin rechazo ni notificación. Los que ya se habían pasado se ven igual.

@@ -52,7 +52,9 @@ export function Campana({ onCerrar, compacta = false }: { onCerrar?: () => void;
 }
 
 /** Rechazo en rojo (lo más importante: hay que reemplazar un documento); documentación en amarillo. */
-function EtiquetaTema({ tema }: { tema: 'rechazo' | 'documentacion' }) {
+function EtiquetaTema({ tema, resuelta }: { tema: 'rechazo' | 'documentacion'; resuelta?: boolean }) {
+  if (resuelta)
+    return <span className="shrink-0 rounded bg-teal-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-teal-800">Resuelto</span>
   return tema === 'rechazo' ? (
     <span className="shrink-0 rounded bg-sem-rojo px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">Rechazo</span>
   ) : (
@@ -80,20 +82,24 @@ export default function BandejaNotificaciones() {
   const navigate = useNavigate()
   // Sucursal: todas, rechazos o documentación faltante (lo no leído ya se distingue en negrita).
   // Cobranzas y Gerencia: todas o sin leer.
-  const [ver, setVer] = useState<'todas' | 'sin_leer' | 'rechazos' | 'destacadas'>('todas')
+  const [ver, setVer] = useState<'todas' | 'sin_leer' | 'rechazos' | 'resueltas' | 'destacadas'>('todas')
   const [buscar, setBuscar] = useState('')
   const [elegida, setElegida] = useState<string | null>(null)
 
   const porId = useMemo(() => new Map((datos?.comprobantes ?? []).map((c) => [c.id, c])), [datos])
   const nombreCompania = (id: string) => datos?.aseguradoras.find((a) => a.id === id)?.nombre ?? id
   const sinLeer = misNotificaciones.filter((n) => !n.leida).length
-  const rechazos = misNotificaciones.filter((n) => n.tema === 'rechazo').length
+  const rechazos = misNotificaciones.filter((n) => n.tema === 'rechazo' && !n.resuelta).length
+  const resueltas = misNotificaciones.filter((n) => n.resuelta).length
+  const pendientes = misNotificaciones.length - resueltas
   const normal = (t: string) => t.toLowerCase().replace(/[^0-9a-z]/g, '')
   const lista = useMemo(
     () =>
       [...misNotificaciones]
         .filter((n) => {
           if (n.id === elegida) return true
+          // Lo resuelto, solo en su solapa
+          if (ver === 'resueltas' ? !n.resuelta : n.resuelta) return false
           if (ver === 'rechazos' && n.tema !== 'rechazo') return false
           if (ver === 'sin_leer' && n.leida) return false
           if (ver === 'destacadas' && !marcas.esDestacada(n.id)) return false
@@ -139,7 +145,7 @@ export default function BandejaNotificaciones() {
         </button>
         {n.tema && n.tema !== 'mensaje' && (
           <div className="mb-1">
-            <EtiquetaTema tema={n.tema} />
+            <EtiquetaTema tema={n.tema} resuelta={n.resuelta} />
           </div>
         )}
         <div className="flex items-start justify-between gap-3">
@@ -253,10 +259,11 @@ export default function BandejaNotificaciones() {
           <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2">
             {(
               [
-                ['todas', `Todas (${misNotificaciones.length})`],
+                ['todas', `Todas (${pendientes})`],
                 ...(rol === 'sucursal'
                   ? ([
                       ['rechazos', `Rechazos y pedidos (${rechazos})`],
+                      ['resueltas', `Resueltas (${resueltas})`],
                     ] as const)
                   : ([['sin_leer', `Sin leer (${sinLeer})`]] as const)),
                 ['destacadas', `★ Destacadas (${marcas.cantidadDestacadas})`],
@@ -317,7 +324,7 @@ export default function BandejaNotificaciones() {
                       <span className={`shrink-0 text-[11px] md:hidden ${n.leida ? '' : 'font-semibold text-marca'}`}>{cuando(n.fecha, hoy)}</span>
                     </span>
                     <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
-                      {n.tema && n.tema !== 'mensaje' && <EtiquetaTema tema={n.tema} />}
+                      {n.tema && n.tema !== 'mensaje' && <EtiquetaTema tema={n.tema} resuelta={n.resuelta} />}
                       {marcas.nota(n.id) && <StickyNote className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-label="Tiene una nota" />}
                       <span className={`truncate ${n.leida ? '' : 'font-semibold'}`}>{partesDe(n.texto).asunto}</span>
                       <span className="hidden min-w-0 truncate text-slate-500 md:inline">

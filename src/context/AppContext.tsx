@@ -72,6 +72,8 @@ export interface Notificacion {
   ruta?: string
   /** para la sucursal: rechazo (hay que reemplazar algo), documentación (falta o vence) o mensaje */
   tema?: 'rechazo' | 'documentacion' | 'mensaje'
+  /** para la sucursal: el rechazo o el pedido ya se resolvió (pasa a "Resueltas", no cuenta como sin leer) */
+  resuelta?: boolean
 }
 
 /**
@@ -876,15 +878,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const misNotificaciones = useMemo(() => {
     if (!destinatario) return []
     const porId = new Map((datos?.comprobantes ?? []).map((c) => [c.id, c]))
-    return notificaciones.filter((n) => {
-      if (n.para !== destinatario) return false
-      // A la sucursal: un rechazo o un pedido avisa mientras siga pendiente; si ya se resolvió, no
-      if (rol === 'sucursal' && n.tema === 'rechazo') {
+    return notificaciones
+      .filter((n) => n.para === destinatario)
+      .map((n) => {
+        // A la sucursal: un rechazo o un pedido avisa mientras siga pendiente; si ya se resolvió,
+        // queda en "Resueltas" (nada se borra: también sigue en la conversación de la factura)
+        if (rol !== 'sucursal' || n.tema !== 'rechazo') return n
         const c = n.comprobanteId ? porId.get(n.comprobanteId) : undefined
-        return !!c && tareaDeLaSucursal(c)
-      }
-      return true
-    })
+        return c && tareaDeLaSucursal(c) ? n : { ...n, resuelta: true, leida: true }
+      })
   }, [notificaciones, destinatario, rol, datos])
   // Las leídas se guardan en la cuenta (con Google): valen en cualquier computadora o celular
   const recordarLeidas = useCallback(

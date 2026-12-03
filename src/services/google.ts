@@ -200,6 +200,10 @@ export interface ResultadoComparacion {
   ahora: string
 }
 /** Usuario y contraseña de la plataforma de una compañía (Presentar; solo Cobranzas). */
+export function guardarContactosEnGoogle(id: string, campos: { email?: string; emailReclamos?: string; portalUrl?: string }): Promise<{ email: string; emailReclamos: string; portalUrl: string }> {
+  return llamar('guardarContactosCompania', id, campos)
+}
+
 export function guardarAccesoEnGoogle(id: string, usuario: string, clave: string): Promise<{ usuarioPlataforma: string; clavePlataforma: string }> {
   return llamar('guardarAccesoPlataforma', id, usuario, clave)
 }

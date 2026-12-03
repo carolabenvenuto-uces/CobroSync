@@ -11,6 +11,10 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.22.1] - 2026-12-03
+- Arreglo: un PDF que la sucursal subió **en espera** y se unió a su factura desde CobroSync de Cobranzas quedaba a nombre de la persona de Cobranzas que lo unía. Esa persona después no lo podía aprobar: el servidor ignoraba la aprobación sin avisar (quedaba "Documentación revisada y aprobada" en la conversación, pero los documentos seguían para revisar). Ahora queda a nombre de quien lo subió, y si alguien intenta aprobar algo que subió ella misma, se le avisa.
+- Reparación automática (cada hora): los PDF que quedaron mal firmados vuelven a quien los subió, y las aprobaciones que se habían ignorado quedan aplicadas con su fecha.
+
 ## [0.22.0] - 2026-12-03
 - **Informe semanal del sector Seguros en PDF**: año (facturado, notas de crédito, cobrado, pendiente de cobro presentado —al día y vencido— y lo sin presentar), ingreso total a los bancos (lo cobrado de facturas del año más lo cobrado de facturas del año anterior, que se carga en Ajustes), proyección según vencimiento y previsión informada por las compañías del mes, por semana (1–7, 8–14, 15–21, 22 a fin de mes).
 - **Pendiente de las sucursales en PDF**: resumen por sucursal (falta documentación, atrasadas, rechazos y pedidos sin responder) y el detalle de cada factura (compañía, siniestro u OT, fecha, días, total y qué falta). Va adjunto junto con el informe los viernes.

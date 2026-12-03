@@ -23,6 +23,7 @@ import { cambiosPorErrorCorregido, cambiosPorRespuesta, estadoReclamo, finDeEspe
 import { atendidaPorOtra } from '../domain/pedidos'
 import { PedidosLegajo } from './PedidosLegajo'
 import { PresentarEn } from './PresentarEn'
+import { PresentaLaSucursal } from './PresentaLaSucursal'
 import { destinoDe } from '../domain/canal'
 import { aprobar as aprobarDocumentos, loSubioQuienRevisa, observar as observarDocumento, paraRevisar as paraRevisarDe } from '../domain/revision'
 import { SacarFoto } from './SacarFoto'
@@ -43,7 +44,7 @@ import { esPdf, prepararArchivo } from '../lib/imagenes'
 import { formatosDeSiniestro, numeroParaNombre, patenteDelNombre, revisarNombre, siniestroDelNombre } from '../domain/archivos'
 import type { AreaEvento, Comprobante, Documento, Evento, Reclamo, RespuestaReclamo, TipoDocumento } from '../domain/tipos'
 import { diffDias, sumarDias } from '../lib/fechas'
-import { esMipyme, plazoSucursal } from '../domain/plazos'
+import { esMipyme, laPresentaLaSucursal, plazoSucursal } from '../domain/plazos'
 import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
 import { BadgeEtapa, quienEtapa } from './ui/Badges'
 import { claseSelect } from './ui/Estados'
@@ -449,7 +450,7 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
             <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Legajo · {c.sucursal}</div>
             <h2 className="mt-1 text-lg font-extrabold">{formatoComprobante(c)}</h2>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <BadgeEtapa etapa={semaforo.etapa} />
+              <BadgeEtapa etapa={semaforo.etapa} aseguradoraId={c.aseguradoraId} />
               {semaforo.responsable && (
                 <span className="text-xs text-slate-500">
                   Le toca a: <strong className="text-noche">{quienEtapa(semaforo.etapa)}</strong>
@@ -570,8 +571,11 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
 
           <PedidosLegajo c={c} />
 
-          {/* Documentación: tres cosas para tildar */}
-          {(c.tipo === 'FC' || esNc) && (
+          {/* La presenta la sucursal (RDA): en vez de documentación, cuándo se presentó */}
+          <PresentaLaSucursal c={c} />
+
+          {/* Documentación: tres cosas para tildar (no en las que presenta la sucursal) */}
+          {((c.tipo === 'FC' && !laPresentaLaSucursal(c.aseguradoraId)) || esNc) && (
             <section>
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div>
@@ -814,7 +818,7 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
                         <span className="font-medium">{formatoComprobante(h)}</span>
                         <span className="ml-2 text-xs text-slate-500">{formatoFecha(h.fecha)} · {formatoPesos(h.total)}</span>
                       </span>
-                      <BadgeEtapa etapa={calcularSemaforo(h, hoy).etapa} />
+                      <BadgeEtapa etapa={calcularSemaforo(h, hoy).etapa} aseguradoraId={h.aseguradoraId} />
                     </button>
                   </li>
                 ))}

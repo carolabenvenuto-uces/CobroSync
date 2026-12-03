@@ -233,12 +233,12 @@ export default function ControlDiario() {
     {
       clave: 'estado', movil: 'accion',
       titulo: 'Estado',
-      filtro: (x) => nombreEtapa(x.s.etapa),
+      filtro: (x) => nombreEtapa(x.s.etapa, x.c.aseguradoraId),
       // en el orden en que avanza una factura (también para las opciones del filtro)
       orden: (x) => ORDEN_ETAPAS.indexOf(x.s.etapa),
       celda: (x) => (
         <div title={x.s.detalle.join(' · ')}>
-          <BadgeEtapa etapa={x.s.etapa} />
+          <BadgeEtapa etapa={x.s.etapa} aseguradoraId={x.c.aseguradoraId} />
           {x.c.reclamos.length > 0 && <div className="mt-0.5 text-[11px] text-slate-500">{x.c.reclamos.length} reclamo(s)</div>}
           {avisoNc(x.c) === 'Sin aviso' && <div className="mt-0.5 text-[11px] font-semibold text-sem-rojo">NC sin aviso</div>}
         </div>

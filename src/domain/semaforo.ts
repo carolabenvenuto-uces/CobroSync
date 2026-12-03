@@ -15,7 +15,7 @@
  * pantallas, y tienen sus propios tests (tests/semaforo.test.ts).
  */
 import { diffDias } from '../lib/fechas'
-import { esMipyme, plazoSucursal } from './plazos'
+import { esMipyme, laPresentaLaSucursal, plazoSucursal } from './plazos'
 import type {
   ColorSemaforo,
   Comprobante,
@@ -93,6 +93,17 @@ export function calcularSemaforo(c: Comprobante, fechaCorte: string): ResultadoS
       responsable: 'auditoria',
       detalle: [`La sucursal informó que se anula con nota de crédito: ${c.anulacionInformada.motivo}`],
     }
+  }
+
+  // La presenta la sucursal (RDA): no se pide documentación; le toca hasta que marque que la presentó,
+  // con el mismo plazo. Después sigue como cualquier otra (al día, vencida, cobrada)
+  if (laPresentaLaSucursal(c.aseguradoraId) && c.fechaPresentacion === null) {
+    const plazo = plazoSucursal(c)
+    const tipo = esMipyme(c) ? ' · MiPyME' : ''
+    const diasRda = diffDias(c.fecha, fechaCorte)
+    return diasRda > plazo
+      ? { color: 'rojo', etapa: 'doc_atrasada', responsable: 'sucursal', detalle: [`La presenta la sucursal: ${diasRda} días desde la factura sin presentar (plazo ${plazo}${tipo})`] }
+      : { color: 'amarillo', etapa: 'doc_pendiente', responsable: 'sucursal', detalle: [`La presenta la sucursal: todavía no se presentó (día ${diasRda} de ${plazo}${tipo})`] }
   }
 
   // Facturas anteriores a CobroSync: no se pide documentación (está en el Drive de la empresa).

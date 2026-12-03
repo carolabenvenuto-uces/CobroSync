@@ -197,7 +197,7 @@ export default function BandejaNotificaciones() {
                 {c.siniestro ? ` · Siniestro ${c.siniestro}` : ''} · {formatoFecha(c.fecha)} · {formatoPesos(c.total)}
               </span>
             </span>
-            <BadgeEtapa etapa={calcularSemaforo(c, hoy).etapa} />
+            <BadgeEtapa etapa={calcularSemaforo(c, hoy).etapa} aseguradoraId={c.aseguradoraId} />
           </button>
         )}
 

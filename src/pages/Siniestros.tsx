@@ -297,7 +297,7 @@ export default function Siniestros() {
                   <span className="ml-2 text-xs font-normal text-slate-500">{formatoFecha(f.fecha)}</span>
                 </span>
                 <span className="tabular-nums">{formatoPesos(f.total)}</span>
-                <BadgeEtapa etapa={calcularSemaforo(f, hoy).etapa} />
+                <BadgeEtapa etapa={calcularSemaforo(f, hoy).etapa} aseguradoraId={f.aseguradoraId} />
                 {/* Solo lo que hay que hacer (falta u observado); lo demás ya lo dice la etiqueta. Los PDF se pueden abrir */}
                 {f.documentos.some((d) => d.estado === 'faltante' || d.estado === 'observado') && (
                   <span className="flex w-full flex-wrap gap-1">{f.documentos.filter((d) => d.estado === 'faltante' || d.estado === 'observado').map(documento)}</span>

@@ -43,6 +43,7 @@ export const PLAZOS_INICIALES: Plazos = {
 let actuales: Plazos = PLAZOS_INICIALES
 let sinFce = new Set<string>()
 let tolerancias = new Map<string, number>()
+let presentanSucursal = new Set<string>()
 
 /** Lo llama la aplicación cada vez que cambian los datos o los ajustes. */
 export function configurarPlazos(plazos: Plazos | undefined, aseguradoras: Aseguradora[]): void {
@@ -50,6 +51,12 @@ export function configurarPlazos(plazos: Plazos | undefined, aseguradoras: Asegu
   // Las compañías son grandes empresas: reciben FCE salvo que se indique lo contrario
   sinFce = new Set(aseguradoras.filter((a) => a.recibeFce === false).map((a) => a.id))
   tolerancias = new Map(aseguradoras.filter((a) => Number(a.toleranciaReclamo) > 0).map((a) => [a.id, Number(a.toleranciaReclamo)]))
+  presentanSucursal = new Set(aseguradoras.filter((a) => a.presentaSucursal).map((a) => a.id))
+}
+
+/** La presenta cada sucursal (por ejemplo, RDA): no se le pide documentación, sino presentarla. */
+export function laPresentaLaSucursal(aseguradoraId: string): boolean {
+  return presentanSucursal.has(aseguradoraId)
 }
 
 /** Días después del vencimiento antes de reclamarle a esta compañía (las que suelen pagar tienen más). */

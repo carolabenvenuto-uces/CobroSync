@@ -876,6 +876,27 @@ prueba('el mensaje escrito en la conversación queda marcado (a la sucursal le a
   const ev = gs('obtenerDatos').datos.comprobantes.find((x) => x.id === c.id).eventos.slice(-2)
   esperar(ev[0].escrito === true && !ev[1].escrito, JSON.stringify(ev))
 })
+prueba('RDA: la sucursal marca la presentación solo en las compañías que presenta ella', () => {
+  como('auditoria@svaauto.com.ar')
+  const d = gs('obtenerDatos').datos
+  const facturas = d.comprobantes.filter((x) => x.tipo === 'FC' && x.sucursal === 'Rocamora' && !x.fechaPresentacion && x.estado !== 'anulada' && x.estado !== 'cobrada')
+  const rda = facturas[0]
+  const otra = facturas.find((x) => x.aseguradoraId !== rda.aseguradoraId)
+  esperar(rda && otra, 'faltan facturas de prueba')
+  const existe = d.aseguradoras.some((a) => a.id === rda.aseguradoraId)
+  gs('guardarAseguradoras', [{ id: rda.aseguradoraId, ...(existe ? {} : { nombre: 'Compañía de prueba' }), presentaSucursal: true }], true, true)
+  esperar(gs('obtenerDatos').datos.aseguradoras.find((a) => a.id === rda.aseguradoraId).presentaSucursal === true, 'no guardó "La presenta la sucursal"')
+  como('rocamora@svaauto.com.ar')
+  const campos = { fechaPresentacion: '2026-12-02', vencimiento: '2027-01-01', estado: 'presentada', siniestro: 'OT 123456' }
+  gs('aplicarCambios', [{ id: rda.id, campos }, { id: otra.id, campos }])
+  const despues = gs('obtenerDatos').datos.comprobantes
+  const r = despues.find((x) => x.id === rda.id)
+  const o = despues.find((x) => x.id === otra.id)
+  esperar(r.fechaPresentacion === '2026-12-02' && r.estado === 'presentada' && r.vencimiento === '2027-01-01', `RDA: ${r.fechaPresentacion} ${r.estado}`)
+  esperar(!o.fechaPresentacion && o.estado !== 'presentada', 'la sucursal presentó una factura de otra compañía')
+  como('auditoria@svaauto.com.ar')
+  gs('guardarAseguradoras', [{ id: rda.aseguradoraId, presentaSucursal: false }], true, true)
+})
 prueba('con una Administradora en Usuarios, Ajustes, compañías y planilla son solo suyos', () => {
   fila('Usuarios', ['desarrolladora@svaauto.com.ar', 'Carola', 'Administradora', 'Rocamora'])
   como('desarrolladora@svaauto.com.ar')

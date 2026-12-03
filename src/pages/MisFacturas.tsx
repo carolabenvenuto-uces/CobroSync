@@ -8,7 +8,7 @@ import { BadgeEtapa, Chip, EtiquetaMipyme, nombreEtapa } from '../components/ui/
 import { Tabla, type Columna } from '../components/ui/Tabla'
 import { useApp, useComprobantes } from '../context/AppContext'
 import { calcularSemaforo } from '../domain/semaforo'
-import { esMipyme, plazosActuales, plazoSucursal } from '../domain/plazos'
+import { esMipyme, laPresentaLaSucursal, plazosActuales, plazoSucursal } from '../domain/plazos'
 import { diasDeEspera } from '../domain/sucursales'
 import { claveSiniestro, contarPorSiniestro } from '../domain/siniestros'
 import { paraResolver } from '../domain/resolver'
@@ -277,7 +277,7 @@ export default function MisFacturas() {
       movil: 'ancha',
       celda: (x) => (
         <div className="flex flex-wrap items-baseline justify-center gap-x-1.5 text-xs">
-          {x.c.tipo === 'FC' && <QueFalta c={x.c} />}
+          {x.c.tipo === 'FC' && (laPresentaLaSucursal(x.c.aseguradoraId) ? <span className="font-semibold text-amber-900">Presentar a la compañía</span> : <QueFalta c={x.c} />)}
           {x.c.compromiso && (
             x.c.compromiso.fecha >= hoy ? (
               <span className="w-full text-[11px] text-slate-500">Fecha estimada de entrega: {formatoFecha(x.c.compromiso.fecha)}</span>
@@ -309,6 +309,8 @@ export default function MisFacturas() {
               'Responder'
             ) : x.s.etapa === 'doc_observada' ? (
               'Corregir'
+            ) : laPresentaLaSucursal(x.c.aseguradoraId) ? (
+              'Marcar presentada'
             ) : (
               <>
                 <span className="xl:hidden">Subir</span>
@@ -350,9 +352,9 @@ export default function MisFacturas() {
       clave: 'estado',
       titulo: 'Estado',
       movil: 'accion',
-      filtro: (x) => nombreEtapa(x.s.etapa),
-      orden: (x) => nombreEtapa(x.s.etapa),
-      celda: (x) => <BadgeEtapa etapa={x.s.etapa} />,
+      filtro: (x) => nombreEtapa(x.s.etapa, x.c.aseguradoraId),
+      orden: (x) => nombreEtapa(x.s.etapa, x.c.aseguradoraId),
+      celda: (x) => <BadgeEtapa etapa={x.s.etapa} aseguradoraId={x.c.aseguradoraId} />,
     },
     ...columnas.filter((c) => c.clave === 'que'),
   ]

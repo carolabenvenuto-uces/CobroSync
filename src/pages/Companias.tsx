@@ -300,6 +300,15 @@ function FichaCompania({
 
         <section className="mt-5 space-y-3 rounded-xl border border-slate-200 p-4">
           <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Presentación</h3>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-0.5" checked={!!a.presentaSucursal} onChange={(e) => onCambiar({ presentaSucursal: e.target.checked })} />
+            <span>
+              <strong>La presenta la sucursal</strong>
+              <span className="block text-xs text-slate-500">
+                No se pide documentación ni pasa por Revisar y Presentar: la sucursal marca cuándo la presentó, con el número de OT. El cobro y los reclamos siguen en Cobranzas.
+              </span>
+            </span>
+          </label>
           <div className="inline-flex flex-wrap gap-0.5 rounded-xl bg-slate-200/70 p-1 text-sm font-semibold" role="group" aria-label="Cómo se presenta">
             {(
               [

@@ -96,6 +96,8 @@ export interface Aseguradora {
   toleranciaReclamo?: number
   /** ya no se trabaja con ella: queda guardada pero oculta en Compañías, y se puede reactivar */
   pausada?: boolean
+  /** la presenta cada sucursal (por ejemplo, RDA): no se pide documentación, la sucursal marca cuándo la presentó */
+  presentaSucursal?: boolean
   /** otras plataformas donde también se le presenta (por ejemplo, Utrace para Allianz); se elige en Revisar */
   otrasPlataformas?: string
 }

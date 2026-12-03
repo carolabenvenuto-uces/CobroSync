@@ -423,7 +423,7 @@ function mailDeFactura(a: Aseguradora | undefined, c: Comprobante) {
     : 'Se envía para su liquidación la siguiente factura, con la orden de reparación o repuestos firmada por el cliente:'
   return {
     asunto: `${c.reenviar ? 'Reenvío de documentación · ' : ''}${partes.join(' · ')}${a?.razonSocial || a?.nombre ? ` · ${a.razonSocial ?? a.nombre}` : ''}`,
-    texto: `Buenos días:\n\n${inicio}\n\n${detalle}\n\nQuedamos a disposición por cualquier consulta.\nSaludos,\nCobranzas`,
+    texto: `Buenos días:\n\n${inicio}\n\n${detalle}\n\nQuedamos a disposición por cualquier consulta.\nSaludos,\nCobranzas Seguros`,
   }
 }
 
@@ -450,6 +450,18 @@ function EnviarPorMail({
   const [enviando, setEnviando] = useState(false)
   const [resultados, setResultados] = useState<Map<string, { ok: boolean; error?: string }> | null>(null)
   const sinPdf = (c: Comprobante) => !c.documentos.some((d) => d.url || d.adjuntos?.some((x) => x.url))
+  // El mail que se ve abierto (el primero, de entrada): para revisar exactamente lo que sale
+  const [abierto, setAbierto] = useState<string | null>(lista[0]?.id ?? null)
+  // Los PDF que van adjuntos: cada archivo una vez (la factura y la orden en el mismo PDF van juntas)
+  const adjuntos = (c: Comprobante) => {
+    const vistos = new Map<string, string>()
+    for (const d of c.documentos) {
+      if (d.estado === 'faltante') continue
+      const partes = d.adjuntos?.length ? d.adjuntos : d.url ? [{ url: d.url, archivo: d.archivo ?? '' }] : []
+      for (const x of partes) if (x.url && !vistos.has(x.url)) vistos.set(x.url, x.archivo || `${formatoComprobante(c)}.pdf`)
+    }
+    return [...vistos.entries()]
+  }
   async function enviar() {
     setEnviando(true)
     try {
@@ -488,19 +500,53 @@ function EnviarPorMail({
         <ul className="flex-1 divide-y divide-slate-100 overflow-y-auto px-5">
           {lista.map((c) => {
             const r = resultados?.get(c.id)
+            const mail = mailDeFactura(a, c)
+            const abierta = abierto === c.id
             return (
-              <li key={c.id} className="flex items-start justify-between gap-3 py-2.5 text-sm">
-                <div className="min-w-0">
-                  <div className="font-semibold">{formatoComprobante(c)}</div>
-                  <div className="truncate text-xs text-slate-500">{mailDeFactura(a, c).asunto}</div>
-                </div>
-                <div className="shrink-0 text-right text-xs">
-                  {r ? (
-                    r.ok ? <span className="font-semibold text-teal-700">Enviada</span> : <span className="font-semibold text-red-800">{r.error}</span>
-                  ) : sinPdf(c) ? (
-                    <span className="font-semibold text-amber-700">Sin PDF</span>
-                  ) : null}
-                </div>
+              <li key={c.id} className="py-2.5 text-sm">
+                <button type="button" onClick={() => setAbierto(abierta ? null : c.id)} className="flex w-full items-start justify-between gap-3 text-left">
+                  <div className="min-w-0">
+                    <div className="font-semibold">
+                      {formatoComprobante(c)} <span className="text-xs font-normal text-marca">{abierta ? 'Ocultar el mail' : 'Ver el mail'}</span>
+                    </div>
+                    {!abierta && <div className="truncate text-xs text-slate-500">{mail.asunto}</div>}
+                  </div>
+                  <div className="shrink-0 text-right text-xs">
+                    {r ? (
+                      r.ok ? <span className="font-semibold text-teal-700">Enviada</span> : <span className="font-semibold text-red-800">{r.error}</span>
+                    ) : sinPdf(c) ? (
+                      <span className="font-semibold text-amber-700">Sin PDF</span>
+                    ) : null}
+                  </div>
+                </button>
+                {abierta && (
+                  <dl className="mt-2 space-y-1.5 rounded-lg border border-slate-200 bg-fondo p-3 text-xs">
+                    <div className="flex gap-2">
+                      <dt className="w-16 shrink-0 font-semibold text-slate-500">Para</dt>
+                      <dd>{para.join(', ') || '—'}</dd>
+                    </div>
+                    <div className="flex gap-2">
+                      <dt className="w-16 shrink-0 font-semibold text-slate-500">Asunto</dt>
+                      <dd className="font-semibold">{mail.asunto}</dd>
+                    </div>
+                    <div className="flex gap-2">
+                      <dt className="w-16 shrink-0 font-semibold text-slate-500">Adjuntos</dt>
+                      <dd>
+                        {adjuntos(c).length
+                          ? adjuntos(c).map(([url, nombre]) => (
+                              <a key={url} href={url} target="_blank" rel="noreferrer" className="mr-2 inline-flex items-center gap-1 text-marca hover:underline">
+                                {nombre} <ExternalLink className="h-3 w-3" />
+                              </a>
+                            ))
+                          : '—'}
+                      </dd>
+                    </div>
+                    <div className="flex gap-2">
+                      <dt className="w-16 shrink-0 font-semibold text-slate-500">Texto</dt>
+                      <dd className="whitespace-pre-wrap">{mail.texto}</dd>
+                    </div>
+                  </dl>
+                )}
               </li>
             )
           })}

@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.23.1] - 2026-12-03
+- Enviar por mail: cada factura muestra el mail completo antes de enviarlo (para, asunto, adjuntos —se pueden abrir— y texto). El primero se ve abierto; los demás, con "Ver el mail".
+
 ## [0.23.0] - 2026-12-03
 - Presentar → **Enviar por mail**: CobroSync manda un mail por factura desde la cuenta de Cobranzas, a los mails de presentación de la compañía (o de su otra plataforma), con el asunto de siempre y sus PDF adjuntos. Antes de enviar se ve a quién va y el asunto de cada una; las que salen quedan presentadas con la fecha elegida y lo dice la conversación. Reemplaza "Armar los mails", que abría el correo y no funcionaba desde CobroSync.
 - **Descargar documentos**: cada PDF va una sola vez (la factura y la orden en el mismo archivo ya no se repiten) y con el nombre que tiene en el Drive. Si es un solo PDF, se baja el PDF; si son varios, un .zip.

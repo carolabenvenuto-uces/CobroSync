@@ -1,12 +1,12 @@
-import { useState, type ReactNode } from 'react'
-import { Check, Copy, ExternalLink, Eye, EyeOff, Pencil, Search } from 'lucide-react'
+import { useState } from 'react'
+import { Check, Copy, ExternalLink, Eye, EyeOff, X } from 'lucide-react'
 import { ListaEditable } from '../components/ListaEditable'
 import { EncabezadoPagina } from '../components/ui/Card'
-import { claseSelect } from '../components/ui/Estados'
+import { Tabla, type Columna } from '../components/ui/Tabla'
 import { useApp } from '../context/AppContext'
 import { NOMBRE_VIA } from '../domain/canal'
 import type { Aseguradora } from '../domain/tipos'
-import { completarEnlace, separarLista } from '../lib/listas'
+import { enlacesDe, separarLista } from '../lib/listas'
 import { guardarAccesoEnGoogle, guardarContactosEnGoogle } from '../services/google'
 
 /**
@@ -16,7 +16,7 @@ import { guardarAccesoEnGoogle, guardarContactosEnGoogle } from '../services/goo
  */
 export default function DatosCompanias() {
   const { datos } = useApp()
-  const [buscar, setBuscar] = useState('')
+  const [abierta, setAbierta] = useState<string | null>(null)
   const [copiado, setCopiado] = useState<string | null>(null)
   const copiar = async (texto: string) => {
     try {
@@ -27,40 +27,114 @@ export default function DatosCompanias() {
       // sin portapapeles: queda a la vista para copiarlo a mano
     }
   }
-  const t = buscar.trim().toLowerCase()
-  const lista = (datos?.aseguradoras ?? [])
-    .filter((a) => !a.pausada)
-    .filter((a) => !t || a.nombre.toLowerCase().includes(t) || (a.razonSocial ?? '').toLowerCase().includes(t))
-    .sort((a, b) => a.nombre.localeCompare(b.nombre))
+  const lista = (datos?.aseguradoras ?? []).filter((a) => !a.pausada)
+  const ficha = lista.find((a) => a.id === abierta)
+  const correos = (texto: string | undefined) => {
+    const l = separarLista(texto)
+    return l.length ? (
+      <span className="block max-w-64 truncate text-xs text-slate-700" title={l.join(', ')}>
+        {l.join(', ')}
+      </span>
+    ) : (
+      <span className="text-xs text-slate-400">—</span>
+    )
+  }
+
+  const columnas: Columna<Aseguradora>[] = [
+    {
+      clave: 'nombre', movil: 'titulo',
+      titulo: 'Compañía',
+      orden: (a) => a.nombre,
+      filtro: (a) => a.nombre,
+      celda: (a) => (
+        <div>
+          <div className="whitespace-nowrap font-semibold">{a.nombre}</div>
+          {a.razonSocial && <div className="text-[11px] text-slate-500">{a.razonSocial}</div>}
+        </div>
+      ),
+    },
+    {
+      clave: 'canal',
+      titulo: 'Se presenta por',
+      filtro: (a) => (a.presentaSucursal ? 'La sucursal' : NOMBRE_VIA[a.canal ?? 'mail']),
+      celda: (a) => <span className="whitespace-nowrap text-xs">{a.presentaSucursal ? 'La sucursal' : NOMBRE_VIA[a.canal ?? 'mail']}</span>,
+    },
+    {
+      clave: 'plataformas', movil: 'ancha',
+      titulo: 'Plataformas',
+      celda: (a) => {
+        const enlaces = enlacesDe(a.portalUrl)
+        return enlaces.length ? (
+          <span className="flex flex-wrap gap-1">
+            {enlaces.map((e) => (
+              <a
+                key={e.url}
+                href={e.url}
+                target="_blank"
+                rel="noreferrer"
+                onClick={(ev) => ev.stopPropagation()}
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-marca/30 bg-marca/5 px-2 py-0.5 text-xs font-semibold text-marca hover:bg-marca/10"
+              >
+                {e.nombre} <ExternalLink className="h-3 w-3" />
+              </a>
+            ))}
+          </span>
+        ) : (
+          <span className="text-xs text-slate-400">—</span>
+        )
+      },
+    },
+    {
+      clave: 'acceso',
+      titulo: 'Acceso',
+      filtro: (a) => (a.usuarioPlataforma || a.clavePlataforma ? 'Cargado' : 'Sin cargar'),
+      celda: (a) =>
+        a.usuarioPlataforma || a.clavePlataforma ? (
+          <span className="whitespace-nowrap text-xs text-slate-700">{a.usuarioPlataforma || 'Cargado'}</span>
+        ) : (
+          <span className="text-xs text-slate-400">—</span>
+        ),
+    },
+    { clave: 'email', titulo: 'Mails para presentar', celda: (a) => correos(a.email) },
+    { clave: 'reclamos', titulo: 'Mails para reclamos', celda: (a) => correos(a.emailReclamos) },
+  ]
+
   return (
     <>
-      <EncabezadoPagina
-        titulo="Compañías"
-        subtitulo="Mails, enlaces y acceso a la plataforma"
-        acciones={
-          <label className="relative block">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar compañía" className={`${claseSelect} w-56 pl-8`} />
-          </label>
-        }
+      <EncabezadoPagina titulo="Compañías" subtitulo="Mails, plataformas y acceso. Tocá una compañía para cambiar sus datos." />
+      <Tabla
+        id="datos-companias"
+        filas={lista}
+        columnas={columnas}
+        clave={(a) => a.id}
+        onFila={(a) => setAbierta(a.id)}
+        buscar={(a) => [a.nombre, a.razonSocial ?? '', a.email, a.emailReclamos ?? '', a.portalUrl ?? ''].join(' ')}
+        textoBusqueda="Buscar por nombre, razón social o mail"
+        ordenInicial={{ clave: 'nombre', dir: 'asc' }}
+        resumen={(l) => (
+          <>
+            <strong>{l.length}</strong> compañías
+          </>
+        )}
       />
-      <div className="grid gap-3 lg:grid-cols-2">
-        {lista.map((a) => (
-          <FichaCompania key={a.id} a={a} copiar={copiar} copiado={copiado} />
-        ))}
-        {lista.length === 0 && <p className="text-sm text-slate-500">No hay compañías con ese nombre.</p>}
-      </div>
+      {ficha && <FichaCompania a={ficha} copiar={copiar} copiado={copiado} onCerrar={() => setAbierta(null)} />}
     </>
   )
 }
 
-function FichaCompania({ a, copiar, copiado }: { a: Aseguradora; copiar: (t: string) => Promise<void>; copiado: string | null }) {
+function FichaCompania({
+  a,
+  copiar,
+  copiado,
+  onCerrar,
+}: {
+  a: Aseguradora
+  copiar: (t: string) => Promise<void>
+  copiado: string | null
+  onCerrar: () => void
+}) {
   const { fuente, datos, actualizarAseguradoras } = useApp()
-  const [editando, setEditando] = useState(false)
   const [error, setError] = useState('')
-  const enlaces = separarLista(a.portalUrl)
-  const mails = separarLista(a.email)
-  const reclamos = separarLista(a.emailReclamos)
 
   async function guardar(campos: { email?: string; emailReclamos?: string; portalUrl?: string }) {
     setError('')
@@ -72,76 +146,55 @@ function FichaCompania({ a, copiar, copiado }: { a: Aseguradora; copiar: (t: str
     }
   }
 
-  const chip = (m: string) => (
-    <span key={m} className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white py-0.5 pl-2 pr-1">
-      <a href={`mailto:${m}`} className="text-noche hover:underline">
-        {m}
-      </a>
-      <button type="button" onClick={() => void copiar(m)} className="rounded-full p-0.5 text-slate-400 hover:bg-fondo hover:text-marca" title="Copiar">
-        {copiado === m ? <Check className="h-3.5 w-3.5 text-teal-600" /> : <Copy className="h-3.5 w-3.5" />}
-      </button>
-    </span>
-  )
-  const renglon = (titulo: string, contenido: ReactNode) => (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <span className="w-28 shrink-0 font-semibold text-slate-600">{titulo}</span>
-      {contenido}
-    </div>
-  )
-
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-500">
-      <div className="mb-2 flex items-start justify-between gap-2">
-        <div>
-          <h2 className="text-base font-extrabold text-noche">{a.nombre}</h2>
-          <p>
-            {[a.razonSocial, a.cuit && `CUIT ${a.cuit}`, a.presentaSucursal ? 'La presenta la sucursal' : `Se presenta ${NOMBRE_VIA[a.canal ?? 'mail'].toLowerCase()}`, a.plazoPagoDias ? `paga a ${a.plazoPagoDias} días` : null]
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
-        </div>
-        {!editando && (
-          <button type="button" onClick={() => setEditando(true)} className="inline-flex shrink-0 items-center gap-1 font-semibold text-marca hover:underline">
-            <Pencil className="h-3.5 w-3.5" /> Cambiar mails y enlaces
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-noche/30 p-4" role="dialog" aria-modal="true" aria-labelledby="titulo-datos-compania" onClick={onCerrar}>
+      <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 text-xs text-slate-500 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 id="titulo-datos-compania" className="text-lg font-extrabold text-noche">
+              {a.nombre}
+            </h2>
+            <p>
+              {[a.razonSocial, a.cuit && `CUIT ${a.cuit}`, a.presentaSucursal ? 'La presenta la sucursal' : `Se presenta ${NOMBRE_VIA[a.canal ?? 'mail'].toLowerCase()}`, a.plazoPagoDias ? `paga a ${a.plazoPagoDias} días` : null]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          </div>
+          <button type="button" onClick={onCerrar} aria-label="Cerrar" className="rounded-lg p-1.5 text-slate-400 hover:bg-fondo">
+            <X className="h-5 w-5" />
           </button>
-        )}
+        </div>
+
+        <div className="mt-5 grid items-start gap-4 md:grid-cols-2">
+          <section className="space-y-3 rounded-xl border border-slate-200 p-4">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Plataforma</h3>
+            <ListaEditable
+              titulo="Enlaces"
+              valor={a.portalUrl}
+              tipo="enlace"
+              ejemplo="https://portal.compania.com"
+              ayuda="Poné un nombre a cada uno (por ejemplo, Taller y Repuestos)."
+              onCambiar={(v) => void guardar({ portalUrl: v })}
+            />
+            <AccesoPlataforma a={a} copiar={copiar} copiado={copiado} />
+          </section>
+          <section className="space-y-3 rounded-xl border border-slate-200 p-4">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Mails</h3>
+            <ListaEditable titulo="Para presentar" valor={a.email} tipo="mail" ejemplo="facturacion@compania.com" onCambiar={(v) => void guardar({ email: v })} />
+            <ListaEditable
+              titulo="Para reclamos"
+              valor={a.emailReclamos}
+              tipo="mail"
+              ejemplo="cobranzas@compania.com"
+              ayuda="Si no hay ninguno, el reclamo va a los de presentar."
+              onCambiar={(v) => void guardar({ emailReclamos: v })}
+            />
+          </section>
+        </div>
+        {error && <p className="mt-3 font-semibold text-red-800">{error}</p>}
+        <p className="mt-3 text-[11px] text-slate-500">Los cambios se guardan solos. El resto de la ficha lo cambia la administradora.</p>
       </div>
-      {editando ? (
-        <div className="space-y-3">
-          <ListaEditable titulo="Enlaces a la plataforma" valor={a.portalUrl} tipo="enlace" ejemplo="https://portal.compania.com" onCambiar={(v) => void guardar({ portalUrl: v })} />
-          <ListaEditable titulo="Mails para presentar" valor={a.email} tipo="mail" ejemplo="facturacion@compania.com" onCambiar={(v) => void guardar({ email: v })} />
-          <ListaEditable titulo="Mails para reclamos" valor={a.emailReclamos} tipo="mail" ejemplo="cobranzas@compania.com" onCambiar={(v) => void guardar({ emailReclamos: v })} />
-          {error && <p className="font-semibold text-red-800">{error}</p>}
-          <button type="button" onClick={() => setEditando(false)} className="rounded-md bg-marca px-2.5 py-1 font-semibold text-white hover:bg-marca-oscuro">
-            Listo
-          </button>
-        </div>
-      ) : (
-        <div className="space-y-1.5">
-          {renglon(
-            'Plataforma',
-            enlaces.length ? (
-              enlaces.map((url, i) => (
-                <a
-                  key={url}
-                  href={completarEnlace(url)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded-full border border-marca/30 bg-marca/5 px-2 py-0.5 font-semibold text-marca hover:bg-marca/10"
-                >
-                  {enlaces.length > 1 ? `Plataforma ${i + 1}` : 'Abrir'} <ExternalLink className="h-3 w-3" />
-                </a>
-              ))
-            ) : (
-              <span>Sin cargar</span>
-            ),
-          )}
-          <AccesoPlataforma a={a} copiar={copiar} copiado={copiado} />
-          {renglon('Para presentar', mails.length ? mails.map(chip) : <span>Sin cargar</span>)}
-          {renglon('Para reclamos', reclamos.length ? reclamos.map(chip) : <span>Sin cargar</span>)}
-        </div>
-      )}
-    </section>
+    </div>
   )
 }
 
@@ -149,7 +202,7 @@ function FichaCompania({ a, copiar, copiado }: { a: Aseguradora; copiar: (t: str
  * Usuario y contraseña de la plataforma (las cuentas que comparte el sector): se ven, se copian y se
  * cargan acá mismo. Solo le llegan a Cobranzas; las sucursales y gerencia no los reciben.
  */
-function AccesoPlataforma({ a, copiar, copiado }: { a: Aseguradora; copiar: (t: string) => Promise<void>; copiado: string | null }) {
+export function AccesoPlataforma({ a, copiar, copiado }: { a: Aseguradora; copiar: (t: string) => Promise<void>; copiado: string | null }) {
   const { fuente, datos, actualizarAseguradoras } = useApp()
   const [editando, setEditando] = useState(false)
   const [ver, setVer] = useState(false)

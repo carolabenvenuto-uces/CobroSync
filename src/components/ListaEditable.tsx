@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { ExternalLink, X } from 'lucide-react'
-import { completarEnlace, separarLista, unirLista } from '../lib/listas'
+import { completarEnlace, partesEnlace, separarLista, unirEnlace, unirLista } from '../lib/listas'
 
 /**
  * Varios mails o enlaces de una compañía: cada uno en su renglón, con una cruz para quitarlo y
- * un campo para agregar otro. Se guardan juntos, separados por coma.
+ * un campo para agregar otro. Se guardan juntos, separados por coma. Los enlaces llevan un nombre
+ * opcional (por ejemplo "Taller" y "Repuestos"), que se escribe al agregarlo o se cambia en su renglón.
  */
 export function ListaEditable({
   titulo,
@@ -23,15 +24,23 @@ export function ListaEditable({
 }) {
   const lista = separarLista(valor)
   const [nuevo, setNuevo] = useState('')
+  const [nombreNuevo, setNombreNuevo] = useState('')
   const [error, setError] = useState('')
+  const urlDe = (x: string) => (tipo === 'enlace' ? partesEnlace(x).url : x)
+  const renombrar = (x: string, nombre: string) => {
+    const p = partesEnlace(x)
+    if (nombre.trim() === p.nombre) return
+    onCambiar(unirLista(lista.map((y) => (y === x ? unirEnlace(nombre, p.url) : y))))
+  }
   const agregar = () => {
     const v = tipo === 'enlace' ? completarEnlace(nuevo) : nuevo.trim()
     if (!v) return
     if (tipo === 'mail' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return setError('Revisar el mail: falta la @ o el dominio.')
     if (tipo === 'enlace' && !/^https?:\/\/[^\s.]+\.[^\s]+$/.test(v)) return setError('Revisar el enlace.')
-    if (lista.some((x) => x.toLowerCase() === v.toLowerCase())) return setError('Ya está en la lista.')
-    onCambiar(unirLista([...lista, v]))
+    if (lista.some((x) => urlDe(x).toLowerCase() === v.toLowerCase())) return setError('Ya está en la lista.')
+    onCambiar(unirLista([...lista, tipo === 'enlace' ? unirEnlace(nombreNuevo, v) : v]))
     setNuevo('')
+    setNombreNuevo('')
     setError('')
   }
   return (
@@ -42,16 +51,27 @@ export function ListaEditable({
           {lista.map((x) => (
             <li key={x} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-fondo px-2.5 py-1.5 text-sm font-normal text-noche">
               {tipo === 'enlace' ? (
-                <a href={completarEnlace(x)} target="_blank" rel="noreferrer" className="flex min-w-0 flex-1 items-center gap-1 text-marca hover:underline">
-                  <span className="truncate">{x.replace(/^https?:\/\//, '')}</span> <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                </a>
+                <>
+                  <input
+                    key={x}
+                    defaultValue={partesEnlace(x).nombre}
+                    onBlur={(e) => renombrar(x, e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                    placeholder="Nombre"
+                    aria-label="Nombre de la plataforma"
+                    className="w-28 shrink-0 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-sm"
+                  />
+                  <a href={completarEnlace(partesEnlace(x).url)} target="_blank" rel="noreferrer" className="flex min-w-0 flex-1 items-center gap-1 text-marca hover:underline">
+                    <span className="truncate">{partesEnlace(x).url.replace(/^https?:\/\//, '')}</span> <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                  </a>
+                </>
               ) : (
                 <span className="min-w-0 flex-1 truncate">{x}</span>
               )}
               <button
                 type="button"
                 onClick={() => onCambiar(unirLista(lista.filter((y) => y !== x)))}
-                aria-label={`Quitar ${x}`}
+                aria-label={`Quitar ${urlDe(x)}`}
                 className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-white hover:text-sem-rojo"
               >
                 <X className="h-4 w-4" />
@@ -63,6 +83,15 @@ export function ListaEditable({
         <p className="mt-1 text-xs font-normal text-slate-400">Sin cargar</p>
       )}
       <div className="mt-1.5 flex gap-2">
+        {tipo === 'enlace' && (
+          <input
+            value={nombreNuevo}
+            onChange={(e) => setNombreNuevo(e.target.value)}
+            placeholder="Nombre (Taller…)"
+            aria-label="Nombre de la plataforma nueva"
+            className="w-36 shrink-0 rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal text-noche focus:border-marca focus:outline-none focus:ring-2 focus:ring-marca/20"
+          />
+        )}
         <input
           value={nuevo}
           onChange={(e) => {

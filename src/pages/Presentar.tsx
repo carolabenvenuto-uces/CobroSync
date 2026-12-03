@@ -9,9 +9,10 @@ import { esMipyme } from '../domain/plazos'
 import { calcularSemaforo } from '../domain/semaforo'
 import type { Aseguradora, Comprobante } from '../domain/tipos'
 import { descargarDocumentosDeGoogle, presentarPorMailEnGoogle } from '../services/google'
+import { armarMailPresentacion } from '../domain/mailPresentacion'
 import { NOMBRE_VIA, plataformaDe, viaDe, type Via } from '../domain/canal'
 import { diffDias, sumarDias } from '../lib/fechas'
-import { completarEnlace, separarLista } from '../lib/listas'
+import { enlacesDe, separarLista } from '../lib/listas'
 import { descargarExcel, fechaExcel } from '../lib/exportar'
 import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
 
@@ -369,20 +370,20 @@ function ContactosCompania({ a, via }: { a: Aseguradora; via: Via }) {
     }
   }
   // Solo lo que sirve para esta vía (si son las dos, todo)
-  const enlaces = via === 'mail' ? [] : separarLista(a.portalUrl)
+  const enlaces = via === 'mail' ? [] : enlacesDe(a.portalUrl)
   const mails = via === 'portal' ? [] : separarLista(a.email)
   return (
     <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
       <span className="font-semibold text-slate-600">{NOMBRE_VIA[via]}:</span>
-      {enlaces.map((url, i) => (
+      {enlaces.map((e) => (
         <a
-          key={url}
-          href={completarEnlace(url)}
+          key={e.url}
+          href={e.url}
           target="_blank"
           rel="noreferrer"
           className="inline-flex items-center gap-1 rounded-full border border-marca/30 bg-marca/5 px-2 py-0.5 font-semibold text-marca hover:bg-marca/10"
         >
-          {enlaces.length > 1 ? `Plataforma ${i + 1}` : 'Abrir la plataforma'} <ExternalLink className="h-3 w-3" />
+          {enlaces.length > 1 || e.nombre !== 'Plataforma' ? e.nombre : 'Abrir la plataforma'} <ExternalLink className="h-3 w-3" />
         </a>
       ))}
       {mails.map((m) => (
@@ -411,22 +412,6 @@ function IconoVia({ via }: { via: Via }) {
   )
 }
 
-/** Asunto y texto del mail de una factura: cada factura va en su propio mail. */
-function mailDeFactura(a: Aseguradora | undefined, c: Comprobante) {
-  const numero = formatoComprobante(c)
-  const partes = [`Factura ${numero}`, c.siniestro && `Siniestro ${c.siniestro}`, c.patente && `Patente ${c.patente}`].filter(Boolean)
-  const detalle = [`Factura: ${numero}`, c.siniestro && `Siniestro: ${c.siniestro}`, c.patente && `Patente: ${c.patente}`, `Importe: ${formatoPesos(c.total)}`]
-    .filter(Boolean)
-    .join('\n')
-  const inicio = c.reenviar
-    ? 'Se reenvía la documentación de la siguiente factura, con la orden de reparación o repuestos firmada por el cliente:'
-    : 'Se envía para su liquidación la siguiente factura, con la orden de reparación o repuestos firmada por el cliente:'
-  return {
-    asunto: `${c.reenviar ? 'Reenvío de documentación · ' : ''}${partes.join(' · ')}${a?.razonSocial || a?.nombre ? ` · ${a.razonSocial ?? a.nombre}` : ''}`,
-    texto: `Buenos días:\n\n${inicio}\n\n${detalle}\n\nQuedamos a disposición por cualquier consulta.\nSaludos,\nCobranzas Seguros`,
-  }
-}
-
 /**
  * Presentar por mail: un mail por factura desde la cuenta de CobroSync (cobranzas), a los mails de
  * presentación de la compañía, con sus PDF adjuntos. Antes de mandar se ve a quién, el asunto y qué va.
@@ -445,7 +430,7 @@ function EnviarPorMail({
   fecha: string
   onCerrar: () => void
 }) {
-  const { fuente, refrescarComprobantes } = useApp()
+  const { fuente, refrescarComprobantes, datos } = useApp()
   const para = separarLista((plataforma ?? a)?.email)
   const [enviando, setEnviando] = useState(false)
   const [resultados, setResultados] = useState<Map<string, { ok: boolean; error?: string }> | null>(null)
@@ -500,7 +485,7 @@ function EnviarPorMail({
         <ul className="flex-1 divide-y divide-slate-100 overflow-y-auto px-5">
           {lista.map((c) => {
             const r = resultados?.get(c.id)
-            const mail = mailDeFactura(a, c)
+            const mail = armarMailPresentacion(datos?.meta.plantillaPresentacion, c, a)
             const abierta = abierto === c.id
             return (
               <li key={c.id} className="py-2.5 text-sm">

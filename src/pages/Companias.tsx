@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { Info, Mail, MonitorUp, Pause, Play, Plus, Upload, X } from 'lucide-react'
 import { ListaEditable } from '../components/ListaEditable'
+import { AccesoPlataforma } from './DatosCompanias'
 import { EncabezadoPagina } from '../components/ui/Card'
 import { Tabla, type Columna } from '../components/ui/Tabla'
 import { useApp } from '../context/AppContext'
@@ -281,9 +282,19 @@ function FichaCompania({
   onCambiar: (c: Partial<Aseguradora>) => void
   onCerrar: () => void
 }) {
+  const [copiado, setCopiado] = useState<string | null>(null)
+  const copiar = async (texto: string) => {
+    try {
+      await navigator.clipboard.writeText(texto)
+      setCopiado(texto)
+      window.setTimeout(() => setCopiado(null), 1500)
+    } catch {
+      // sin portapapeles: queda a la vista para copiarlo a mano
+    }
+  }
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-noche/30" role="dialog" aria-modal="true" aria-labelledby="titulo-ficha" onClick={onCerrar}>
-      <div className="h-full w-full max-w-md overflow-y-auto bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-noche/30 p-4" role="dialog" aria-modal="true" aria-labelledby="titulo-ficha" onClick={onCerrar}>
+      <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 id="titulo-ficha" className="text-lg font-extrabold">
@@ -299,7 +310,8 @@ function FichaCompania({
           </button>
         </div>
 
-        <section className="mt-5 space-y-3 rounded-xl border border-slate-200 p-4">
+        <div className="mt-5 grid items-start gap-4 md:grid-cols-2">
+        <section className="space-y-3 rounded-xl border border-slate-200 p-4">
           <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Presentación</h3>
           <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" className="mt-0.5" checked={!!a.presentaSucursal} onChange={(e) => onCambiar({ presentaSucursal: e.target.checked })} />
@@ -354,7 +366,12 @@ function FichaCompania({
           <p className="text-xs text-slate-500">Paga a los {a.plazoPagoDias} días de presentada.</p>
         </section>
 
-        <section className="mt-4 space-y-3 rounded-xl border border-slate-200 p-4">
+        <div className="space-y-4">
+        <section className="space-y-2 rounded-xl border border-slate-200 p-4 text-xs text-slate-500">
+          <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Acceso a la plataforma</h3>
+          <AccesoPlataforma a={a} copiar={copiar} copiado={copiado} />
+        </section>
+        <section className="space-y-3 rounded-xl border border-slate-200 p-4">
           <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Reclamos</h3>
           <ListaEditable
             titulo="Mails para reclamar"
@@ -380,7 +397,7 @@ function FichaCompania({
             </span>
           </label>
         </section>
-        <section className="mt-4 rounded-xl border border-slate-200 p-4">
+        <section className="rounded-xl border border-slate-200 p-4">
           <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">{a.pausada ? 'Compañía pausada' : 'Dejar de usar'}</h3>
           <p className="mt-1 text-xs text-slate-600">
             {a.pausada
@@ -395,6 +412,8 @@ function FichaCompania({
             {a.pausada ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />} {a.pausada ? 'Reactivar' : 'Pausar compañía'}
           </button>
         </section>
+        </div>
+        </div>
         <p className="mt-3 text-[11px] text-slate-500">Los cambios se guardan solos y valen para todo el sector.</p>
       </div>
     </div>

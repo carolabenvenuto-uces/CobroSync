@@ -45,6 +45,8 @@ interface ItemMenu {
   contador?: 'pendientes' | 'alertas' | 'reclamos' | 'revisar' | 'presentar' | 'resolver' | 'pedidos'
   /** solo la ve la administradora (Ajustes) */
   soloAdministradora?: boolean
+  /** no se muestra a la administradora (lo tiene en Ajustes) */
+  noAdministradora?: boolean
   /** solo si la persona de Cobranzas tiene una sucursal propia (Mi sucursal) */
   soloConSucursalPropia?: boolean
   /** solo la sucursal "Sucursal + compañías" (Control compañías) */
@@ -78,8 +80,8 @@ const MENUS: Record<Rol, { titulo: string; items: ItemMenu[] }[]> = {
         { ruta: '/app/revisar', etiqueta: 'Revisar', icono: FileCheck, contador: 'revisar' },
         { ruta: '/app/presentar', etiqueta: 'Presentar', icono: Send, contador: 'presentar' },
         { ruta: '/app/pendientes', etiqueta: 'Seguimiento', icono: Megaphone, contador: 'pendientes' },
-        // Mails, enlaces y acceso a la plataforma de cada compañía (los cambia cualquiera de Cobranzas)
-        { ruta: '/app/datos-companias', etiqueta: 'Compañías', icono: Building2 },
+        // Mails, enlaces y acceso a la plataforma de cada compañía; la administradora lo tiene en Ajustes → Compañías
+        { ruta: '/app/datos-companias', etiqueta: 'Compañías', icono: Building2, noAdministradora: true },
         // Solo si la persona de Cobranzas tiene una sucursal propia en Usuarios (ellas escanean lo suyo)
         { ruta: '/app/mi-sucursal', etiqueta: 'Mi sucursal', icono: Store, soloConSucursalPropia: true },
         { ruta: '/app/resumen', etiqueta: 'Informes', icono: BarChart3 },
@@ -183,7 +185,7 @@ export function Sidebar({ abierto, onCerrar }: { abierto: boolean; onCerrar: () 
           <Campana onCerrar={onCerrar} />
           {MENUS[rol].map((seccion, n) => {
             // Ajustes va abajo de todo, junto a "Ver como" (en el pie del menú)
-            const items = seccion.items.filter((it) => it.ruta !== '/app/ajustes' && (!it.soloAdministradora || administradora) && (!it.soloConSucursalPropia || !!sucursalPropia) && (!it.soloConCompanias || veCompanias))
+            const items = seccion.items.filter((it) => it.ruta !== '/app/ajustes' && (!it.soloAdministradora || administradora) && (!it.noAdministradora || !administradora) && (!it.soloConSucursalPropia || !!sucursalPropia) && (!it.soloConCompanias || veCompanias))
             if (!items.length) return null
             return (
               <div key={seccion.titulo || n}>

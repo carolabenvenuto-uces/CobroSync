@@ -135,7 +135,7 @@ function FichaCompania({
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-noche/30 p-4" role="dialog" aria-modal="true" aria-labelledby="titulo-datos-compania" onClick={onCerrar}>
-      <div className={`max-h-[90vh] w-full ${solo ? 'max-w-lg' : 'max-w-4xl'} overflow-y-auto rounded-2xl bg-white p-6 text-xs text-slate-500 shadow-2xl`} onClick={(e) => e.stopPropagation()}>
+      <div className={`max-h-[90vh] w-full ${solo ? 'max-w-2xl' : 'max-w-4xl'} overflow-y-auto rounded-2xl bg-white p-6 text-xs text-slate-500 shadow-2xl`} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 id="titulo-datos-compania" className="text-lg font-extrabold text-noche">
@@ -161,7 +161,7 @@ function FichaCompania({
           </button>
         </div>
 
-        <div className={`mt-5 grid items-start gap-4 ${solo ? '' : 'md:grid-cols-2'}`}>
+        <div className={`mt-5 grid items-start gap-4 ${solo ? 'grid-cols-1' : 'md:grid-cols-2'}`}>
           {ver('enlaces', 'acceso') && (
           <section className="space-y-3 rounded-xl border border-slate-200 p-4">
             {!solo && <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Plataforma</h3>}

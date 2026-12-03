@@ -11,6 +11,13 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.24.1] - 2026-12-03
+- Compañías y Ajustes → Compañías con el mismo formato: "Se presenta por" con la misma etiqueta de color (Mail, Plataforma, Mail y plataforma, La sucursal) y la columna Plataformas con el nombre de cada enlace.
+- "Mail y plataforma" en vez de "mail o plataforma" en Presentar y en Compañías.
+- Al tocar un dato de la tabla (plataformas, acceso, mails, tolerancia, cómo se presenta) se abre solo ese dato para completarlo, en una ventana chica. Tocando el nombre de la compañía se abre la ficha entera; desde un dato también se puede pasar a "Ver toda la ficha".
+- En Ajustes → Compañías, cada columna abre solo su dato: también el plazo de pago y el CUIT (que ahora se pueden cambiar desde la ficha). "Datos" abre justo lo que falta. Las facturas del año y, en la pestaña de Cobranzas, "Se presenta por" no abren nada. Las columnas Acceso y los mails quedan a la vista, en el mismo orden que la pestaña de Cobranzas.
+- Arreglo: al cargar varios mails o enlaces seguidos, la lista se vaciaba y volvía a aparecer, y a veces quedaba guardado solo el primero. Ahora se ve enseguida y los guardados salen de a uno, en orden.
+
 ## [0.24.0] - 2026-12-03
 - Ajustes → **Mail de presentación a las compañías**: se cambia el asunto y el texto del mail que sale desde Presentar → Enviar por mail, con los datos entre llaves ({factura}, {siniestro}, {patente}, {importe}, {compania}) y cómo queda con una factura de ejemplo. Si una factura no tiene un dato, se saca esa parte.
 - **Nombre de cada plataforma**: los enlaces de una compañía llevan nombre (por ejemplo, Federación Patronal: Taller y Repuestos) en vez de "Plataforma 1 / Plataforma 2". Se ve en Presentar y en Compañías.

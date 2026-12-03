@@ -47,9 +47,9 @@ export function ListaEditable({
     <div className="text-xs font-semibold text-slate-600">
       {titulo}
       {lista.length > 0 ? (
-        <ul className="mt-1 space-y-1">
+        <ul className="mt-1 min-w-0 space-y-1">
           {lista.map((x) => (
-            <li key={x} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-fondo px-2.5 py-1.5 text-sm font-normal text-noche">
+            <li key={x} className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 bg-fondo px-2.5 py-1.5 text-sm font-normal text-noche">
               {tipo === 'enlace' ? (
                 <>
                   <input

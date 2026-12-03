@@ -129,7 +129,8 @@ const contexto = {
     Permission: { VIEW: 'VIEW' },
     getFolderById: (id) => { if (id !== 'carpeta-123') throw new Error('carpeta inexistente'); return raizDrive },
     getFileById: (id) => ({
-      getBlob: () => { const b = { name: '', id, setName: (n) => { b.name = n; return b } }; return b },
+      getName: () => `archivo ${id.slice(0, 6)}.pdf`,
+      getBlob: () => { const b = { name: '', id, setName: (n) => { b.name = n; return b }, getName: () => b.name, getBytes: () => Buffer.from('pdf') }; return b },
       makeCopy: (nombre, destino) => destino.createFile({ name: nombre }),
     }),
   },
@@ -538,16 +539,37 @@ prueba('pedidos: Cobranzas pide; la sucursal responde pero no puede borrar ni in
   esperar(leido.pedidos.length === 1 && leido.pedidos[0].respuesta.texto.includes('35-12000'), JSON.stringify(leido.pedidos))
   esperar(leido.pedidos[0].respuesta.autor === 'Facturación Rocamora', 'la respuesta no la firma el servidor')
 })
-prueba('descargar los documentos de varias facturas en un .zip, con el número en cada nombre; la sucursal no puede', () => {
+prueba('descargar: un PDF solo si es uno (FC OR no se repite); varios, en un .zip; la sucursal no puede', () => {
   como('auditoria@svaauto.com.ar')
-  const c = gs('obtenerDatos').datos.comprobantes.find((x) => x.tipo === 'FC')
-  gs('aplicarCambios', [{ id: c.id, documentos: [{ tipo: 'factura', estado: 'ok', url: 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view' }] }])
+  const [c, otra] = gs('obtenerDatos').datos.comprobantes.filter((x) => x.tipo === 'FC')
+  const uno = 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view'
+  const dos = 'https://drive.google.com/file/d/2ZyXwVuTsRqPoNmLkJiHgFeDcBa98765/view'
+  gs('aplicarCambios', [{ id: c.id, documentos: [{ tipo: 'factura', estado: 'ok', url: uno }, { tipo: 'orden', estado: 'ok', url: uno }] }])
+  gs('aplicarCambios', [{ id: otra.id, documentos: [{ tipo: 'factura', estado: 'ok', url: dos }] }])
   const r = gs('descargarDocumentos', [c.id], 'Sancor 2026-11-04')
-  const nombres = JSON.parse(Buffer.from(r.base64, 'base64').toString())
-  esperar(r.nombre === 'Sancor 2026-11-04.zip' && r.cantidad === 1, JSON.stringify(r))
-  esperar(nombres[0] === `FC E ${c.puntoVenta}-${c.numero} factura.pdf`, nombres[0])
+  esperar(r.cantidad === 1 && r.tipo === 'application/pdf' && /\.pdf$/.test(r.nombre), JSON.stringify({ ...r, base64: '' }))
+  const z = gs('descargarDocumentos', [c.id, otra.id], 'Sancor 2026-11-04')
+  const nombres = JSON.parse(Buffer.from(z.base64, 'base64').toString())
+  esperar(z.nombre === 'Sancor 2026-11-04.zip' && z.cantidad === 2 && nombres.length === 2, JSON.stringify(nombres))
   como('rocamora@svaauto.com.ar')
   falla(() => gs('descargarDocumentos', [c.id], 'x'), 'Solo Cobranzas')
+})
+prueba('presentar por mail: un mail por factura con sus PDF (sin repetir) y queda presentada', () => {
+  como('auditoria@svaauto.com.ar')
+  const d = gs('obtenerDatos').datos
+  const c = d.comprobantes.find((x) => x.tipo === 'FC' && x.estado !== 'cobrada' && x.estado !== 'anulada')
+  if (!d.aseguradoras.some((a) => a.id === c.aseguradoraId)) gs('guardarAseguradoras', [{ id: c.aseguradoraId, nombre: 'Compañía de prueba' }], true, true)
+  gs('guardarContactosCompania', c.aseguradoraId, { email: 'facturas@cia.com' })
+  const uno = 'https://drive.google.com/file/d/3AbCdEfGhIjKlMnOpQrStUvWxYz012345/view'
+  gs('aplicarCambios', [{ id: c.id, documentos: [{ tipo: 'factura', estado: 'ok', url: uno }, { tipo: 'orden', estado: 'ok', url: uno }] }])
+  const antes = mails.length
+  const r = gs('presentarPorMail', [c.id], '2026-12-03')
+  esperar(r.resultados[0].ok, JSON.stringify(r.resultados))
+  const m = mails[mails.length - 1]
+  esperar(mails.length === antes + 1 && m.to === 'facturas@cia.com' && m.attachments.length === 1 && /^Factura FC E/.test(m.subject), JSON.stringify({ to: m.to, s: m.subject, n: m.attachments.length }))
+  const ahora = gs('obtenerDatos').datos.comprobantes.find((x) => x.id === c.id)
+  esperar(ahora.estado === 'presentada' && ahora.fechaPresentacion === '2026-12-03' && !!ahora.vencimiento, `${ahora.estado} ${ahora.fechaPresentacion}`)
+  esperar(ahora.eventos.at(-1).texto.includes('por mail, desde CobroSync'), ahora.eventos.at(-1).texto)
 })
 prueba('un reporte técnico le llega solo a la desarrolladora', () => {
   como('rocamora@svaauto.com.ar')

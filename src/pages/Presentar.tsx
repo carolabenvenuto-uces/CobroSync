@@ -8,7 +8,7 @@ import { atendidaPorOtra } from '../domain/pedidos'
 import { esMipyme } from '../domain/plazos'
 import { calcularSemaforo } from '../domain/semaforo'
 import type { Aseguradora, Comprobante } from '../domain/tipos'
-import { descargarDocumentosDeGoogle } from '../services/google'
+import { descargarDocumentosDeGoogle, presentarPorMailEnGoogle } from '../services/google'
 import { NOMBRE_VIA, plataformaDe, viaDe, type Via } from '../domain/canal'
 import { diffDias, sumarDias } from '../lib/fechas'
 import { completarEnlace, separarLista } from '../lib/listas'
@@ -122,7 +122,7 @@ export default function Presentar() {
     try {
       const r = await descargarDocumentosDeGoogle(lista.map((c) => c.id), `${a?.nombre ?? 'compania'}${plataforma ? ` ${plataforma.nombre}` : a?.canal === 'ambas' ? ` ${{ mail: 'mail', portal: 'plataforma', ambas: 'mail o plataforma' }[via]}` : ''} ${hoy}`)
       const bytes = Uint8Array.from(atob(r.base64), (ch) => ch.charCodeAt(0))
-      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }))
+      const url = URL.createObjectURL(new Blob([bytes], { type: r.tipo ?? 'application/zip' }))
       const enlace = document.createElement('a')
       enlace.href = url
       enlace.download = r.nombre
@@ -273,7 +273,7 @@ export default function Presentar() {
                     </button>
                     {via !== 'portal' && (
                       <button type="button" disabled={!elegidasAca.length} onClick={() => armarMails(a, via, elegidasAca, plataforma)} className={boton}>
-                        <Mail className="h-4 w-4 text-marca" /> Armar los mails
+                        <Mail className="h-4 w-4 text-marca" /> Enviar por mail
                       </button>
                     )}
                     <input type="date" value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value || hoy)} className={claseSelect} aria-label="Fecha de presentación" />
@@ -347,16 +347,7 @@ export default function Presentar() {
           )
         })()}
 
-      {mails && (
-        <MailsPorFactura
-          {...mails}
-          descargando={descargando}
-          onDescargar={(c) => void descargar(`mail-${c.id}`, mails.a, mails.via, [c])}
-          onPresentada={(c) => marcarPresentadas(mails.a, mails.via, [c], mails.plataforma)}
-          presentada={(c) => !comprobantes.some((x) => x.id === c.id && (x.reenviar || calcularSemaforo(x, hoy).etapa === 'pres_pendiente'))}
-          onCerrar={() => setMails(null)}
-        />
-      )}
+      {mails && <EnviarPorMail {...mails} fecha={fecha} onCerrar={() => setMails(null)} />}
     </>
   )
 }
@@ -436,105 +427,106 @@ function mailDeFactura(a: Aseguradora | undefined, c: Comprobante) {
   }
 }
 
-/** Los mails de las facturas elegidas, uno por factura: abrir en el correo, copiar, bajar sus documentos y marcarla. */
-function MailsPorFactura({
+/**
+ * Presentar por mail: un mail por factura desde la cuenta de CobroSync (cobranzas), a los mails de
+ * presentación de la compañía, con sus PDF adjuntos. Antes de mandar se ve a quién, el asunto y qué va.
+ */
+function EnviarPorMail({
   a,
   plataforma,
   lista,
-  descargando,
-  onDescargar,
-  onPresentada,
-  presentada,
+  fecha,
   onCerrar,
 }: {
   a: Aseguradora | undefined
-  /** otra plataforma de la compañía (Allianz por Iutrace): los mails van a la ficha de la plataforma */
   plataforma?: Aseguradora
   via: Via
   lista: Comprobante[]
-  descargando: string | null
-  onDescargar: (c: Comprobante) => void
-  onPresentada: (c: Comprobante) => void
-  presentada: (c: Comprobante) => boolean
+  fecha: string
   onCerrar: () => void
 }) {
-  const para = separarLista((plataforma ?? a)?.email).join(',')
-  const [copiado, setCopiado] = useState<string | null>(null)
-  const [abiertos, setAbiertos] = useState<Set<string>>(new Set())
-  const copiar = async (clave: string, texto: string) => {
+  const { fuente, refrescarComprobantes } = useApp()
+  const para = separarLista((plataforma ?? a)?.email)
+  const [enviando, setEnviando] = useState(false)
+  const [resultados, setResultados] = useState<Map<string, { ok: boolean; error?: string }> | null>(null)
+  const sinPdf = (c: Comprobante) => !c.documentos.some((d) => d.url || d.adjuntos?.some((x) => x.url))
+  async function enviar() {
+    setEnviando(true)
     try {
-      await navigator.clipboard.writeText(texto)
-      setCopiado(clave)
-      window.setTimeout(() => setCopiado(null), 1500)
-    } catch {
-      // sin portapapeles: el texto queda a la vista
+      const r = await presentarPorMailEnGoogle(
+        lista.map((c) => c.id),
+        fecha,
+      )
+      refrescarComprobantes(r.comprobantes)
+      setResultados(new Map(r.resultados.map((x) => [x.id, x])))
+    } catch (e) {
+      setResultados(new Map(lista.map((c) => [c.id, { ok: false, error: e instanceof Error ? e.message : String(e) }])))
+    } finally {
+      setEnviando(false)
     }
   }
-  const listas = lista.filter(presentada).length
-  const chico = 'inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold hover:bg-fondo disabled:opacity-50'
+  const salieron = resultados ? [...resultados.values()].filter((x) => x.ok).length : 0
   return (
     <>
-      <div className="fixed inset-0 z-50 bg-noche/40" onClick={onCerrar} aria-hidden="true" />
-      <div className="fixed inset-x-0 top-6 z-50 mx-auto flex max-h-[90vh] w-[min(46rem,95vw)] flex-col rounded-xl bg-white shadow-2xl" role="dialog" aria-label="Mails de presentación">
+      <div className="fixed inset-0 z-50 bg-noche/40" onClick={() => !enviando && onCerrar()} aria-hidden="true" />
+      <div className="fixed inset-x-0 top-6 z-50 mx-auto flex max-h-[90vh] w-[min(46rem,95vw)] flex-col rounded-xl bg-white shadow-2xl" role="dialog" aria-label="Enviar por mail">
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 p-5">
           <div>
-            <h2 className="text-lg font-extrabold">
-              {lista.length} {lista.length === 1 ? 'mail' : 'mails'} para {(plataforma ?? a)?.nombre ?? 'la compañía'}
-            </h2>
-            <p className="text-xs text-slate-500">
-              Uno por factura{para ? ` · Para: ${para}` : ' · Sin mail cargado en Ajustes → Compañías'} · {listas} de {lista.length} marcadas como presentadas
+            <h2 className="text-lg font-extrabold">Enviar por mail · {(plataforma ?? a)?.nombre ?? 'la compañía'}</h2>
+            <p className="mt-0.5 text-sm text-slate-600">
+              Un mail por factura, desde la cuenta de Cobranzas, con sus PDF adjuntos. Quedan presentadas el {formatoFecha(fecha)}.
+            </p>
+            <p className="mt-1 text-sm">
+              Para:{' '}
+              {para.length ? <strong>{para.join(', ')}</strong> : <span className="font-semibold text-amber-700">la compañía no tiene mails para presentar (Compañías)</span>}
             </p>
           </div>
-          <button type="button" onClick={onCerrar} aria-label="Cerrar" className="rounded-lg p-1 hover:bg-fondo">
+          <button type="button" disabled={enviando} onClick={onCerrar} className="rounded-lg p-1.5 text-slate-400 hover:bg-fondo hover:text-noche" aria-label="Cerrar">
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="flex-1 space-y-3 overflow-y-auto p-5">
+        <ul className="flex-1 divide-y divide-slate-100 overflow-y-auto px-5">
           {lista.map((c) => {
-            const { asunto, texto } = mailDeFactura(a, c)
-            const lista_ = presentada(c)
-            const mailto = para ? `mailto:${para}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(texto)}` : null
+            const r = resultados?.get(c.id)
             return (
-              <div key={c.id} className={`rounded-xl border p-3 ${lista_ ? 'border-esmeralda/40 bg-esmeralda/5' : 'border-slate-200'}`}>
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold">{asunto}</div>
-                    <div className="text-xs text-slate-500">{formatoPesos(c.total)}{abiertos.has(c.id) && !lista_ ? ' · abierto en el correo' : ''}</div>
-                  </div>
-                  {lista_ && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-esmeralda/15 px-2 py-0.5 text-xs font-bold text-teal-800">
-                      <Check className="h-3.5 w-3.5" /> Presentada
-                    </span>
-                  )}
+              <li key={c.id} className="flex items-start justify-between gap-3 py-2.5 text-sm">
+                <div className="min-w-0">
+                  <div className="font-semibold">{formatoComprobante(c)}</div>
+                  <div className="truncate text-xs text-slate-500">{mailDeFactura(a, c).asunto}</div>
                 </div>
-                <details className="mt-1 text-xs">
-                  <summary className="cursor-pointer text-slate-500 hover:text-marca">Ver el texto</summary>
-                  <pre className="mt-1 whitespace-pre-wrap rounded-lg bg-fondo p-2 font-sans">{texto}</pre>
-                </details>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {mailto && (
-                    <a href={mailto} onClick={() => setAbiertos(new Set(abiertos).add(c.id))} className={chico}>
-                      <Mail className="h-3.5 w-3.5 text-marca" /> Abrir en el correo
-                    </a>
-                  )}
-                  <button type="button" onClick={() => void copiar(`${c.id}-asunto`, asunto)} className={chico}>
-                    {copiado === `${c.id}-asunto` ? <Check className="h-3.5 w-3.5 text-teal-600" /> : <Copy className="h-3.5 w-3.5" />} Copiar asunto
-                  </button>
-                  <button type="button" onClick={() => void copiar(`${c.id}-texto`, texto)} className={chico}>
-                    {copiado === `${c.id}-texto` ? <Check className="h-3.5 w-3.5 text-teal-600" /> : <Copy className="h-3.5 w-3.5" />} Copiar texto
-                  </button>
-                  <button type="button" onClick={() => onDescargar(c)} disabled={descargando === `mail-${c.id}`} className={chico}>
-                    <Download className="h-3.5 w-3.5 text-marca" /> {descargando === `mail-${c.id}` ? 'Preparando…' : 'Sus documentos'}
-                  </button>
-                  {!lista_ && (
-                    <button type="button" onClick={() => onPresentada(c)} className="inline-flex items-center gap-1 rounded-lg bg-marca px-2.5 py-1 text-xs font-semibold text-white hover:bg-marca-oscuro">
-                      <CalendarCheck className="h-3.5 w-3.5" /> Enviado: marcar presentada
-                    </button>
-                  )}
+                <div className="shrink-0 text-right text-xs">
+                  {r ? (
+                    r.ok ? <span className="font-semibold text-teal-700">Enviada</span> : <span className="font-semibold text-red-800">{r.error}</span>
+                  ) : sinPdf(c) ? (
+                    <span className="font-semibold text-amber-700">Sin PDF</span>
+                  ) : null}
                 </div>
-              </div>
+              </li>
             )
           })}
+        </ul>
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 p-4">
+          {resultados ? (
+            <>
+              <span className="mr-auto text-sm text-slate-600">
+                {salieron} de {lista.length} {lista.length === 1 ? 'enviada' : 'enviadas'}
+              </span>
+              <button type="button" onClick={onCerrar} className="rounded-lg bg-marca px-3 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro">
+                Listo
+              </button>
+            </>
+          ) : fuente.tipo !== 'google' ? (
+            <span className="text-sm text-slate-600">El envío funciona en la versión conectada a la cuenta de la empresa.</span>
+          ) : (
+            <button
+              type="button"
+              disabled={enviando || !para.length}
+              onClick={() => void enviar()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-marca px-3 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro disabled:opacity-50"
+            >
+              <Mail className="h-4 w-4" /> {enviando ? 'Enviando…' : `Enviar ${lista.length} ${lista.length === 1 ? 'mail' : 'mails'}`}
+            </button>
+          )}
         </div>
       </div>
     </>

@@ -1446,37 +1446,140 @@ function plazoDe_(c, p, sinFce) { return esMipyme_(c, p, sinFce) ? p.mipyme : p.
 function criticaDe_(c, p, sinFce) { return esMipyme_(c, p, sinFce) ? p.criticaMipyme : p.criticaComun; }
 
 /**
- * Presentar: todos los PDF de las facturas elegidas en un solo .zip, cada uno con el número de la
- * factura en el nombre (FC E 21-11032 orden.pdf). Solo Cobranzas.
+ * Los PDF de una factura, sin repetir: si la factura y la orden vienen en el mismo archivo (FC OR),
+ * va una sola vez, con el nombre que tiene en el Drive.
+ */
+function archivosDeComprobante_(c) {
+  var vistos = {};
+  var blobs = [];
+  var faltan = 0;
+  (c.documentos || []).forEach(function (d) {
+    if (!d || d.estado === 'faltante') return;
+    var enlaces = (d.adjuntos && d.adjuntos.length) ? d.adjuntos : (d.url ? [{ url: d.url, archivo: d.archivo }] : []);
+    if (!enlaces.length) { faltan++; return; }
+    enlaces.forEach(function (a) {
+      var m = String(a.url || '').match(/[-\w]{25,}/);
+      if (!m) { faltan++; return; }
+      if (vistos[m[0]]) return;
+      vistos[m[0]] = true;
+      try {
+        var archivo = DriveApp.getFileById(m[0]);
+        var b = archivo.getBlob();
+        var nombre = archivo.getName() || (c.puntoVenta + '-' + c.numero + '.pdf');
+        b.setName(/\.pdf$/i.test(nombre) ? nombre : nombre + '.pdf');
+        blobs.push(b);
+      } catch (e) { faltan++; }
+    });
+  });
+  return { blobs: blobs, faltan: faltan };
+}
+
+/**
+ * Presentar: los PDF de las facturas elegidas. Si es uno solo, el PDF; si son varios, un .zip.
+ * Cada archivo va una sola vez (FC OR no se repite). Solo Cobranzas.
  */
 function descargarDocumentos(ids, nombre) {
   if (usuarioActual_().rol !== 'auditoria') throw new Error('Solo Cobranzas puede descargar los documentos.');
   var hoja = hoja_(HOJAS.comprobantes);
   var blobs = [];
   var faltan = 0;
+  var nombres = {};
   (ids || []).slice(0, 200).forEach(function (id) {
     var fila = buscarFila_(hoja, id);
     if (!fila) return;
-    var c = leerFila_(hoja, fila);
-    var numero = c.tipo + ' E ' + c.puntoVenta + '-' + c.numero;
-    (c.documentos || []).forEach(function (d) {
-      var enlaces = (d.adjuntos && d.adjuntos.length) ? d.adjuntos : (d.url ? [{ url: d.url }] : []);
-      if (!enlaces.length) { faltan++; return; }
-      enlaces.forEach(function (a, i) {
-        var m = String(a.url || '').match(/[-\w]{25,}/);
-        if (!m) { faltan++; return; }
-        try {
-          var b = DriveApp.getFileById(m[0]).getBlob();
-          b.setName(numero + ' ' + d.tipo + (enlaces.length > 1 ? ' ' + (i + 1) : '') + '.pdf');
-          blobs.push(b);
-        } catch (e) { faltan++; }
-      });
+    var r = archivosDeComprobante_(leerFila_(hoja, fila));
+    faltan += r.faltan;
+    r.blobs.forEach(function (b) {
+      // dos archivos con el mismo nombre no pueden ir en el .zip
+      var n = b.getName();
+      var k = 2;
+      while (nombres[n]) n = b.getName().replace(/(\.pdf)?$/i, ' (' + (k++) + ').pdf');
+      nombres[n] = true;
+      b.setName(n);
+      blobs.push(b);
     });
   });
   if (!blobs.length) throw new Error('Las facturas elegidas no tienen documentos para descargar.');
+  if (blobs.length === 1) {
+    return { nombre: blobs[0].getName(), base64: Utilities.base64Encode(blobs[0].getBytes()), cantidad: 1, faltan: faltan, tipo: 'application/pdf' };
+  }
   var limpio = String(nombre || 'documentos').replace(/[^\w .-]/g, '').trim() || 'documentos';
   var zip = Utilities.zip(blobs, limpio + '.zip');
-  return { nombre: limpio + '.zip', base64: Utilities.base64Encode(zip.getBytes()), cantidad: blobs.length, faltan: faltan };
+  return { nombre: limpio + '.zip', base64: Utilities.base64Encode(zip.getBytes()), cantidad: blobs.length, faltan: faltan, tipo: 'application/zip' };
+}
+
+/** El mail de presentación de una factura (uno por factura). */
+function mailDePresentacion_(c, compania) {
+  var numero = c.tipo + ' E ' + Number(c.puntoVenta) + '-' + Number(c.numero);
+  var partes = ['Factura ' + numero];
+  if (c.siniestro) partes.push('Siniestro ' + c.siniestro);
+  if (c.patente) partes.push('Patente ' + c.patente);
+  var detalle = ['Factura: ' + numero];
+  if (c.siniestro) detalle.push('Siniestro: ' + c.siniestro);
+  if (c.patente) detalle.push('Patente: ' + c.patente);
+  detalle.push('Importe: ' + pesosInforme_(Number(c.total) || 0));
+  var inicio = c.reenviar
+    ? 'Se reenvía la documentación de la siguiente factura, con la orden de reparación o repuestos firmada por el cliente:'
+    : 'Se envía para su liquidación la siguiente factura, con la orden de reparación o repuestos firmada por el cliente:';
+  var razon = compania ? (compania.razonSocial || compania.nombre) : '';
+  return {
+    asunto: (c.reenviar ? 'Reenvío de documentación · ' : '') + partes.join(' · ') + (razon ? ' · ' + razon : ''),
+    texto: 'Buenos días:\n\n' + inicio + '\n\n' + detalle.join('\n') + '\n\nQuedamos a disposición por cualquier consulta.\nSaludos,\nCobranzas Seguros',
+  };
+}
+
+/**
+ * Presentar por mail: un mail por factura desde la cuenta de CobroSync, a los mails de presentación de
+ * la compañía (o de la otra plataforma elegida), con sus PDF adjuntos. La que sale queda presentada
+ * con esa fecha. Devuelve cómo le fue a cada una y las facturas como quedaron.
+ */
+function presentarPorMail(ids, fecha) {
+  var usuario = usuarioActual_();
+  if (usuario.rol !== 'auditoria') throw new Error('Solo Cobranzas presenta.');
+  fecha = /^\d{4}-\d{2}-\d{2}$/.test(String(fecha || '')) ? String(fecha) : hoy_();
+  var cias = indexar_(leerHoja_(HOJAS.aseguradoras), 'id');
+  var hoja = hoja_(HOJAS.comprobantes);
+  var resultados = [];
+  var actualizadas = [];
+  (ids || []).slice(0, 50).forEach(function (id) {
+    var fila = buscarFila_(hoja, id);
+    if (!fila) { resultados.push({ id: id, ok: false, error: 'No se encontró la factura.' }); return; }
+    var c = leerFila_(hoja, fila);
+    var compania = cias[c.aseguradoraId];
+    var otras = String((compania && compania.otrasPlataformas) || '').split(/\s*,\s*/);
+    var destino = c.presentarEn && otras.indexOf(c.presentarEn) >= 0 && cias[c.presentarEn] ? cias[c.presentarEn] : compania;
+    var para = String((destino && destino.email) || '').split(/[\s,;]+/).filter(function (m) { return /@/.test(m); }).join(',');
+    if (!para) { resultados.push({ id: id, ok: false, error: 'La compañía no tiene mails para presentar (Compañías).' }); return; }
+    var r = archivosDeComprobante_(c);
+    if (!r.blobs.length) { resultados.push({ id: id, ok: false, error: 'No tiene PDF para adjuntar.' }); return; }
+    var peso = r.blobs.reduce(function (t, b) { return t + b.getBytes().length; }, 0);
+    if (peso > 20 * 1024 * 1024) { resultados.push({ id: id, ok: false, error: 'Los PDF pesan más de 20 MB: hay que mandarla a mano.' }); return; }
+    var m = mailDePresentacion_(c, compania);
+    try {
+      MailApp.sendEmail({ to: para, subject: m.asunto, body: m.texto, attachments: r.blobs, name: 'Cobranzas Seguros' });
+    } catch (e) {
+      resultados.push({ id: id, ok: false, error: 'No salió el mail: ' + e.message });
+      return;
+    }
+    conBloqueo_(function () {
+      var f = buscarFila_(hoja, id);
+      var actual = leerFila_(hoja, f);
+      var reenvio = !!actual.reenviar;
+      actual.fechaPresentacion = fecha;
+      actual.vencimiento = sumarDias_(fecha, Number((compania && compania.plazoPagoDias) || 30));
+      actual.estado = 'presentada';
+      actual.reenviar = null;
+      actual.atendiendo = null;
+      (actual.eventos = actual.eventos || []).push({
+        fecha: hoy_(), autor: usuario.nombre, area: usuario.rol, tipo: 'presentacion',
+        texto: (reenvio ? 'Documentación reenviada' : 'Presentado') + ' a ' + ((compania && compania.nombre) || 'la compañía') + (destino !== compania ? ' por ' + destino.nombre : '') + ' por mail, desde CobroSync (a ' + para.split(',').join(', ') + ', con ' + r.blobs.length + (r.blobs.length === 1 ? ' PDF' : ' PDF') + ')',
+      });
+      escribirFila_(hoja, HOJAS.comprobantes, f, actual);
+      actualizadas.push(actual);
+    });
+    resultados.push({ id: id, ok: true, para: para });
+  });
+  return { resultados: resultados, comprobantes: actualizadas };
 }
 
 // ── Informe semanal del sector (PDF) ─────────────────────────────────────────

@@ -101,6 +101,8 @@ export interface Ajustes {
   /** correoSoporte: la desarrolladora; recibe los reportes de problemas técnicos del Manual */
   avisos: { porMail: boolean; correosGerencia: string; correoSoporte?: string; nombreSoporte?: string }
   textos: TextosAvisos
+  /** el mail con el que se presenta cada factura a la compañía (vacío = el de siempre) */
+  plantillaPresentacion?: { asunto: string; texto: string }
   /** informe semanal en PDF por mail los viernes (solo la administradora) */
   informe?: AjustesInforme
 }

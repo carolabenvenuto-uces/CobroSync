@@ -347,6 +347,7 @@ function obtenerDatosSinControl_(usuarioYa, sinComprobantes) {
         plazos: plazos_(),
         textos: { apoyo: String(config_('textoAvisoApoyo') || ''), critica: String(config_('textoAvisoCritica') || '') },
         avisos: usuario.rol === 'auditoria' ? { porMail: config_('avisosPorMail') === 'SI', correosGerencia: String(config_('correosGerencia') || ''), correoSoporte: String(config_('correoSoporte') || ''), nombreSoporte: String(config_('nombreSoporte') || '') } : undefined,
+        plantillaPresentacion: usuario.rol === 'auditoria' ? { asunto: String(config_('mailPresentacionAsunto') || ''), texto: String(config_('mailPresentacionTexto') || '') } : undefined,
         informe: usuario.administradora ? { activo: config_('informeActivo') === 'SI', correos: String(config_('informeCorreos') || ''), hora: Number(config_('informeHora')) || 16, asunto: String(config_('informeAsunto') || ''), texto: String(config_('informeTexto') || ''), cobradoAnioAnterior: Number(config_('cobradoAnioAnterior')) || 0 } : undefined,
         // A quién le llegan los avisos de Soporte técnico (solo el nombre; el correo no se muestra)
         soporte: { nombre: String(config_('nombreSoporte') || '') },
@@ -1508,24 +1509,28 @@ function descargarDocumentos(ids, nombre) {
   return { nombre: limpio + '.zip', base64: Utilities.base64Encode(zip.getBytes()), cantidad: blobs.length, faltan: faltan, tipo: 'application/zip' };
 }
 
-/** El mail de presentación de una factura (uno por factura). */
+var ASUNTO_PRESENTACION_ = 'Factura {factura} · Siniestro {siniestro} · Patente {patente} · {compania}';
+var TEXTO_PRESENTACION_ = 'Buenos días:\n\n{envio} la siguiente factura, con la orden de reparación o repuestos firmada por el cliente:\n\nFactura: {factura}\nSiniestro: {siniestro}\nPatente: {patente}\nImporte: {importe}\n\nQuedamos a disposición por cualquier consulta.\nSaludos,\nCobranzas Seguros';
+
+/**
+ * El mail de presentación de una factura (uno por factura), con el asunto y el texto de Ajustes.
+ * Un dato vacío saca su parte del asunto y su renglón del texto (igual que src/domain/mailPresentacion.ts).
+ */
 function mailDePresentacion_(c, compania) {
-  var numero = c.tipo + ' E ' + Number(c.puntoVenta) + '-' + Number(c.numero);
-  var partes = ['Factura ' + numero];
-  if (c.siniestro) partes.push('Siniestro ' + c.siniestro);
-  if (c.patente) partes.push('Patente ' + c.patente);
-  var detalle = ['Factura: ' + numero];
-  if (c.siniestro) detalle.push('Siniestro: ' + c.siniestro);
-  if (c.patente) detalle.push('Patente: ' + c.patente);
-  detalle.push('Importe: ' + pesosInforme_(Number(c.total) || 0));
-  var inicio = c.reenviar
-    ? 'Se reenvía la documentación de la siguiente factura, con la orden de reparación o repuestos firmada por el cliente:'
-    : 'Se envía para su liquidación la siguiente factura, con la orden de reparación o repuestos firmada por el cliente:';
-  var razon = compania ? (compania.razonSocial || compania.nombre) : '';
-  return {
-    asunto: (c.reenviar ? 'Reenvío de documentación · ' : '') + partes.join(' · ') + (razon ? ' · ' + razon : ''),
-    texto: 'Buenos días:\n\n' + inicio + '\n\n' + detalle.join('\n') + '\n\nQuedamos a disposición por cualquier consulta.\nSaludos,\nCobranzas Seguros',
+  var valores = {
+    '{factura}': c.tipo + ' E ' + Number(c.puntoVenta) + '-' + Number(c.numero),
+    '{siniestro}': c.siniestro || '',
+    '{patente}': c.patente || '',
+    '{importe}': pesosInforme_(Number(c.total) || 0),
+    '{compania}': compania ? (compania.razonSocial || compania.nombre || '') : '',
+    '{envio}': c.reenviar ? 'Se reenvía la documentación de' : 'Se envía para su liquidación',
   };
+  var claves = Object.keys(valores);
+  var vacio = function (t) { return claves.some(function (k) { return !valores[k] && t.indexOf(k) >= 0; }); };
+  var poner = function (t) { return claves.reduce(function (r, k) { return r.split(k).join(valores[k]); }, t); };
+  var asunto = (String(config_('mailPresentacionAsunto') || '').trim() || ASUNTO_PRESENTACION_).split(' · ').filter(function (x) { return !vacio(x); }).map(poner).join(' · ');
+  var texto = (String(config_('mailPresentacionTexto') || '').trim() || TEXTO_PRESENTACION_).split('\n').filter(function (x) { return !vacio(x); }).map(poner).join('\n');
+  return { asunto: (c.reenviar ? 'Reenvío de documentación · ' : '') + asunto, texto: texto };
 }
 
 /**
@@ -1850,6 +1855,11 @@ function guardarAjustes(a) {
       textoAvisoApoyo: a.textos ? String(a.textos.apoyo || '') : String(config_('textoAvisoApoyo') || ''),
       textoAvisoCritica: a.textos ? String(a.textos.critica || '') : String(config_('textoAvisoCritica') || ''),
     };
+    // El mail con el que se presenta cada factura a la compañía
+    if (a.plantillaPresentacion) {
+      valores.mailPresentacionAsunto = String(a.plantillaPresentacion.asunto || '');
+      valores.mailPresentacionTexto = String(a.plantillaPresentacion.texto || '');
+    }
     // Informe semanal (PDF por mail los viernes)
     if (a.informe) {
       valores.informeActivo = a.informe.activo ? 'SI' : 'NO';

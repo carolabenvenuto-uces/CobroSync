@@ -68,7 +68,7 @@ const MENUS: Record<Rol, { titulo: string; items: ItemMenu[] }[]> = {
     },
     { titulo: 'Detalle', items: [{ ruta: '/app/control-diario', etiqueta: 'Detalle de facturas', icono: FileText }] },
   ],
-  // Cobranzas: 8 lugares. Lo que antes eran pantallas sueltas ahora son solapas (ver Solapas.tsx)
+  // Cobranzas: 9 lugares. Lo que antes eran pantallas sueltas ahora son solapas (ver Solapas.tsx)
   auditoria: [
     {
       titulo: '',
@@ -78,6 +78,8 @@ const MENUS: Record<Rol, { titulo: string; items: ItemMenu[] }[]> = {
         { ruta: '/app/revisar', etiqueta: 'Revisar', icono: FileCheck, contador: 'revisar' },
         { ruta: '/app/presentar', etiqueta: 'Presentar', icono: Send, contador: 'presentar' },
         { ruta: '/app/pendientes', etiqueta: 'Seguimiento', icono: Megaphone, contador: 'pendientes' },
+        // Mails, enlaces y acceso a la plataforma de cada compañía (los cambia cualquiera de Cobranzas)
+        { ruta: '/app/datos-companias', etiqueta: 'Compañías', icono: Building2 },
         // Solo si la persona de Cobranzas tiene una sucursal propia en Usuarios (ellas escanean lo suyo)
         { ruta: '/app/mi-sucursal', etiqueta: 'Mi sucursal', icono: Store, soloConSucursalPropia: true },
         { ruta: '/app/resumen', etiqueta: 'Informes', icono: BarChart3 },

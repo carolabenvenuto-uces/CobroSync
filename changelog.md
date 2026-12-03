@@ -11,6 +11,11 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.21.0] - 2026-12-03
+- Nueva pantalla **Compañías** en el menú de Cobranzas: cada compañía con su plataforma, acceso (usuario y contraseña, para ver y copiar), mails para presentar y para reclamos. Cualquiera de Cobranzas cambia los mails, los enlaces y el acceso; el resto de la ficha sigue solo en Ajustes → Compañías.
+- **Presentar** más limpio: solo por dónde se presenta cada compañía (abrir la plataforma o sus mails). Sin mails de reclamo, sin acceso y sin editar contactos (eso está en Compañías).
+- **Seguimiento → Compañías**: al elegir facturas de una compañía, se ve a qué mails se reclama.
+
 ## [0.20.2] - 2026-12-03
 - Ajustes → Planilla: **"Última lectura"** con la hora de Argentina (antes mostraba la hora UTC, 3 horas más) y también se actualiza con la lectura automática de cada hora, no solo con el botón.
 

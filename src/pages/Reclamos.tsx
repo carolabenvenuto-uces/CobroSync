@@ -18,6 +18,7 @@ import {
 } from '../domain/reclamos'
 import type { Comprobante, Reclamo, RespuestaReclamo } from '../domain/tipos'
 import { destinoDe } from '../domain/canal'
+import { separarLista } from '../lib/listas'
 import { diffDias } from '../lib/fechas'
 import { plazosActuales } from '../domain/plazos'
 import { descargarExcel, fechaExcel } from '../lib/exportar'
@@ -281,6 +282,16 @@ export default function Reclamos() {
             <strong>{seleccion.length}</strong> elegidas · <strong>{formatoPesos(seleccion.reduce((t, x) => t + x.c.total, 0))}</strong>
             {companiasElegidas.length > 1 && <span className="text-slate-500"> · {companiasElegidas.length} compañías</span>}
           </span>
+          {/* A quién se reclama (una sola compañía): sus mails de reclamo, de la ficha en Compañías */}
+          {companiasElegidas.length === 1 && (() => {
+            const contacto = destino(seleccion[0].c).contacto
+            const mails = separarLista(contacto?.emailReclamos || contacto?.email)
+            return (
+              <span className="text-xs text-slate-500">
+                Reclamos a: {mails.length ? <strong className="text-noche">{mails.join(', ')}</strong> : <span className="text-amber-700">sin mails cargados (Compañías)</span>}
+              </span>
+            )
+          })()}
           {mensaje && <span className="text-sm text-teal-800">{mensaje}</span>}
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <button type="button" onClick={armarMail} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold">

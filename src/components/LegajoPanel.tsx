@@ -388,7 +388,11 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
   }
   // Quién sube documentos: la sucursal, y Cobranzas cuando la factura es de su propia sucursal
   // (ellas mismas escanean). Lo que sube una persona de Cobranzas lo aprueba otra.
-  const subeDocs = rol === 'sucursal' || (rol === 'auditoria' && !!sucursalPropia && normalizarSucursal(c.sucursal) === normalizarSucursal(sucursalPropia))
+  const subeDocs =
+    rol === 'sucursal' ||
+    (rol === 'auditoria' && !!sucursalPropia && normalizarSucursal(c.sucursal) === normalizarSucursal(sucursalPropia)) ||
+    // Las que presenta la sucursal (RDA): Cobranzas también puede subir el PDF si la sucursal no puede
+    (rol === 'auditoria' && laPresentaLaSucursal(c.aseguradoraId))
   // Lo que escaneó una persona de Cobranzas lo aprueba otra; la administradora sí puede aprobar lo suyo
   const lohizoYo = (d: Documento) => rol === 'auditoria' && loSubioQuienRevisa(d, usuario, administradora)
   const paraRevisar = rol === 'auditoria' ? paraRevisarDe(c, usuario, administradora) : []
@@ -574,12 +578,15 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
           {/* La presenta la sucursal (RDA): en vez de documentación, cuándo se presentó */}
           <PresentaLaSucursal c={c} />
 
-          {/* Documentación: tres cosas para tildar (no en las que presenta la sucursal) */}
-          {((c.tipo === 'FC' && !laPresentaLaSucursal(c.aseguradoraId)) || esNc) && (
+          {/* Documentación: tres cosas para tildar (en las que presenta la sucursal, opcional) */}
+          {(c.tipo === 'FC' || esNc) && (
             <section>
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div>
-                  <h3 className="font-bold">{esNc ? 'PDF de la nota de crédito' : 'Documentación'}</h3>
+                  <h3 className="font-bold">
+                    {esNc ? 'PDF de la nota de crédito' : 'Documentación'}
+                    {!esNc && laPresentaLaSucursal(c.aseguradoraId) && <span className="ml-1 text-xs font-normal text-slate-500">(opcional)</span>}
+                  </h3>
                   {subeDocs && abierta && (
                     <p className="text-[11px] text-slate-500">
                       PDF con el número de factura y el siniestro:{' '}

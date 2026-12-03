@@ -108,7 +108,8 @@ export function calcularSemaforo(c: Comprobante, fechaCorte: string): ResultadoS
 
   // Facturas anteriores a CobroSync: no se pide documentación (está en el Drive de la empresa).
   // Si ya se presentaron, siguen por presentación y cobro como cualquier otra.
-  const documentos = documentosDelLegajo(c.documentos)
+  // (en las que presenta la sucursal, la documentación es opcional: no frena nada)
+  const documentos = laPresentaLaSucursal(c.aseguradoraId) ? [] : documentosDelLegajo(c.documentos)
   const conProblemas = documentos.filter((d) => d.estado === 'observado')
   const faltantes = documentos.filter((d) => d.estado === 'faltante')
   const paraRevisar = documentos.filter((d) => d.estado === 'en_revision')

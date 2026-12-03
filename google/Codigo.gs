@@ -295,6 +295,27 @@ function guardarAccesoPlataforma(id, usuarioPlataforma, clavePlataforma) {
   });
 }
 
+/**
+ * Mails para presentar y para reclamos, y enlaces a la plataforma de una compañía: los cambia cualquiera
+ * de Cobranzas desde Presentar (el resto de la ficha, solo la administradora en Ajustes).
+ */
+function guardarContactosCompania(id, campos) {
+  var usuario = usuarioActual_();
+  if (usuario.rol !== 'auditoria') throw new Error('Solo Cobranzas cambia los contactos de una compañía.');
+  return conBloqueo_(function () {
+    var hoja = hoja_(HOJAS.aseguradoras);
+    agregarColumnasNuevas_(hoja, HOJAS.aseguradoras);
+    var fila = buscarFila_(hoja, id);
+    if (!fila) throw new Error('No encuentro la compañía.');
+    var a = filaAObjeto_(HOJAS.aseguradoras, hoja.getRange(fila, 1, 1, HOJAS.aseguradoras.columnas.length).getValues()[0]);
+    ['email', 'emailReclamos', 'portalUrl'].forEach(function (k) {
+      if (campos && k in campos) a[k] = String(campos[k] || '').trim();
+    });
+    escribirFila_(hoja, HOJAS.aseguradoras, fila, a);
+    return { email: a.email || '', emailReclamos: a.emailReclamos || '', portalUrl: a.portalUrl || '' };
+  });
+}
+
 function obtenerDatosSinControl_(usuarioYa, sinComprobantes) {
   var t = Date.now();
   var usuario = usuarioYa || usuarioActual_();

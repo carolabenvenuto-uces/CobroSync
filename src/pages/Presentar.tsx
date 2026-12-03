@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, CalendarCheck, Check, ChevronRight, Copy, Download, ExternalLink, Eye, EyeOff, Mail, MonitorUp, Search, X } from 'lucide-react'
 import { EtiquetaMipyme } from '../components/ui/Badges'
@@ -9,7 +8,8 @@ import { atendidaPorOtra } from '../domain/pedidos'
 import { esMipyme } from '../domain/plazos'
 import { calcularSemaforo } from '../domain/semaforo'
 import type { Aseguradora, Comprobante } from '../domain/tipos'
-import { descargarDocumentosDeGoogle, guardarAccesoEnGoogle } from '../services/google'
+import { descargarDocumentosDeGoogle, guardarAccesoEnGoogle, guardarContactosEnGoogle } from '../services/google'
+import { ListaEditable } from '../components/ListaEditable'
 import { NOMBRE_VIA, plataformaDe, viaDe, type Via } from '../domain/canal'
 import { diffDias, sumarDias } from '../lib/fechas'
 import { completarEnlace, separarLista } from '../lib/listas'
@@ -366,8 +366,35 @@ export default function Presentar() {
  * Los mails y enlaces de la compañía, a mano para presentar (y para reclamar). Se cambian en
  * Ajustes → Compañías; acá solo se usan: abrir la plataforma, copiar un mail o escribirle.
  */
+/** Cualquiera de Cobranzas cambia mails y enlaces acá mismo (el resto de la ficha, en Ajustes → Compañías). */
+function EditarContactos({ a, onListo }: { a: Aseguradora; onListo: () => void }) {
+  const { fuente, datos, actualizarAseguradoras } = useApp()
+  const [error, setError] = useState('')
+  async function guardar(campos: { email?: string; emailReclamos?: string; portalUrl?: string }) {
+    setError('')
+    try {
+      const r = fuente.tipo === 'google' ? await guardarContactosEnGoogle(a.id, campos) : campos
+      actualizarAseguradoras((datos?.aseguradoras ?? []).map((x) => (x.id === a.id ? { ...x, ...r } : x)))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+  return (
+    <div className="mt-2 space-y-3 rounded-lg border border-slate-200 bg-white p-3">
+      <ListaEditable titulo="Enlaces a la plataforma" valor={a.portalUrl} tipo="enlace" ejemplo="https://portal.compania.com" onCambiar={(v) => void guardar({ portalUrl: v })} />
+      <ListaEditable titulo="Mails para presentar" valor={a.email} tipo="mail" ejemplo="facturacion@compania.com" onCambiar={(v) => void guardar({ email: v })} />
+      <ListaEditable titulo="Mails para reclamos" valor={a.emailReclamos} tipo="mail" ejemplo="cobranzas@compania.com" onCambiar={(v) => void guardar({ emailReclamos: v })} />
+      {error && <p className="text-xs font-semibold text-red-800">{error}</p>}
+      <button type="button" onClick={onListo} className="rounded-md bg-marca px-2.5 py-1 text-xs font-semibold text-white hover:bg-marca-oscuro">
+        Listo
+      </button>
+    </div>
+  )
+}
+
 function ContactosCompania({ a, via }: { a: Aseguradora; via: Via }) {
-  const { administradora } = useApp()
+  const { rol } = useApp()
+  const [editando, setEditando] = useState(false)
   const [copiado, setCopiado] = useState<string | null>(null)
   const copiar = async (texto: string) => {
     try {
@@ -417,9 +444,14 @@ function ContactosCompania({ a, via }: { a: Aseguradora; via: Via }) {
           {reclamos.map(chipMail)}
         </div>
       )}
-      {administradora && <Link to="/app/companias" className="inline-block text-[11px] text-slate-400 hover:text-marca hover:underline">
-        Sumar o cambiar mails y enlaces (Ajustes → Compañías)
-      </Link>}
+      {rol === 'auditoria' &&
+        (editando ? (
+          <EditarContactos a={a} onListo={() => setEditando(false)} />
+        ) : (
+          <button type="button" onClick={() => setEditando(true)} className="inline-block text-[11px] text-slate-400 hover:text-marca hover:underline">
+            Sumar o cambiar mails y enlaces
+          </button>
+        ))}
     </div>
   )
 }

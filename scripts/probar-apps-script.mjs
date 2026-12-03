@@ -897,6 +897,17 @@ prueba('RDA: la sucursal marca la presentación solo en las compañías que pres
   como('auditoria@svaauto.com.ar')
   gs('guardarAseguradoras', [{ id: rda.aseguradoraId, presentaSucursal: false }], true, true)
 })
+prueba('cualquiera de Cobranzas cambia mails y enlaces de una compañía (y nada más)', () => {
+  fila('Usuarios', ['meli2@svaauto.com.ar', 'Meli', 'Cobranzas', ''])
+  como('meli2@svaauto.com.ar')
+  const a = gs('obtenerDatos').datos.aseguradoras[0]
+  const r = gs('guardarContactosCompania', a.id, { email: 'a@cia.com, b@cia.com', portalUrl: 'https://portal.cia.com', nombre: 'OTRO', plazoPagoDias: 1 })
+  esperar(r.email === 'a@cia.com, b@cia.com' && r.portalUrl === 'https://portal.cia.com', JSON.stringify(r))
+  const ahora = gs('obtenerDatos').datos.aseguradoras.find((x) => x.id === a.id)
+  esperar(ahora.nombre === a.nombre && ahora.plazoPagoDias === a.plazoPagoDias, 'cambió otros datos de la ficha')
+  como('rocamora@svaauto.com.ar')
+  falla(() => gs('guardarContactosCompania', a.id, { email: 'x@y.com' }), 'Solo Cobranzas')
+})
 prueba('con una Administradora en Usuarios, Ajustes, compañías y planilla son solo suyos', () => {
   fila('Usuarios', ['desarrolladora@svaauto.com.ar', 'Carola', 'Administradora', 'Rocamora'])
   como('desarrolladora@svaauto.com.ar')

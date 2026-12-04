@@ -1,4 +1,4 @@
-import { documentosDelLegajo, NOMBRE_DOCUMENTO } from './semaforo'
+import { documentosDelLegajo, NOMBRE_DOCUMENTO, OTRO_MOTIVO } from './semaforo'
 import type { Comprobante, Documento, TipoDocumento } from './tipos'
 import { limpiarSiniestro } from './siniestros'
 import { formatoComprobante } from '../lib/formato'
@@ -54,15 +54,25 @@ export function aprobar(c: Comprobante, tipos: TipoDocumento[], hoy: string): Ca
   }
 }
 
-export function observar(c: Comprobante, tipo: TipoDocumento, motivo: string): CambioDeRevision {
+export function observar(c: Comprobante, tipo: TipoDocumento, motivoElegido: string, comentario = ''): CambioDeRevision {
+  const nota = comentario.trim().replace(/\s+/g, ' ')
+  // "Otro motivo": el motivo es lo que se escribió
+  const otro = motivoElegido === OTRO_MOTIVO
+  const motivo = otro ? nota : nota ? `${motivoElegido}: ${nota}` : motivoElegido
+  const doc = nombreDocumento(c, tipo).toLowerCase()
+  const texto = otro
+    ? `Observado: ${doc}. ${conPunto(nota)} Por favor, volver a subir.`
+    : `Observado: ${doc} (${motivoElegido.toLowerCase()}).${nota ? ` ${conPunto(nota)}` : ''} Por favor, volver a subir.`
   return {
     campos: {
       documentos: documentosDe(c).map((d): Documento => (d.tipo === tipo ? { ...d, estado: 'observado', motivo } : d)),
       fechaAprobacion: null,
     },
-    evento: { tipo: 'rechazo', texto: `Observado: ${nombreDocumento(c, tipo).toLowerCase()} (${motivo.toLowerCase()}). Por favor, volver a subir.` },
+    evento: { tipo: 'rechazo', texto },
   }
 }
+
+const conPunto = (t: string) => (/[.!?]$/.test(t) ? t : `${t}.`)
 
 /** El link para ver el PDF adentro de la página (con Drive, la vista previa). */
 export function linkVistaPrevia(url: string): string {

@@ -7,6 +7,7 @@ import { Backups } from '../components/Backups'
 import { NombresDePdf } from '../components/NombresDePdf'
 import type { Plazos } from '../domain/plazos'
 import { esperaALaSucursal } from '../domain/sucursales'
+import { formatoPesos } from '../lib/formato'
 import { useAjustes } from './ajustes/useAjustes'
 
 /**

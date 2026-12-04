@@ -1828,7 +1828,8 @@ function htmlInformeSemanal_(d) {
   // Proyección: lo vencido de meses anteriores (se arrastra) y lo que vence en el mes, por semana
   var delMesTotal = d.porVencimiento.reduce(function (a, b) { return a + b; }, 0);
   var cab = function (t, sub) { return '<td bgcolor="' + claro + '" style="' + celda + 'background-color:' + claro + ';text-align:center;font-weight:bold;">' + t + (sub ? '<br><span style="font-weight:normal;color:#444;font-size:12px;">' + sub + '</span>' : '') + '</td>'; };
-  var proyeccion = '<table style="border-collapse:collapse;width:100%;font-size:13px;">' +
+  // Más abajo, separada de los otros cuadros
+  var proyeccion = '<table style="border-collapse:collapse;width:100%;font-size:13px;margin-top:26px;">' +
     titulo('Proyección de cobro según vencimiento de facturas (' + nombreMes + ')', 7) +
     '<tr>' + cab('Vencido de meses anteriores', 'se viene arrastrando') + semanas.map(function (x, i) { return cab('Semana ' + (i + 1), x); }).join('') + cab('Vence en ' + nombreMes) + cab('Total a cobrar') + '</tr>' +
     '<tr><td style="' + num + '">' + pesosInforme_(d.vencidoAnterior) + '</td>' + d.porVencimiento.map(function (v) { return '<td style="' + num + '">' + pesosInforme_(v) + '</td>'; }).join('') +
@@ -1956,9 +1957,78 @@ function htmlPendientesSucursales_(lista, hoy) {
         }).join('') +
         '<tr>' + tot('Total') + tot(totalCant, true) + tot(pesosInforme_(totalImp), true) + '</tr>' +
         '</table>' +
-        '<p style="color:#555;font-size:11px;margin:6px 0 0;">Facturas de las que la sucursal tiene que enviar documentación o responder un rechazo o pedido de Cobranzas.</p>'
+        '<p style="color:#555;font-size:11px;margin:6px 0 0;">Facturas de las que la sucursal tiene que enviar documentación o responder un rechazo o pedido de Cobranzas.</p>' +
+        '<p style="margin:14px 0 0;font-size:13px;"><b>Detalle de las facturas:</b> en el Excel adjunto, una solapa por sucursal.</p>'
       : '<p>No hay nada pendiente de las sucursales.</p>') +
     '</body></html>';
+}
+
+/**
+ * Un .xlsx armado a mano (es un zip de XML), sin pedir permisos nuevos: cada hoja con su encabezado
+ * en negrita sobre lila. hojas: [{ nombre, filas: [[texto o número, …], …] }] (la primera fila es el encabezado).
+ */
+function xlsx_(hojas, nombreArchivo) {
+  var esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+  var col = function (i) { var s = ''; i++; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  var usados = {};
+  var nombres = hojas.map(function (h) {
+    var n = String(h.nombre).replace(/[\[\]:*?\/\\]/g, ' ').slice(0, 31) || 'Hoja';
+    var base = n, k = 2;
+    while (usados[n.toLowerCase()]) n = base.slice(0, 28) + ' ' + k++;
+    usados[n.toLowerCase()] = true;
+    return n;
+  });
+  var hoja = function (h) {
+    var anchos = (h.filas[0] || []).map(function (_, j) {
+      return Math.min(60, Math.max.apply(null, h.filas.map(function (f) { return String(f[j] === undefined || f[j] === null ? '' : f[j]).length; })) + 2);
+    });
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+      '<cols>' + anchos.map(function (w, j) { return '<col min="' + (j + 1) + '" max="' + (j + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols><sheetData>' +
+      h.filas.map(function (f, i) {
+        return '<row r="' + (i + 1) + '">' + f.map(function (v, j) {
+          var ref = col(j) + (i + 1);
+          var estilo = i === 0 ? ' s="1"' : typeof v === 'number' ? ' s="2"' : '';
+          if (typeof v === 'number' && i > 0) return '<c r="' + ref + '"' + estilo + '><v>' + v + '</v></c>';
+          return '<c r="' + ref + '"' + estilo + ' t="inlineStr"><is><t>' + esc(v === null || v === undefined ? '' : v) + '</t></is></c>';
+        }).join('') + '</row>';
+      }).join('') + '</sheetData></worksheet>';
+  };
+  var archivos = [
+    ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+      nombres.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') + '</Types>'],
+    ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+      nombres.map(function (n, i) { return '<sheet name="' + esc(n) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets></workbook>'],
+    ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      nombres.map(function (_, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') +
+      '<Relationship Id="rId' + (nombres.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+    ['xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts>' +
+      '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>' +
+      '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF5B4FC7"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+      '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+      '<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
+  ].concat(hojas.map(function (h, i) { return ['xl/worksheets/sheet' + (i + 1) + '.xml', hoja(h)]; }));
+  var blob = Utilities.zip(archivos.map(function (a) { return Utilities.newBlob(a[1], 'application/xml', a[0]); }), nombreArchivo);
+  return blob.setContentType ? blob.setContentType('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') : blob;
+}
+
+/** El detalle de lo pendiente de las sucursales, en Excel: una solapa por sucursal (va junto con el PDF). */
+function excelPendientesSucursales_() {
+  var hoy = hoy_();
+  var lista = datosPendientesSucursales_(hoy);
+  if (!lista.length) return null;
+  var fecha = function (f) { return String(f || '').split('-').reverse().join('/'); };
+  var hojas = lista.map(function (s) {
+    var filas = [['Factura', 'Compañía', 'Siniestro / OT', 'Fecha', 'Días', 'Total', 'Qué necesitamos', 'Fuera de plazo']];
+    s.rechazo.forEach(function (f) { filas.push([f.numero, f.compania, f.siniestro, fecha(f.fecha), f.dias, f.total, 'Rechazo: ' + f.motivo, '']); });
+    s.documentacion.forEach(function (f) {
+      var m = String(f.motivo);
+      filas.push([f.numero, f.compania, f.siniestro, fecha(f.fecha), f.dias, f.total, m.charAt(0).toUpperCase() + m.slice(1) + (f.compromiso ? ' · fecha estimada ' + fecha(f.compromiso) : ''), f.atrasada ? 'Sí' : '']);
+    });
+    return { nombre: s.sucursal, filas: filas };
+  });
+  return xlsx_(hojas, 'Detalle pendiente de las sucursales ' + hoy + '.xlsx');
 }
 
 function pdfPendientesSucursales_() {
@@ -1972,8 +2042,9 @@ function pdfPendientesSucursales_() {
 function bajarInformeSemanal(cual) {
   var u = usuarioActual_();
   if (u.rol === 'sucursal') throw new Error('El informe semanal es para Cobranzas y Gerencia.');
-  var blob = cual === 'sucursales' ? pdfPendientesSucursales_() : pdfInformeSemanal_();
-  return { nombre: blob.getName(), b64: Utilities.base64Encode(blob.getBytes()) };
+  var blob = cual === 'detalle' ? excelPendientesSucursales_() : cual === 'sucursales' ? pdfPendientesSucursales_() : pdfInformeSemanal_();
+  if (!blob) throw new Error('No hay nada pendiente de las sucursales.');
+  return { nombre: blob.getName(), b64: Utilities.base64Encode(blob.getBytes()), tipo: cual === 'detalle' ? 'xlsx' : 'pdf' };
 }
 
 /** Manda el informe con el PDF adjunto: a quien lo pide (prueba) o a los destinatarios de Ajustes. */
@@ -1986,7 +2057,7 @@ function enviarInformeSemanal(prueba) {
     to: para,
     subject: String(config_('informeAsunto') || 'Informe Semanal del Sector Seguros'),
     body: String(config_('informeTexto') || 'Estimados,\n\nLes envío adjunto el informe semanal del sector Seguros, con los movimientos de la facturación del año: lo facturado, lo cobrado y lo pendiente (presentado y sin presentar), el ingreso total a los bancos y la proyección de cobros del mes según el vencimiento de las facturas.\n\nTambién adjunto el detalle de lo pendiente de cada sucursal: documentación faltante y rechazos o pedidos sin responder.\n\nQuedo a disposición por cualquier consulta o aclaración que puedan necesitar.\n\nAtentamente,\nCobranzas Seguros'),
-    attachments: [blob, pdfPendientesSucursales_()],
+    attachments: [blob, pdfPendientesSucursales_()].concat((function () { var x = excelPendientesSucursales_(); return x ? [x] : []; })()),
     name: 'Cobranzas Seguros',
   });
   if (!prueba) {

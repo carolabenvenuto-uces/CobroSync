@@ -986,6 +986,10 @@ prueba('pendiente de las sucursales: documentación y rechazos o pedidos sin res
   esperar(lista.some((s) => s.documentacion.length > 0), 'no encontró facturas sin documentación')
   const html = vm.runInContext("htmlPendientesSucursales_(datosPendientesSucursales_('2026-12-03'), '2026-12-03')", contexto)
   esperar(html.includes('Pendiente de las sucursales') && html.includes('Facturas pendientes') && html.includes('Importe'), 'el PDF no tiene las partes')
+  // El detalle va en un Excel aparte, una solapa por sucursal
+  const excel = vm.runInContext('excelPendientesSucursales_()', contexto)
+  const partes = JSON.parse(excel.getBytes().toString())
+  esperar(partes.includes('xl/workbook.xml') && partes.includes('xl/worksheets/sheet1.xml') && /\.xlsx$/.test(excel.nombre), JSON.stringify(partes))
 })
 prueba('el PDF en espera que une Cobranzas queda de quien lo subió (y Cobranzas lo puede aprobar)', () => {
   fila('Usuarios', ['meli3@svaauto.com.ar', 'Meli Tres', 'Cobranzas', ''])

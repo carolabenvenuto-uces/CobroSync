@@ -3,7 +3,7 @@
  *
  * Regla acordada:
  *  - La sucursal tiene su plazo desde la emisión (10 días; 5 si es MiPyME, ver plazos.ts).
- *  - Pasado el plazo: atrasado → va en el resumen de los lunes al gerente de la sucursal.
+ *  - Pasado el plazo: atrasado → va en el resumen de los viernes al gerente de la sucursal.
  *  - Crítico (21 días; 12 si es MiPyME) → se avisa además a la gerencia general.
  */
 import { diffDias, enMes, anioDe } from '../lib/fechas'

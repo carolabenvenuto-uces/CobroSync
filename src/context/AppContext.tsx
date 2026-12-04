@@ -120,7 +120,7 @@ export function agruparGerencia(lista: Notificacion[], nombresCompanias: Record<
         : n.clase === 'escalar'
           ? textoAviso('apoyo', { compania, cantidad: cant })
           : n.clase === 'plazo'
-            ? `${cant} facturas pasaron el plazo sin legajo completo: se incluyen en el resumen del lunes para el gerente de la sucursal.`
+            ? `${cant} facturas pasaron el plazo sin legajo completo: se incluyen en el resumen del viernes para el gerente de la sucursal.`
             : n.clase === 'gerencia_general'
               ? `${cant} facturas pasaron los ${plazosActuales().criticaComun} días sin legajo completo: se avisó a la gerencia general.`
               : `Documentación subida en ${cant} facturas. Quedan para revisar en Control diario.`

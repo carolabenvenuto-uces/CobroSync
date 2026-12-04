@@ -11,6 +11,11 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.26.0] - 2026-12-04
+- Los avisos por mail a los gerentes y a Gerencia General salen los **viernes** desde las 8 (antes, los lunes). Salen con la lectura de cada hora, una sola vez por viernes.
+- Compañías (Ajustes y Cobranzas) y Presentar ordenan las compañías de la A a la Z.
+- Presentar → **Descargar documentos** baja cada PDF por separado, sin .zip. Opción nueva **En un solo PDF**: un PDF por factura con la factura y la orden juntas (por ejemplo, "21-20893 FC OR.pdf").
+
 ## [0.25.0] - 2026-12-04
 - Ajustes tiene una solapa nueva, **Correos**, con tarjetas para elegir qué mail cambiar: presentación a las compañías, avisos de los lunes (con los textos para Gerencia), informe semanal y soporte técnico. Cada tarjeta dice si ese envío está activo o apagado. En **Plazos** quedan los plazos, las facturas MiPyME, los nombres de los PDF y las copias.
 - El botón **Guardar** está en una barra abajo, siempre a la vista. Avisa en naranja si hay cambios sin guardar y permite descartarlos. Lo cambiado en una solapa no se pierde al pasar a la otra: se guarda todo junto.

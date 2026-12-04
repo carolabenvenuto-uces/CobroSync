@@ -405,7 +405,7 @@ const SECCIONES: Seccion[] = [
             <strong>Pedido de apoyo:</strong> compañías que no respondieron 3 reclamos de facturas vencidas.
           </li>
           <li>
-            <strong>Mail de los lunes:</strong> un resumen de lo anterior. Si no hay nada pendiente, no se envía.
+            <strong>Mail de los viernes:</strong> un resumen de lo anterior. Si no hay nada pendiente, no se envía.
           </li>
         </ul>
       )
@@ -437,7 +437,7 @@ const SECCIONES: Seccion[] = [
             <Pantalla>Presentar</Pantalla>: una fila por compañía con lo aprobado y su vía (mail, plataforma o las dos), tal como está
             definida en Ajustes → Compañías. Si una compañía recibe por las dos y se sabe por el siniestro (por ejemplo, los que empiezan
             con 2 por mail y con 3 por plataforma), aparece dividida en dos filas. Al abrirla: elegir las facturas,{' '}
-            <strong>descargar todos los documentos en un .zip</strong> (cada PDF con el número de factura en el nombre), armar los mails{' '}
+            <strong>descargar los documentos</strong> (cada PDF por separado, con el número de factura en el nombre, o con «En un solo PDF» la factura y la orden juntas), armar los mails{' '}
             (<strong>uno por factura</strong>, con la factura, el siniestro y la patente en el asunto) o abrir la plataforma, y marcarlas
             como presentadas. Vuelven acá las que la compañía pidió reenviar.
           </li>
@@ -450,7 +450,7 @@ const SECCIONES: Seccion[] = [
           <li>
             <Pantalla>Seguimiento</Pantalla>, solapa <strong>Sucursales</strong>: la documentación que falta. Y en <strong>Pedidos</strong>: lo que se les pidió (errores de factura, refacturaciones, notas de crédito sin
             avisar), con los días de espera. Lo respondido queda para revisar y dar por resuelto. Los pedidos sin responder también salen
-            en el mail de los lunes de cada sucursal.
+            en el mail de los viernes de cada sucursal.
           </li>
           <li>
             <Pantalla>Informes</Pantalla> reúne el Resumen, el control por sucursal, los saldos y el impacto económico.

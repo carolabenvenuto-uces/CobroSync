@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, CalendarCheck, Check, ChevronRight, Copy, Download, ExternalLink, Mail, MonitorUp, Search, X } from 'lucide-react'
+import { ArrowLeft, CalendarCheck, Check, ChevronRight, Copy, Download, ExternalLink, Files, Mail, MonitorUp, Search, X } from 'lucide-react'
 import { EtiquetaMipyme } from '../components/ui/Badges'
 import { EncabezadoPagina } from '../components/ui/Card'
 import { claseSelect } from '../components/ui/Estados'
@@ -8,6 +8,7 @@ import { atendidaPorOtra } from '../domain/pedidos'
 import { esMipyme } from '../domain/plazos'
 import { calcularSemaforo } from '../domain/semaforo'
 import type { Aseguradora, Comprobante } from '../domain/tipos'
+import { unirPdf } from '../lib/unirPdf'
 import { descargarDocumentosDeGoogle, presentarPorMailEnGoogle } from '../services/google'
 import { armarMailPresentacion } from '../domain/mailPresentacion'
 import { NOMBRE_VIA, plataformaDe, viaDe, type Via } from '../domain/canal'
@@ -66,7 +67,8 @@ export default function Presentar() {
     }
     return [...m.entries()]
       .map(([id, g]) => ({ ...g, id, dividida: (g.plataforma ?? g.a)?.canal === 'ambas', lista: g.lista.sort((x, y) => x.fecha.localeCompare(y.fecha)) }))
-      .sort((x, y) => y.lista.length - x.lista.length)
+      // De la A a la Z (las de otra plataforma, por el nombre de esa plataforma); la misma compañía dividida, mail antes que plataforma
+      .sort((x, y) => ((x.plataforma ?? x.a)?.nombre ?? '').localeCompare((y.plataforma ?? y.a)?.nombre ?? '', 'es', { sensitivity: 'base' }) || x.via.localeCompare(y.via))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visibles, aseguradoras])
 
@@ -112,8 +114,9 @@ export default function Presentar() {
     setMails({ a, via, lista, plataforma })
   }
 
-  // Todos los PDF de las facturas elegidas, en un solo .zip, con el número de factura en cada nombre
-  async function descargar(id: string, a: Aseguradora | undefined, via: Via, lista: Comprobante[], plataforma?: Aseguradora) {
+  // Todos los PDF de las facturas elegidas, cada uno por separado, con el número de factura en cada nombre
+  // juntos: la factura y la orden de cada factura en un solo PDF (opcional)
+  async function descargar(id: string, a: Aseguradora | undefined, via: Via, lista: Comprobante[], plataforma?: Aseguradora, juntos = false) {
     tomarlas(lista)
     if (fuente.tipo !== 'google') {
       setMensaje({ texto: 'La descarga de los documentos funciona en la versión conectada a la cuenta de la empresa.', error: true })
@@ -122,16 +125,43 @@ export default function Presentar() {
     setDescargando(id)
     try {
       const r = await descargarDocumentosDeGoogle(lista.map((c) => c.id), `${a?.nombre ?? 'compania'}${plataforma ? ` ${plataforma.nombre}` : a?.canal === 'ambas' ? ` ${{ mail: 'mail', portal: 'plataforma', ambas: 'mail y plataforma' }[via]}` : ''} ${hoy}`)
-      const bytes = Uint8Array.from(atob(r.base64), (ch) => ch.charCodeAt(0))
-      const url = URL.createObjectURL(new Blob([bytes], { type: r.tipo ?? 'application/zip' }))
-      const enlace = document.createElement('a')
-      enlace.href = url
-      enlace.download = r.nombre
-      document.body.appendChild(enlace)
-      enlace.click()
-      enlace.remove()
-      setTimeout(() => URL.revokeObjectURL(url), 1000)
-      setMensaje({ texto: `Descargado: ${r.cantidad} ${r.cantidad === 1 ? 'documento' : 'documentos'}${r.faltan ? ` · ${r.faltan} sin archivo` : ''}.`, error: r.faltan > 0 })
+      const aBytes = (b64: string) => Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0))
+      let paraBajar: { nombre: string; bytes: Uint8Array }[] = r.archivos.map((x) => ({ nombre: x.nombre, bytes: aBytes(x.base64) }))
+      let noSeUnieron = 0
+      if (juntos) {
+        paraBajar = []
+        const porFactura = new Map<string, typeof r.archivos>()
+        for (const x of r.archivos) porFactura.set(x.comprobante, [...(porFactura.get(x.comprobante) ?? []), x])
+        for (const grupo of porFactura.values()) {
+          if (grupo.length === 1) {
+            paraBajar.push({ nombre: grupo[0].nombre, bytes: aBytes(grupo[0].base64) })
+            continue
+          }
+          try {
+            paraBajar.push({ nombre: grupo[0].juntos, bytes: await unirPdf(grupo.map((x) => aBytes(x.base64))) })
+          } catch {
+            // un PDF que no se puede abrir (por ejemplo, protegido): se bajan por separado
+            noSeUnieron++
+            for (const x of grupo) paraBajar.push({ nombre: x.nombre, bytes: aBytes(x.base64) })
+          }
+        }
+      }
+      for (const [i, archivo] of paraBajar.entries()) {
+        // de a uno, con una pausa: el navegador no corta las descargas seguidas
+        if (i > 0) await new Promise((listo) => setTimeout(listo, 400))
+        const url = URL.createObjectURL(new Blob([archivo.bytes as BlobPart], { type: 'application/pdf' }))
+        const enlace = document.createElement('a')
+        enlace.href = url
+        enlace.download = archivo.nombre
+        document.body.appendChild(enlace)
+        enlace.click()
+        enlace.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 5000)
+      }
+      setMensaje({
+        texto: `Descargado: ${paraBajar.length} ${paraBajar.length === 1 ? 'PDF' : 'PDF'}${juntos ? ' (factura y orden juntas)' : ''}${r.faltan ? ` · ${r.faltan} sin archivo` : ''}${noSeUnieron ? ` · ${noSeUnieron} no se pudieron unir y bajaron por separado` : ''}.`,
+        error: r.faltan > 0 || noSeUnieron > 0,
+      })
     } catch (e) {
       setMensaje({ texto: e instanceof Error ? e.message : 'No se pudieron descargar los documentos.', error: true })
     } finally {
@@ -271,6 +301,15 @@ export default function Presentar() {
                   <div className="ml-auto flex flex-wrap items-center gap-2">
                     <button type="button" disabled={!elegidasAca.length || descargando === id} onClick={() => descargar(id, a, via, elegidasAca, plataforma)} className={boton}>
                       <Download className="h-4 w-4 text-marca" /> {descargando === id ? 'Preparando…' : 'Descargar documentos'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!elegidasAca.length || descargando === id}
+                      onClick={() => descargar(id, a, via, elegidasAca, plataforma, true)}
+                      title="Un PDF por factura, con la factura y la orden juntas"
+                      className={boton}
+                    >
+                      <Files className="h-4 w-4 text-marca" /> En un solo PDF
                     </button>
                     {via !== 'portal' && (
                       <button type="button" disabled={!elegidasAca.length} onClick={() => armarMails(a, via, elegidasAca, plataforma)} className={boton}>

@@ -28,7 +28,7 @@ export default function Correos() {
     {
       id: 'avisos',
       icono: <BellRing className="h-5 w-5" />,
-      titulo: 'Avisos de los lunes',
+      titulo: 'Avisos de los viernes',
       detalle: 'A los gerentes de sucursal y a Gerencia General',
       estado: { texto: avisos.porMail ? 'Activos' : 'Apagados', activo: avisos.porMail },
     },
@@ -118,11 +118,11 @@ export default function Correos() {
         <Card>
           <CardTitulo>
             <span className="inline-flex items-center gap-2">
-              <Mail className="h-4 w-4 text-marca" /> Avisos de los lunes
+              <Mail className="h-4 w-4 text-marca" /> Avisos de los viernes
             </span>
           </CardTitulo>
           <ul className="-mt-2 mb-4 list-disc space-y-1 pl-5 text-xs text-slate-600">
-            <li>Salen solo los <strong>lunes a las 8</strong>. Si no hay nada pendiente, no sale ningún mail.</li>
+            <li>Salen solo los <strong>viernes a las 8</strong>. Si no hay nada pendiente, no sale ningún mail.</li>
             <li>Al gerente de cada sucursal: sus facturas que pasaron el plazo (su correo está en la pestaña Sucursales).</li>
             <li>A Gerencia General: las compañías que no respondieron 3 reclamos y las facturas críticas, agrupadas.</li>
             <li>Durante la semana, todos lo ven en las notificaciones de CobroSync.</li>
@@ -130,7 +130,7 @@ export default function Correos() {
           <div className="flex flex-wrap items-end gap-6">
             <label className="flex items-center gap-2 text-sm font-semibold">
               <input type="checkbox" checked={avisos.porMail} onChange={(e) => setAvisos({ ...avisos, porMail: e.target.checked })} />
-              Mandar los mails de los lunes
+              Mandar los mails de los viernes
             </label>
             <label className="block flex-1 text-xs font-semibold text-slate-500">
               Correos de Gerencia General

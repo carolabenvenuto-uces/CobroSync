@@ -74,7 +74,7 @@ var CONFIG_INICIAL = [
   ['correosGerencia', '', 'Correos de Gerencia General para los avisos críticos, separados por coma'],
   ['correoSoporte', '', 'Correo de la desarrolladora: recibe los reportes de problemas técnicos que se mandan desde Soporte técnico'],
   ['nombreSoporte', '', 'Nombre de quien da soporte a la plataforma; se muestra en la ventana de Soporte técnico'],
-  ['avisosPorMail', 'NO', 'SI para mandar los mails de los lunes (resumen a cada sucursal y pendientes a Gerencia General)'],
+  ['avisosPorMail', 'NO', 'SI para mandar los mails de los viernes (resumen a cada sucursal y pendientes a Gerencia General)'],
   ['plazoDocumentacion', '10', 'Días que tiene la sucursal para subir la documentación de una factura común'],
   ['plazoDocumentacionMipyme', '5', 'Ídem para una factura MiPyME (factura de crédito electrónica)'],
   ['diasCritica', '21', 'Desde estos días sin documentación, la factura común es crítica (se avisa a Gerencia)'],
@@ -1280,7 +1280,7 @@ function leerEspera_() {
 /**
  * Todos los días a las 8 (sin mails): marca en cada factura cuándo pasó el plazo de la sucursal y
  * cuándo pasó a crítica. Con eso, la sucursal y Gerencia lo ven en sus notificaciones de CobroSync.
- * Los mails salen solo los lunes (resumenSemanal), con lo que quedó pendiente.
+ * Los mails salen solo los viernes (resumenSemanal), con lo que quedó pendiente.
  */
 function avisosDiarios() {
   presentanSucursal_ = null; // se lee de nuevo en cada llamada
@@ -1298,9 +1298,9 @@ function avisosDiarios() {
       var plazo = plazoDe_(c, p, sinFce);
       var critica = criticaDe_(c, p, sinFce);
       var cambio = false;
-      if (dias > plazo && !yaAvisado('se avisó a') && !yaAvisado('resumen del lunes')) {
+      if (dias > plazo && !yaAvisado('se avisó a') && !yaAvisado('resumen del lunes') && !yaAvisado('resumen del viernes')) {
         var suc = sucursales[c.sucursal] || buscarSucursal_(sucursales, c.sucursal);
-        eventos.push({ fecha: hoy, autor: 'CobroSync', area: 'sistema', tipo: 'aviso', texto: 'Pasaron ' + plazo + ' días ' + (laPresentaLaSucursal_(c.aseguradoraId) ? 'sin presentar' : 'sin legajo completo') + (esMipyme_(c, p, sinFce) ? ' (factura MiPyME)' : '') + ': se incluye en el resumen del lunes para ' + ((suc && suc.gerente) || 'el gerente de la sucursal') });
+        eventos.push({ fecha: hoy, autor: 'CobroSync', area: 'sistema', tipo: 'aviso', texto: 'Pasaron ' + plazo + ' días ' + (laPresentaLaSucursal_(c.aseguradoraId) ? 'sin presentar' : 'sin legajo completo') + (esMipyme_(c, p, sinFce) ? ' (factura MiPyME)' : '') + ': se incluye en el resumen del viernes para ' + ((suc && suc.gerente) || 'el gerente de la sucursal') });
         cambio = true;
       }
       if (dias > critica && !yaAvisado('gerencia general')) {
@@ -1321,11 +1321,27 @@ function compromisoVigente_(c, hoy) {
 }
 
 /**
- * Cada lunes: el resumen de la semana para el gerente de cada sucursal y, para Gerencia General,
- * un solo mail con lo que quedó pendiente y necesita su intervención. Durante la semana, Gerencia
- * lo ve en las notificaciones de CobroSync.
+ * Cada viernes desde las 8: el resumen de la semana para el gerente de cada sucursal y, para Gerencia
+ * General, un solo mail con lo que quedó pendiente y necesita su intervención. Durante la semana,
+ * Gerencia lo ve en las notificaciones de CobroSync. Lo dispara la lectura de cada hora.
  */
+function resumenSemanalSiCorresponde_() {
+  var ahora = new Date();
+  var dia = Utilities.formatDate(ahora, 'America/Argentina/Buenos_Aires', 'u'); // 5 = viernes
+  var hora = Number(Utilities.formatDate(ahora, 'America/Argentina/Buenos_Aires', 'H'));
+  if (dia !== '5' || hora < 8) return;
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('resumenEnviado') === hoy_()) return;
+  props.setProperty('resumenEnviado', hoy_());
+  enviarResumenSemanal_();
+}
+
+/** El disparador viejo de los lunes llama acá: solo manda si es viernes (y una vez). */
 function resumenSemanal() {
+  resumenSemanalSiCorresponde_();
+}
+
+function enviarResumenSemanal_() {
   presentanSucursal_ = null; // se lee de nuevo en cada llamada
   if (config_('avisosPorMail') !== 'SI') return;
   var hoy = hoy_();
@@ -1369,7 +1385,7 @@ function resumenSemanal() {
   });
 }
 
-/** Lo que sigue sin resolver al lunes: compañías que no responden 3 reclamos y documentación crítica. */
+/** Lo que sigue sin resolver al viernes: compañías que no responden 3 reclamos y documentación crítica. */
 function pendientesParaGerencia_(comprobantes, hoy) {
   var gerencia = String(config_('correosGerencia')).split(',').map(function (x) { return x.trim(); }).filter(String);
   if (!gerencia.length) return;
@@ -1488,10 +1504,12 @@ function descargarDocumentos(ids, nombre) {
   (ids || []).slice(0, 200).forEach(function (id) {
     var fila = buscarFila_(hoja, id);
     if (!fila) return;
-    var r = archivosDeComprobante_(leerFila_(hoja, fila));
+    var c = leerFila_(hoja, fila);
+    var r = archivosDeComprobante_(c);
     faltan += r.faltan;
     r.blobs.forEach(function (b) {
-      // dos archivos con el mismo nombre no pueden ir en el .zip
+      b.comprobante_ = { id: id, juntos: Number(c.puntoVenta) + '-' + Number(c.numero) + ' FC OR.pdf' };
+      // dos archivos con el mismo nombre se pisarían en Descargas
       var n = b.getName();
       var k = 2;
       while (nombres[n]) n = b.getName().replace(/(\.pdf)?$/i, ' (' + (k++) + ').pdf');
@@ -1501,12 +1519,13 @@ function descargarDocumentos(ids, nombre) {
     });
   });
   if (!blobs.length) throw new Error('Las facturas elegidas no tienen documentos para descargar.');
-  if (blobs.length === 1) {
-    return { nombre: blobs[0].getName(), base64: Utilities.base64Encode(blobs[0].getBytes()), cantidad: 1, faltan: faltan, tipo: 'application/pdf' };
-  }
-  var limpio = String(nombre || 'documentos').replace(/[^\w .-]/g, '').trim() || 'documentos';
-  var zip = Utilities.zip(blobs, limpio + '.zip');
-  return { nombre: limpio + '.zip', base64: Utilities.base64Encode(zip.getBytes()), cantidad: blobs.length, faltan: faltan, tipo: 'application/zip' };
+  // Cada PDF por separado (sin .zip): se presentan subiéndolos de a uno a la plataforma
+  return {
+    // comprobante y juntos: para unir la factura y la orden en un solo PDF (lo hace la pantalla)
+    archivos: blobs.map(function (b) { return { nombre: b.getName(), base64: Utilities.base64Encode(b.getBytes()), comprobante: b.comprobante_.id, juntos: b.comprobante_.juntos }; }),
+    cantidad: blobs.length,
+    faltan: faltan,
+  };
 }
 
 var ASUNTO_PRESENTACION_ = 'Factura {factura} · Siniestro {siniestro} · Patente {patente} · {compania}';
@@ -1991,6 +2010,8 @@ function actualizarPlanillaDeControl() {
   try { repararQuienSubio_(); } catch (e) { console.warn('Reparación: ' + e); }
   // Los viernes, el informe semanal por mail (si está activado en Ajustes)
   try { informeSemanalSiCorresponde_(); } catch (e) { console.warn('Informe semanal: ' + e); }
+  // Los viernes desde las 8, el resumen a los gerentes y a Gerencia General
+  try { if (config_('avisosPorMail') === 'SI') resumenSemanalSiCorresponde_(); } catch (e) { console.warn('Resumen semanal: ' + e); }
   return completadas;
 }
 
@@ -2374,11 +2395,10 @@ function configurarPlanilla() {
   CACHE_HOJAS_ = {};
 }
 
-/** Programa los avisos diarios (8 h) y el resumen de los lunes (8 h). */
+/** Programa los avisos diarios (8 h); el resumen de los viernes sale con la lectura de cada hora. */
 function instalarDisparadores() {
   ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('avisosDiarios').timeBased().everyDays(1).atHour(8).create();
-  ScriptApp.newTrigger('resumenSemanal').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(8).create();
   ScriptApp.newTrigger('actualizarPlanillaDeControl').timeBased().everyHours(1).create();
   ScriptApp.newTrigger('hacerBackups').timeBased().everyDays(1).atHour(3).create();
 }

@@ -36,7 +36,8 @@ const PANTALLAS: Record<Rol, [string, string][]> = {
 }
 /** Las pantallas de Ajustes, solo de la administradora */
 const AJUSTES: [string, string][] = [
-  ['/app/ajustes', 'Ajustes: plazos y avisos'],
+  ['/app/ajustes', 'Ajustes: plazos'],
+  ['/app/correos', 'Ajustes: correos'],
   ['/app/companias', 'Ajustes: compañías'],
   ['/app/planilla', 'Ajustes: planilla'],
 ]

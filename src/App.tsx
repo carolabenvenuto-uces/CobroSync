@@ -5,6 +5,7 @@ import { AppLayout } from './components/layout/AppLayout'
 import { INICIO_ROL, SoloParaMirar, useApp } from './context/AppContext'
 import type { Rol } from './domain/tipos'
 import Ajustes from './pages/Ajustes'
+import Correos from './pages/Correos'
 import Avisos from './pages/Avisos'
 import Companias from './pages/Companias'
 import ControlDiario from './pages/ControlDiario'
@@ -80,6 +81,7 @@ export default function App() {
         <Route path="companias" element={<SoloAdministradora><Companias /></SoloAdministradora>} />
         <Route path="planilla" element={<SoloAdministradora><UsarPlanilla /></SoloAdministradora>} />
         <Route path="ajustes" element={<SoloAdministradora><Ajustes /></SoloAdministradora>} />
+        <Route path="correos" element={<SoloAdministradora><Correos /></SoloAdministradora>} />
         <Route path="revisar" element={auditoria(<Revisar />)} />
         <Route path="datos-companias" element={auditoria(<DatosCompanias />)} />
         <Route path="presentar" element={auditoria(<Presentar />)} />

@@ -99,7 +99,8 @@ export interface Ajustes {
   /** ids de las compañías que NO reciben factura de crédito MiPyME */
   companiasSinFce: string[]
   /** correoSoporte: la desarrolladora; recibe los reportes de problemas técnicos del Manual */
-  avisos: { porMail: boolean; correosGerencia: string; correoSoporte?: string; nombreSoporte?: string }
+  /** hora: desde qué hora salen los mails de los viernes */
+  avisos: { porMail: boolean; hora?: number; correosGerencia: string; correoSoporte?: string; nombreSoporte?: string }
   textos: TextosAvisos
   /** el mail con el que se presenta cada factura a la compañía (vacío = el de siempre) */
   plantillaPresentacion?: { asunto: string; texto: string }
@@ -121,10 +122,10 @@ export interface AjustesInforme {
 export const INFORME_INICIAL: AjustesInforme = {
   activo: false,
   correos: '',
-  hora: 16,
+  hora: 17,
   asunto: 'Informe semanal del sector Seguros',
   texto: 'Estimados,\n\nLes envío adjuntos el informe semanal del sector Seguros (lo facturado, cobrado y pendiente del año, el ingreso a los bancos y la previsión de cobros del mes) y el detalle de lo pendiente de cada sucursal: documentación faltante y rechazos o pedidos sin responder.\n\nQuedamos a disposición por cualquier consulta.\n\nSaludos,\nCobranzas Seguros',
   cobradoAnioAnterior: 0,
 }
 
-export const AVISOS_INICIALES = { porMail: false, correosGerencia: '', correoSoporte: '', nombreSoporte: '' }
+export const AVISOS_INICIALES = { porMail: false, hora: 17, correosGerencia: '', correoSoporte: '', nombreSoporte: '' }

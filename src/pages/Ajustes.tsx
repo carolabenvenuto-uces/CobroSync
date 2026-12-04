@@ -4,7 +4,6 @@ import { Card, CardTitulo, EncabezadoPagina } from '../components/ui/Card'
 import { claseSelect } from '../components/ui/Estados'
 import { useApp } from '../context/AppContext'
 import { Backups } from '../components/Backups'
-import { NombresDePdf } from '../components/NombresDePdf'
 import type { Plazos } from '../domain/plazos'
 import { esperaALaSucursal } from '../domain/sucursales'
 import { formatoPesos } from '../lib/formato'
@@ -119,7 +118,6 @@ export default function Ajustes() {
           </p>
         </Card>
       </div>
-      {conGoogle && <NombresDePdf />}
       {conGoogle && <Backups />}
       {barra}
     </>

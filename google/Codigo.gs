@@ -28,7 +28,7 @@ var HOJAS = {
   sucursales: { nombre: 'Sucursales', columnas: ['nombre', 'puntosVenta', 'gerente', 'correoGerente'] },
   aseguradoras: {
     nombre: 'Aseguradoras',
-    columnas: ['id', 'nombre', 'razonSocial', 'cuit', 'email', 'emailReclamos', 'plazoPagoDias', 'recibeFce', 'canal', 'portalUrl', 'toleranciaReclamo', 'pausada', 'siniestrosPorMail', 'siniestrosPorPlataforma', 'usuarioPlataforma', 'clavePlataforma', 'otrasPlataformas', 'presentaSucursal'],
+    columnas: ['id', 'nombre', 'razonSocial', 'cuit', 'email', 'emailReclamos', 'plazoPagoDias', 'recibeFce', 'canal', 'portalUrl', 'toleranciaReclamo', 'pausada', 'siniestrosPorMail', 'siniestrosPorPlataforma', 'usuarioPlataforma', 'clavePlataforma', 'otrasPlataformas', 'presentaSucursal', 'nombresBanco'],
   },
   comprobantes: {
     nombre: 'Comprobantes',
@@ -47,6 +47,8 @@ var HOJAS = {
       'refacturacion',
       // Otra plataforma de la compañía donde se presenta (por ejemplo, Allianz por Utrace)
       'presentarEn',
+      // El pago en el banco que la cubre (Ingresos) y su fecha, mientras faltan las retenciones
+      'ingresoId', 'fechaPago',
     ],
   },
   lecturas: { nombre: 'Lecturas', columnas: ['email', 'ids', 'actualizado'] },
@@ -59,9 +61,14 @@ var HOJAS = {
     nombre: 'CobrosPrevistos',
     columnas: ['id', 'comprobanteId', 'aseguradoraId', 'fechaIngreso', 'monto', 'estado'],
   },
+  // Pagos de las compañías en los bancos (de los extractos del BBVA y del Galicia)
+  ingresos: {
+    nombre: 'Ingresos',
+    columnas: ['id', 'clave', 'banco', 'fecha', 'importe', 'aseguradoraId', 'texto', 'cuit', 'referencia', 'concepto', 'facturas', 'retenciones', 'descartado', 'cargadoPor', 'cargadoEl', 'notas'],
+  },
 };
 
-var COLUMNAS_JSON = ['compromiso', 'reclamos', 'documentos', 'eventos', 'anulacionInformada', 'pedidos', 'atendiendo', 'refacturacion'];
+var COLUMNAS_JSON = ['compromiso', 'reclamos', 'documentos', 'eventos', 'anulacionInformada', 'pedidos', 'atendiendo', 'refacturacion', 'facturas'];
 var COLUMNAS_NUMERO = ['puntoVenta', 'numero', 'total', 'plazoPagoDias', 'monto'];
 var COLUMNAS_NUMERO_OPCIONAL = ['acreditado', 'importeCobrado', 'percepciones', 'montoOrden']; // vacío = sin dato
 // Los plazos de la documentación (común y MiPyME) están en la pestaña Config y se cambian
@@ -1606,6 +1613,118 @@ function presentarPorMail(ids, fecha) {
   return { resultados: resultados, comprobantes: actualizadas };
 }
 
+// ── Ingresos a los bancos ────────────────────────────────────────────────────
+
+/** La pestaña Ingresos (se crea sola la primera vez). */
+function hojaIngresos_() {
+  var libro = SpreadsheetApp.getActive();
+  var hoja = libro.getSheetByName(HOJAS.ingresos.nombre);
+  if (!hoja) {
+    hoja = libro.insertSheet(HOJAS.ingresos.nombre);
+    hoja.getRange(1, 1, hoja.getMaxRows(), HOJAS.ingresos.columnas.length).setNumberFormat('@');
+    hoja.getRange(1, 1, 1, HOJAS.ingresos.columnas.length).setValues([HOJAS.ingresos.columnas]).setFontWeight('bold');
+    hoja.setFrozenRows(1);
+  }
+  agregarColumnasNuevas_(hoja, HOJAS.ingresos);
+  return hoja;
+}
+
+function ingresoDeFila_(o) {
+  o.importe = Number(o.importe) || 0;
+  o.retenciones = o.retenciones === null || o.retenciones === '' || o.retenciones === undefined ? null : Number(o.retenciones);
+  o.descartado = o.descartado === true || /^(si|true)$/i.test(String(o.descartado || ''));
+  o.facturas = Array.isArray(o.facturas) ? o.facturas : [];
+  ['aseguradoraId', 'texto', 'cuit', 'referencia', 'concepto', 'notas'].forEach(function (k) { if (o[k] === null || o[k] === undefined) o[k] = ''; });
+  return o;
+}
+
+function exigirCobranzas_() {
+  var u = usuarioActual_();
+  if (u.rol !== 'auditoria') throw new Error('Los ingresos los ve solo Cobranzas.');
+  return u;
+}
+
+function obtenerIngresos() {
+  exigirCobranzas_();
+  hojaIngresos_();
+  return leerHoja_(HOJAS.ingresos).map(ingresoDeFila_);
+}
+
+/** Guarda los movimientos de un extracto; los que ya estaban (misma clave) no se repiten. */
+function guardarIngresos(lista) {
+  var u = exigirCobranzas_();
+  return conBloqueo_(function () {
+    var hoja = hojaIngresos_();
+    var claves = {};
+    if (hoja.getLastRow() >= 2) {
+      var col = HOJAS.ingresos.columnas.indexOf('clave') + 1;
+      hoja.getRange(2, col, hoja.getLastRow() - 1, 1).getValues().forEach(function (f) { claves[String(f[0])] = true; });
+    }
+    var filas = [];
+    var repetidos = 0;
+    (lista || []).forEach(function (m) {
+      var clave = String(m.clave || '');
+      if (!clave || claves[clave]) { repetidos++; return; }
+      claves[clave] = true;
+      if (m.aprender && m.aseguradoraId && m.texto) aprenderNombreBanco_(m.aseguradoraId, m.texto);
+      var o = {
+        id: 'ing-' + Utilities.getUuid().slice(0, 8), clave: clave, banco: m.banco, fecha: m.fecha, importe: Number(m.importe) || 0,
+        aseguradoraId: m.aseguradoraId || '', texto: m.texto || '', cuit: m.cuit || '', referencia: m.referencia || '', concepto: m.concepto || '',
+        facturas: [], retenciones: '', descartado: '', cargadoPor: u.nombre || u.email, cargadoEl: hoy_(), notas: '',
+      };
+      filas.push(HOJAS.ingresos.columnas.map(function (k) { var v = o[k]; return k === 'facturas' ? JSON.stringify(v) : v === null || v === undefined ? '' : v; }));
+    });
+    if (filas.length) hoja.getRange(hoja.getLastRow() + 1, 1, filas.length, HOJAS.ingresos.columnas.length).setValues(filas);
+    return { nuevos: filas.length, repetidos: repetidos, ingresos: obtenerIngresos() };
+  });
+}
+
+/**
+ * Cambia un ingreso: la compañía (y aprende cómo figura en el banco), las facturas que paga,
+ * las retenciones, una nota o lo descarta (no es de una compañía).
+ */
+function cambiarIngreso(id, cambios) {
+  exigirCobranzas_();
+  return conBloqueo_(function () {
+    var hoja = hojaIngresos_();
+    var fila = buscarFila_(hoja, id);
+    if (!fila) throw new Error('No encuentro ese ingreso.');
+    var o = ingresoDeFila_(filaAObjeto_(HOJAS.ingresos, hoja.getRange(fila, 1, 1, HOJAS.ingresos.columnas.length).getValues()[0]));
+    var c = cambios || {};
+    if ('aseguradoraId' in c) {
+      o.aseguradoraId = String(c.aseguradoraId || '');
+      if (o.aseguradoraId && c.aprender && o.texto) aprenderNombreBanco_(o.aseguradoraId, o.texto);
+    }
+    if ('facturas' in c) o.facturas = (c.facturas || []).map(String);
+    if ('retenciones' in c) o.retenciones = c.retenciones === null || c.retenciones === '' ? null : Number(c.retenciones);
+    if ('notas' in c) o.notas = String(c.notas || '');
+    if ('descartado' in c) o.descartado = !!c.descartado;
+    var valores = HOJAS.ingresos.columnas.map(function (k) {
+      var v = o[k];
+      if (k === 'facturas') return JSON.stringify(v || []);
+      if (k === 'descartado') return v ? 'SI' : '';
+      return v === null || v === undefined ? '' : v;
+    });
+    hoja.getRange(fila, 1, 1, valores.length).setValues([valores]);
+    return o;
+  });
+}
+
+/** Cómo figura la compañía en el banco (por ejemplo "FEDERACION PATRO"): la próxima vez se reconoce sola. */
+function aprenderNombreBanco_(aseguradoraId, texto) {
+  var hoja = hoja_(HOJAS.aseguradoras);
+  agregarColumnasNuevas_(hoja, HOJAS.aseguradoras);
+  var fila = buscarFila_(hoja, aseguradoraId);
+  if (!fila) return;
+  var a = filaAObjeto_(HOJAS.aseguradoras, hoja.getRange(fila, 1, 1, HOJAS.aseguradoras.columnas.length).getValues()[0]);
+  var lista = String(a.nombresBanco || '').split(/[,;\n]+/).map(function (x) { return x.trim(); }).filter(String);
+  var t = String(texto).replace(/[,;]/g, ' ').trim().toUpperCase();
+  if (lista.some(function (x) { return x.toUpperCase() === t; })) return;
+  lista.push(t);
+  a.nombresBanco = lista.join(', ');
+  escribirFila_(hoja, HOJAS.aseguradoras, fila, a);
+}
+
 // ── Informe semanal del sector (PDF) ─────────────────────────────────────────
 
 /** Los números del informe: año en curso y el mes actual, por semana (1–7, 8–14, 15–21, 22 a fin de mes). */
@@ -1637,6 +1756,22 @@ function datosInformeSemanal_(hoy) {
   leerHoja_(HOJAS.cobros).forEach(function (cp) {
     if (cp.estado === 'informado' && delMes(cp.fechaIngreso)) d.informado[semana(cp.fechaIngreso)] += Number(cp.monto) || 0;
   });
+  // Lo que entró de verdad a los bancos (Ingresos): por semana del mes, y lo pagado que espera retenciones
+  d.ingresosMes = [0, 0, 0, 0];
+  d.ingresosAnio = 0;
+  d.faltaRetenciones = 0;
+  d.hayIngresos = false;
+  if (SpreadsheetApp.getActive().getSheetByName(HOJAS.ingresos.nombre)) {
+    var estadoDe = {};
+    leerHoja_(HOJAS.comprobantes).forEach(function (c) { estadoDe[c.id] = c.estado; });
+    leerHoja_(HOJAS.ingresos).map(ingresoDeFila_).forEach(function (i) {
+      if (i.descartado || !i.aseguradoraId) return;
+      d.hayIngresos = true;
+      if (delAnio(i.fecha)) d.ingresosAnio += i.importe;
+      if (delMes(i.fecha)) d.ingresosMes[semana(i.fecha)] += i.importe;
+      if (i.facturas.length && i.facturas.some(function (id) { return estadoDe[id] && estadoDe[id] !== 'cobrada'; })) d.faltaRetenciones += i.importe;
+    });
+  }
   return d;
 }
 
@@ -1688,6 +1823,10 @@ function htmlInformeSemanal_(d) {
       (d.cobradoAnioAnterior ? fila('Cobrado de facturas ' + (d.anio - 1), d.cobradoAnioAnterior) : '') +
       fila('Total', d.cobrado + d.cobradoAnioAnterior, true)
     ) +
+    (d.hayIngresos
+      ? porSemana('Ingresos a los bancos según los extractos (' + nombreMes + ')', d.ingresosMes) +
+        tabla(titulo('Pagos de compañías', 2) + fila('Ingresado en ' + d.anio + ' según los extractos', d.ingresosAnio) + fila('Pagado, falta recibir las retenciones', d.faltaRetenciones))
+      : '') +
     porSemana('Proyección según vencimiento de facturas (' + nombreMes + ')', d.porVencimiento) +
     porSemana('Previsión de cobro informada por las compañías (' + nombreMes + ')', d.informado) +
     '<p style="color:#666;font-size:10px;">Pendiente de cobro: facturas presentadas sin cobrar. Sin presentar: facturas con saldo que todavía no se presentaron a la compañía.</p>' +

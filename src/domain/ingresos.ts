@@ -1,0 +1,219 @@
+import type { Aseguradora, Comprobante } from './tipos'
+import { separarLista } from '../lib/listas'
+
+/**
+ * Ingresos a los bancos: los pagos de las compañías, leídos de los extractos del BBVA (.xls) y del
+ * Galicia (.xlsx). Es la plata que entró de verdad (ya sin las retenciones ni las percepciones que
+ * descuenta la compañía). Cada pago se une a las facturas que paga; cuando llegan las retenciones
+ * y la cuenta cierra, esas facturas pasan a cobradas con la fecha del pago.
+ */
+
+export type Banco = 'BBVA' | 'Galicia'
+
+export interface MovimientoBanco {
+  /** para no cargar dos veces el mismo movimiento */
+  clave: string
+  banco: Banco
+  fecha: string
+  importe: number
+  /** quién paga, como lo escribe el banco (por ejemplo "FEDERACION PATRO") */
+  texto: string
+  cuit: string
+  referencia: string
+  concepto: string
+  /** compañía reconocida ('' = sin identificar) */
+  aseguradoraId: string
+}
+
+export interface Ingreso extends MovimientoBanco {
+  id: string
+  /** ids de las facturas que paga */
+  facturas: string[]
+  /** retenciones que mandó la compañía (null = todavía no llegaron) */
+  retenciones: number | null
+  descartado: boolean
+  cargadoPor?: string
+  cargadoEl?: string
+  notas: string
+}
+
+const normal = (t: string) =>
+  t
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9 ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+const soloDigitos = (t: string | undefined | null) => (t ?? '').replace(/\D/g, '')
+
+function fechaIso(t: string): string {
+  const m = t.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/)
+  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`
+  return /^\d{4}-\d{2}-\d{2}/.test(t) ? t.slice(0, 10) : ''
+}
+
+function importe(t: string): number {
+  const s = (t ?? '').trim()
+  if (!s) return 0
+  // "1.234,56" (argentino) o "1234.56"
+  const n = /,\d{1,2}$/.test(s) ? Number(s.replace(/\./g, '').replace(',', '.')) : Number(s.replace(/,/g, ''))
+  return Number.isFinite(n) ? n : 0
+}
+
+/** El nombre de quien paga en el "Detalle" del BBVA (sin cuentas, CUIT ni números). */
+function nombreBbva(detalle: string): string {
+  const partes = detalle
+    .replace(/\bCUIT\s*\d{11}\b/gi, ' ')
+    .replace(/PAGO A PROVEED\.?/gi, ' ')
+    .split(/\s{2,}/)
+    .map((x) => x.trim())
+    .filter((x) => x && !/^(CTE|NRO|CTA|DEPOSITANTE)\b/i.test(x) && !/^[\d\-/. $]+$/.test(x))
+  return partes[0] ?? ''
+}
+
+function columnas(cabecera: string[]) {
+  const n = cabecera.map((x) => normal(x ?? ''))
+  return (...nombres: string[]) => n.findIndex((x) => nombres.some((y) => x === normal(y)))
+}
+
+/** Lee las filas de un extracto (BBVA o Galicia) y devuelve solo los créditos. */
+export function leerExtracto(filas: string[][]): { banco: Banco; movimientos: Omit<MovimientoBanco, 'aseguradoraId'>[] } {
+  const iGalicia = filas.findIndex((f) => f.some((x) => normal(x ?? '') === 'LEYENDAS ADICIONALES 1') && f.some((x) => normal(x ?? '') === 'CREDITOS'))
+  const iBbva = filas.findIndex((f) => f.some((x) => normal(x ?? '') === 'FECHA VALOR') && f.some((x) => normal(x ?? '') === 'CREDITO'))
+  const vistos = new Map<string, number>()
+  const conClave = (m: Omit<MovimientoBanco, 'aseguradoraId' | 'clave'>) => {
+    const base = `${m.banco}|${m.fecha}|${m.importe.toFixed(2)}|${m.referencia}|${m.texto}`
+    const n = vistos.get(base) ?? 0
+    vistos.set(base, n + 1)
+    return { ...m, clave: `${base}|${n}` }
+  }
+
+  if (iGalicia >= 0) {
+    const col = columnas(filas[iGalicia])
+    const [cFecha, cDesc, cCred, cComp, cTerm, cL1, cL2, cL3] = [
+      col('Fecha'), col('Descripción'), col('Créditos'), col('Número de Comprobante'), col('Número de Terminal'),
+      col('Leyendas Adicionales 1'), col('Leyendas Adicionales 2'), col('Leyendas Adicionales 3'),
+    ]
+    const movimientos = filas
+      .slice(iGalicia + 1)
+      .filter((f) => importe(f[cCred]) > 0 && fechaIso(f[cFecha] ?? ''))
+      .map((f) => {
+        const cuit = soloDigitos(f[cL2])
+        return conClave({
+          banco: 'Galicia',
+          fecha: fechaIso(f[cFecha]),
+          importe: importe(f[cCred]),
+          texto: (f[cL1] ?? '').trim(),
+          cuit: cuit.length === 11 ? cuit : '',
+          referencia: [f[cComp], f[cTerm], f[cL3]].map((x) => (x ?? '').trim()).filter(Boolean).join(' '),
+          concepto: (f[cDesc] ?? '').trim(),
+        })
+      })
+    return { banco: 'Galicia', movimientos }
+  }
+  if (iBbva >= 0) {
+    const col = columnas(filas[iBbva])
+    const [cFecha, cConc, cCod, cDoc, cCred, cDet] = [col('Fecha'), col('Concepto'), col('Codigo', 'Código'), col('Número Documento', 'Nro de cheque'), col('Crédito'), col('Detalle')]
+    const movimientos = filas
+      .slice(iBbva + 1)
+      .filter((f) => importe(f[cCred]) > 0 && fechaIso(f[cFecha] ?? ''))
+      .map((f) => {
+        const concepto = (f[cConc] ?? '').trim()
+        const detalle = cDet >= 0 ? f[cDet] ?? '' : ''
+        const cuit = detalle.match(/CUIT\s*(\d{11})/i)?.[1] ?? concepto.match(/COEL\s+(\d{11})/i)?.[1] ?? ''
+        return conClave({
+          banco: 'BBVA',
+          fecha: fechaIso(f[cFecha]),
+          importe: importe(f[cCred]),
+          texto: nombreBbva(detalle),
+          cuit,
+          referencia: [concepto, f[cCod], f[cDoc]].map((x) => (x ?? '').trim()).filter(Boolean).join(' '),
+          concepto,
+        })
+      })
+    return { banco: 'BBVA', movimientos }
+  }
+  throw new Error('No reconozco el extracto: tiene que ser el Excel de movimientos del BBVA o del Galicia, como lo baja el banco.')
+}
+
+/** La compañía de un movimiento: por CUIT, por cómo figura en el banco (aprendido) o por la razón social. */
+export function reconocer(m: { cuit: string; texto: string }, aseguradoras: Aseguradora[]): string {
+  if (m.cuit) {
+    const porCuit = aseguradoras.find((a) => soloDigitos(a.cuit) === m.cuit)
+    if (porCuit) return porCuit.id
+  }
+  const t = normal(m.texto)
+  if (!t) return ''
+  const porAlias = aseguradoras.find((a) => separarLista(a.nombresBanco).some((x) => normal(x) === t))
+  if (porAlias) return porAlias.id
+  if (t.length >= 8) {
+    const porRazon = aseguradoras.find((a) => {
+      const r = normal(a.razonSocial ?? '')
+      return r.length >= 8 && (r.startsWith(t) || t.startsWith(r))
+    })
+    if (porRazon) return porRazon.id
+  }
+  return ''
+}
+
+/** Un crédito sin compañía reconocida que igual parece de una aseguradora. */
+export const pareceCompania = (texto: string) => /SEGUR|ASEGUR|\bCIA\b|COMPA[NÑ]|COOP|MUTUAL|PATRON/.test(normal(texto))
+
+export type EstadoIngreso = 'sin_identificar' | 'sin_facturas' | 'falta_retenciones' | 'para_cobrar' | 'cobrado' | 'diferencia' | 'descartado'
+
+export const NOMBRE_ESTADO_INGRESO: Record<EstadoIngreso, string> = {
+  sin_identificar: 'Sin identificar',
+  sin_facturas: 'Sin facturas',
+  falta_retenciones: 'Falta retenciones',
+  para_cobrar: 'Listo para cobrar',
+  cobrado: 'Cobrado',
+  diferencia: 'No cierra',
+  descartado: 'Descartado',
+}
+
+/** Lo que falta para que la factura quede cobrada (total menos lo ya acreditado). */
+export const saldoFactura = (c: Comprobante) => c.total - (c.acreditado ?? 0)
+
+/** Las cuentas de un ingreso con sus facturas: lo que pagan, lo que entró y la diferencia (retenciones). */
+export function cuentaIngreso(i: Ingreso, porId: Map<string, Comprobante>) {
+  const facturas = i.facturas.map((id) => porId.get(id)).filter((c): c is Comprobante => !!c)
+  const total = facturas.reduce((t, c) => t + saldoFactura(c), 0)
+  const diferencia = Math.round((total - i.importe) * 100) / 100
+  const falta = Math.round((diferencia - (i.retenciones ?? 0)) * 100) / 100
+  const cobradas = facturas.length > 0 && facturas.every((c) => c.estado === 'cobrada')
+  let estado: EstadoIngreso
+  if (i.descartado) estado = 'descartado'
+  else if (!i.aseguradoraId) estado = 'sin_identificar'
+  else if (!facturas.length) estado = 'sin_facturas'
+  else if (cobradas) estado = 'cobrado'
+  else if (Math.abs(falta) <= 1) estado = 'para_cobrar'
+  else if (i.retenciones === null) estado = 'falta_retenciones'
+  else estado = 'diferencia'
+  return { facturas, total, diferencia, falta, estado }
+}
+
+/** Las facturas que puede pagar un ingreso de esa compañía (o de su otra plataforma, como Iutrace). */
+export function facturasParaIngreso(i: Ingreso, comprobantes: Comprobante[]): Comprobante[] {
+  return comprobantes.filter(
+    (c) =>
+      c.tipo === 'FC' &&
+      (c.aseguradoraId === i.aseguradoraId || c.presentarEn === i.aseguradoraId) &&
+      (i.facturas.includes(c.id) || (c.estado !== 'cobrada' && c.estado !== 'anulada' && (!c.ingresoId || c.ingresoId === i.id))),
+  )
+}
+
+/** Números de factura pegados de la orden de pago ("21-20893, 0021-00020901 …") → ids. */
+export function facturasPorNumero(texto: string, candidatas: Comprobante[]): { ids: string[]; noEncontradas: string[] } {
+  const ids: string[] = []
+  const noEncontradas: string[] = []
+  for (const m of texto.matchAll(/(\d{1,5})\s*[-/ ]\s*(\d{1,8})/g)) {
+    const pv = Number(m[1])
+    const n = Number(m[2])
+    const c = candidatas.find((x) => x.puntoVenta === pv && x.numero === n)
+    if (c) ids.push(c.id)
+    else noEncontradas.push(`${pv}-${n}`)
+  }
+  return { ids: [...new Set(ids)], noEncontradas }
+}

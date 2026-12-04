@@ -1,0 +1,522 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Landmark, Upload, X } from 'lucide-react'
+import { EncabezadoPagina } from '../components/ui/Card'
+import { Chip } from '../components/ui/Badges'
+import { claseSelect } from '../components/ui/Estados'
+import { Tabla, type Columna } from '../components/ui/Tabla'
+import { useApp } from '../context/AppContext'
+import {
+  cuentaIngreso,
+  facturasParaIngreso,
+  facturasPorNumero,
+  leerExtracto,
+  NOMBRE_ESTADO_INGRESO,
+  pareceCompania,
+  reconocer,
+  saldoFactura,
+  type EstadoIngreso,
+  type Ingreso,
+  type MovimientoBanco,
+} from '../domain/ingresos'
+import type { Comprobante } from '../domain/tipos'
+import { enOrden } from '../lib/enOrden'
+import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
+import { xlsAFilas } from '../lib/xls'
+import { xlsxAFilas } from '../lib/xlsx'
+import { cambiarIngresoEnGoogle, guardarIngresosEnGoogle, obtenerIngresosDeGoogle } from '../services/google'
+
+const TONO: Record<EstadoIngreso, 'gris' | 'rojo' | 'amarillo' | 'verde' | 'azul' | 'celeste'> = {
+  sin_identificar: 'rojo',
+  sin_facturas: 'gris',
+  falta_retenciones: 'celeste',
+  para_cobrar: 'azul',
+  cobrado: 'verde',
+  diferencia: 'amarillo',
+  descartado: 'gris',
+}
+
+/**
+ * Ingresos a los bancos (solo Cobranzas): los pagos de las compañías, de los extractos del BBVA y del
+ * Galicia. Cada pago se une a las facturas que paga; con las retenciones cargadas, pasan a cobradas.
+ */
+export default function Ingresos() {
+  const { datos, fuente, hoy } = useApp()
+  const aseguradoras = datos?.aseguradoras ?? []
+  const comprobantes = datos?.comprobantes ?? []
+  const porId = useMemo(() => new Map(comprobantes.map((c) => [c.id, c])), [comprobantes])
+  const nombre = (id: string) => aseguradoras.find((a) => a.id === id)?.nombre ?? ''
+  const conGoogle = fuente.tipo === 'google'
+
+  const [ingresos, setIngresos] = useState<Ingreso[] | null>(null)
+  const [error, setError] = useState('')
+  const [aviso, setAviso] = useState('')
+  const [abierto, setAbierto] = useState<string | null>(null)
+  const [previa, setPrevia] = useState<{ banco: string; movimientos: (MovimientoBanco & { elegido: boolean; grupo: 'compania' | 'parece' | 'otro' })[] } | null>(null)
+  const archivo = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (!conGoogle) {
+      setIngresos([])
+      return
+    }
+    obtenerIngresosDeGoogle()
+      .then(setIngresos)
+      .catch((e: Error) => setError(e.message))
+  }, [conGoogle])
+
+  async function leerArchivo(f: File | undefined) {
+    if (!f) return
+    setError('')
+    setAviso('')
+    try {
+      const datosArchivo = await f.arrayBuffer()
+      const inicio = new Uint8Array(datosArchivo.slice(0, 2))
+      // .xlsx (Galicia) empieza con "PK"; el .xls del BBVA, con la hoja de los últimos 60 días
+      const filas = inicio[0] === 0x50 && inicio[1] === 0x4b ? await xlsxAFilas(datosArchivo) : xlsAFilas(datosArchivo, /hist/i)
+      const { banco, movimientos } = leerExtracto(filas)
+      const lista = movimientos.map((m) => {
+        const aseguradoraId = reconocer(m, aseguradoras)
+        const grupo: 'compania' | 'parece' | 'otro' = aseguradoraId ? 'compania' : pareceCompania(m.texto) ? 'parece' : 'otro'
+        return { ...m, aseguradoraId, grupo, elegido: grupo !== 'otro' }
+      })
+      setPrevia({ banco, movimientos: lista })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      if (archivo.current) archivo.current.value = ''
+    }
+  }
+
+  async function guardarPrevia() {
+    if (!previa) return
+    // Los que se identificaron a mano: la compañía aprende cómo figura en el banco
+    const elegidos = previa.movimientos.filter((m) => m.elegido).map(({ elegido: _e, grupo, ...m }) => ({ ...m, aprender: grupo !== 'compania' && !!m.aseguradoraId && !!m.texto && !m.cuit }))
+    try {
+      const r = await guardarIngresosEnGoogle(elegidos)
+      setIngresos(r.ingresos)
+      setAviso(`${previa.banco}: ${r.nuevos} ${r.nuevos === 1 ? 'pago nuevo' : 'pagos nuevos'}${r.repetidos ? ` · ${r.repetidos} ya estaban cargados` : ''}.`)
+      setPrevia(null)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  function cambiarLocal(id: string, cambios: Partial<Ingreso>) {
+    setIngresos((l) => (l ?? []).map((i) => (i.id === id ? { ...i, ...cambios } : i)))
+  }
+  async function cambiar(id: string, cambios: Parameters<typeof cambiarIngresoEnGoogle>[1]) {
+    const { aprender: _a, ...locales } = cambios
+    cambiarLocal(id, locales as Partial<Ingreso>)
+    try {
+      await enOrden(() => cambiarIngresoEnGoogle(id, cambios))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  const lista = ingresos ?? []
+  const conCuenta = lista.map((i) => ({ i, ...cuentaIngreso(i, porId) }))
+  const visibles = conCuenta.filter((x) => x.estado !== 'descartado')
+  const mes = hoy.slice(0, 7)
+  const tarjetas = [
+    { titulo: `Ingresado en ${['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][Number(mes.slice(5)) - 1]}`, valor: formatoPesos(visibles.filter((x) => x.i.aseguradoraId && x.i.fecha.startsWith(mes)).reduce((t, x) => t + x.i.importe, 0)) },
+    { titulo: 'Sin identificar', valor: String(visibles.filter((x) => x.estado === 'sin_identificar').length) },
+    { titulo: 'Sin facturas', valor: String(visibles.filter((x) => x.estado === 'sin_facturas').length) },
+    { titulo: 'Falta retenciones', valor: formatoPesos(visibles.filter((x) => x.estado === 'falta_retenciones' || x.estado === 'diferencia').reduce((t, x) => t + x.i.importe, 0)) },
+    { titulo: 'Listos para cobrar', valor: String(visibles.filter((x) => x.estado === 'para_cobrar').length) },
+  ]
+
+  const columnas: Columna<(typeof conCuenta)[number]>[] = [
+    { clave: 'fecha', titulo: 'Fecha', orden: (x) => x.i.fecha, celda: (x) => <span className="whitespace-nowrap">{formatoFecha(x.i.fecha)}</span> },
+    { clave: 'banco', titulo: 'Banco', filtro: (x) => x.i.banco, celda: (x) => x.i.banco },
+    {
+      clave: 'compania',
+      movil: 'titulo',
+      titulo: 'Compañía',
+      orden: (x) => nombre(x.i.aseguradoraId),
+      filtro: (x) => nombre(x.i.aseguradoraId) || 'Sin identificar',
+      celda: (x) => (
+        <div>
+          <div className="whitespace-nowrap font-semibold">{nombre(x.i.aseguradoraId) || <span className="text-red-800">Sin identificar</span>}</div>
+          <div className="text-[11px] text-slate-500">{x.i.texto || x.i.concepto}</div>
+        </div>
+      ),
+    },
+    { clave: 'importe', titulo: 'Importe', derecha: true, orden: (x) => x.i.importe, celda: (x) => <span className="whitespace-nowrap tabular-nums">{formatoPesos(x.i.importe)}</span> },
+    {
+      clave: 'facturas',
+      titulo: 'Facturas',
+      derecha: true,
+      orden: (x) => x.facturas.length,
+      celda: (x) => (x.facturas.length ? <span className="whitespace-nowrap tabular-nums">{x.facturas.length} · {formatoPesos(x.total)}</span> : <span className="text-slate-400">—</span>),
+    },
+    {
+      clave: 'retenciones',
+      titulo: 'Retenciones',
+      derecha: true,
+      celda: (x) => (x.facturas.length ? <span className="whitespace-nowrap tabular-nums">{x.i.retenciones === null ? `esperadas ${formatoPesos(x.diferencia)}` : formatoPesos(x.i.retenciones)}</span> : <span className="text-slate-400">—</span>),
+    },
+    { clave: 'estado', titulo: 'Estado', filtro: (x) => NOMBRE_ESTADO_INGRESO[x.estado], celda: (x) => <Chip tono={TONO[x.estado]}>{NOMBRE_ESTADO_INGRESO[x.estado]}</Chip> },
+  ]
+
+  const abiertoCon = conCuenta.find((x) => x.i.id === abierto)
+
+  return (
+    <>
+      <EncabezadoPagina
+        titulo="Ingresos a los bancos"
+        subtitulo="Los pagos de las compañías según los extractos del BBVA y del Galicia"
+        acciones={
+          conGoogle && (
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-marca px-4 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro">
+              <Upload className="h-4 w-4" /> Subir extracto
+              <input ref={archivo} type="file" accept=".xls,.xlsx" className="sr-only" onChange={(e) => void leerArchivo(e.target.files?.[0])} />
+            </label>
+          )
+        }
+      />
+      {!conGoogle && <p className="mb-4 rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">Los ingresos funcionan en la versión conectada a la cuenta de la empresa.</p>}
+      {error && <p className="mb-4 rounded-lg border border-sem-rojo/30 bg-sem-rojo/5 px-4 py-3 text-sm text-red-900">{error}</p>}
+      {aviso && <p className="mb-4 rounded-lg border border-esmeralda/30 bg-esmeralda/5 px-4 py-3 text-sm text-teal-900">{aviso}</p>}
+
+      <div className="mb-4 grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
+        {tarjetas.map((t) => (
+          <div key={t.titulo} className="rounded-xl border border-slate-200 bg-white p-4">
+            <div className="text-xs font-semibold text-slate-500">{t.titulo}</div>
+            <div className="mt-1 text-lg font-extrabold tabular-nums text-noche">{t.valor}</div>
+          </div>
+        ))}
+      </div>
+
+      {ingresos === null && !error ? (
+        <p className="text-sm text-slate-500">Cargando los ingresos…</p>
+      ) : (
+        <Tabla
+          id="ingresos"
+          filas={visibles}
+          columnas={columnas}
+          clave={(x) => x.i.id}
+          onFila={(x) => setAbierto(x.i.id)}
+          buscar={(x) => [nombre(x.i.aseguradoraId), x.i.texto, x.i.concepto, x.i.referencia, x.i.cuit].join(' ')}
+          textoBusqueda="Buscar por compañía, texto del banco o referencia"
+          ordenInicial={{ clave: 'fecha', dir: 'desc' }}
+          vacio="Todavía no hay ingresos. Subí el extracto del BBVA (.xls) o del Galicia (.xlsx), tal como lo baja el banco."
+          resumen={(l) => (
+            <>
+              <strong>{l.length}</strong> pagos · {formatoPesos(l.reduce((t, x) => t + x.i.importe, 0))}
+            </>
+          )}
+        />
+      )}
+
+      {previa && <VistaPrevia previa={previa} nombre={nombre} aseguradoras={aseguradoras} onCambiar={setPrevia} onGuardar={() => void guardarPrevia()} onCerrar={() => setPrevia(null)} />}
+      {abiertoCon && <FichaIngreso x={abiertoCon} comprobantes={comprobantes} onCambiar={(c) => void cambiar(abiertoCon.i.id, c)} onCerrar={() => setAbierto(null)} />}
+    </>
+  )
+}
+
+type Previa = { banco: string; movimientos: (MovimientoBanco & { elegido: boolean; grupo: 'compania' | 'parece' | 'otro' })[] }
+
+/** Lo que se leyó del extracto, antes de guardarlo: los de compañías van elegidos; el resto, a elección. */
+function VistaPrevia({
+  previa,
+  nombre,
+  aseguradoras,
+  onCambiar,
+  onGuardar,
+  onCerrar,
+}: {
+  previa: Previa
+  nombre: (id: string) => string
+  aseguradoras: { id: string; nombre: string; pausada?: boolean }[]
+  onCambiar: (p: Previa) => void
+  onGuardar: () => void
+  onCerrar: () => void
+}) {
+  const [verOtros, setVerOtros] = useState(false)
+  const grupos = [
+    { clave: 'compania', titulo: 'De compañías (reconocidas)' },
+    { clave: 'parece', titulo: 'Parecen de compañías, sin identificar' },
+    { clave: 'otro', titulo: 'Otros créditos (clientes, tarjetas, cuentas propias…)' },
+  ] as const
+  const cambiarMov = (clave: string, c: Partial<Previa['movimientos'][number]>) =>
+    onCambiar({ ...previa, movimientos: previa.movimientos.map((m) => (m.clave === clave ? { ...m, ...c } : m)) })
+  const elegidos = previa.movimientos.filter((m) => m.elegido)
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-noche/30 p-4" role="dialog" aria-modal="true" onClick={onCerrar}>
+      <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-extrabold text-noche">Extracto {previa.banco}</h2>
+            <p className="text-xs text-slate-500">
+              {previa.movimientos.length} créditos leídos. Se guardan los elegidos; los que ya estaban cargados no se repiten.
+            </p>
+          </div>
+          <button type="button" onClick={onCerrar} aria-label="Cerrar" className="rounded-lg p-1.5 text-slate-400 hover:bg-fondo">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        {grupos.map((g) => {
+          const l = previa.movimientos.filter((m) => m.grupo === g.clave)
+          if (!l.length) return null
+          const oculto = g.clave === 'otro' && !verOtros
+          return (
+            <section key={g.clave} className="mt-4 rounded-xl border border-slate-200 p-3">
+              <h3 className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-slate-500">
+                <span>
+                  {g.titulo} · {l.length}
+                </span>
+                {g.clave === 'otro' && (
+                  <button type="button" onClick={() => setVerOtros(!verOtros)} className="font-semibold normal-case text-marca hover:underline">
+                    {verOtros ? 'Ocultar' : 'Ver'}
+                  </button>
+                )}
+              </h3>
+              {!oculto && (
+                <ul className="mt-2 divide-y divide-slate-100 text-sm">
+                  {l.map((m) => (
+                    <li key={m.clave} className="flex flex-wrap items-center gap-2 py-1.5">
+                      <input type="checkbox" checked={m.elegido} onChange={(e) => cambiarMov(m.clave, { elegido: e.target.checked })} aria-label="Guardar" />
+                      <span className="w-16 tabular-nums text-slate-500">{formatoFecha(m.fecha)}</span>
+                      <span className="w-32 text-right font-semibold tabular-nums">{formatoPesos(m.importe)}</span>
+                      <span className="min-w-0 flex-1 truncate text-xs text-slate-600" title={`${m.texto} ${m.concepto}`}>
+                        {m.texto || m.concepto}
+                      </span>
+                      {g.clave === 'compania' ? (
+                        <span className="text-xs font-semibold text-violet-800">{nombre(m.aseguradoraId)}</span>
+                      ) : (
+                        <select
+                          value={m.aseguradoraId}
+                          onChange={(e) => cambiarMov(m.clave, { aseguradoraId: e.target.value, elegido: true })}
+                          className={`${claseSelect} py-1 text-xs`}
+                          aria-label="Compañía"
+                        >
+                          <option value="">Sin identificar</option>
+                          {[...aseguradoras]
+                            .filter((a) => !a.pausada)
+                            .sort((a, b) => a.nombre.localeCompare(b.nombre))
+                            .map((a) => (
+                              <option key={a.id} value={a.id}>
+                                {a.nombre}
+                              </option>
+                            ))}
+                        </select>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )
+        })}
+        <div className="mt-4 flex items-center justify-end gap-2">
+          <span className="mr-auto text-sm text-slate-600">
+            <strong>{elegidos.length}</strong> elegidos · {formatoPesos(elegidos.reduce((t, m) => t + m.importe, 0))}
+          </span>
+          <button type="button" onClick={onCerrar} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+            Cancelar
+          </button>
+          <button type="button" disabled={!elegidos.length} onClick={onGuardar} className="rounded-lg bg-marca px-4 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro disabled:opacity-50">
+            Guardar
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Un pago: su compañía, las facturas que paga (de la orden de pago), las retenciones y el cobro. */
+function FichaIngreso({
+  x,
+  comprobantes,
+  onCambiar,
+  onCerrar,
+}: {
+  x: { i: Ingreso } & ReturnType<typeof cuentaIngreso>
+  comprobantes: Comprobante[]
+  onCambiar: (c: Parameters<typeof cambiarIngresoEnGoogle>[1]) => void
+  onCerrar: () => void
+}) {
+  const { datos, actualizarComprobante, registrarEvento } = useApp()
+  const { i } = x
+  const aseguradoras = datos?.aseguradoras ?? []
+  const [numeros, setNumeros] = useState('')
+  const [noEncontradas, setNoEncontradas] = useState<string[]>([])
+  const [buscar, setBuscar] = useState('')
+  const [retTexto, setRetTexto] = useState(i.retenciones === null ? '' : String(i.retenciones).replace('.', ','))
+  const candidatas = useMemo(() => facturasParaIngreso(i, comprobantes).sort((a, b) => a.fecha.localeCompare(b.fecha)), [i, comprobantes])
+  const elegidas = new Set(i.facturas)
+  const vistas = candidatas.filter((c) => !buscar || `${c.puntoVenta}-${c.numero} ${c.siniestro} ${c.patente}`.toLowerCase().includes(buscar.toLowerCase()))
+
+  function ponerFacturas(ids: string[]) {
+    const antes = new Set(i.facturas)
+    const ahora = new Set(ids)
+    for (const id of ahora) if (!antes.has(id)) actualizarComprobante(id, { ingresoId: i.id, fechaPago: i.fecha })
+    for (const id of antes) if (!ahora.has(id)) actualizarComprobante(id, { ingresoId: null, fechaPago: null })
+    onCambiar({ facturas: ids })
+  }
+  function marcarNumeros() {
+    const r = facturasPorNumero(numeros, candidatas)
+    setNoEncontradas(r.noEncontradas)
+    ponerFacturas([...new Set([...i.facturas, ...r.ids])])
+    setNumeros('')
+  }
+  function guardarRetenciones() {
+    const t = retTexto.trim()
+    const n = t ? Number(t.replace(/\./g, '').replace(',', '.')) : null
+    if (n !== null && !Number.isFinite(n)) return
+    if (n !== i.retenciones) onCambiar({ retenciones: n })
+  }
+  function cobrar() {
+    for (const c of x.facturas) {
+      if (c.estado === 'cobrada') continue
+      actualizarComprobante(c.id, { estado: 'cobrada', fechaCobro: i.fecha, importeCobrado: null })
+      registrarEvento(c.id, 'mensaje', `Cobro registrado el ${formatoFecha(i.fecha)}: pago del ${i.banco} por ${formatoPesos(i.importe)}, con las retenciones recibidas`)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-noche/30 p-4" role="dialog" aria-modal="true" onClick={onCerrar}>
+      <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 text-lg font-extrabold text-noche">
+              <Landmark className="h-5 w-5 text-marca" /> {formatoPesos(i.importe)} · {i.banco} · {formatoFecha(i.fecha)}
+            </h2>
+            <p className="text-xs text-slate-500">
+              {[i.texto, i.cuit && `CUIT ${i.cuit}`, i.concepto].filter(Boolean).join(' · ')}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Chip tono={TONO[x.estado]}>{NOMBRE_ESTADO_INGRESO[x.estado]}</Chip>
+            <button type="button" onClick={onCerrar} aria-label="Cerrar" className="rounded-lg p-1.5 text-slate-400 hover:bg-fondo">
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-5 grid items-start gap-4 md:grid-cols-[1fr_18rem]">
+          <section className="space-y-3 rounded-xl border border-slate-200 p-4">
+            <label className="block text-xs font-semibold text-slate-600">
+              Compañía
+              <select
+                value={i.aseguradoraId}
+                onChange={(e) => onCambiar({ aseguradoraId: e.target.value, aprender: !!i.texto && !i.cuit })}
+                className={`${claseSelect} mt-1 block w-full`}
+              >
+                <option value="">Sin identificar</option>
+                {[...aseguradoras]
+                  .filter((a) => !a.pausada)
+                  .sort((a, b) => a.nombre.localeCompare(b.nombre))
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.nombre}
+                    </option>
+                  ))}
+              </select>
+              {i.texto && !i.cuit && <span className="mt-1 block font-normal text-slate-500">Se recuerda que "{i.texto}" es esta compañía, para los próximos extractos.</span>}
+            </label>
+
+            {i.aseguradoraId && (
+              <>
+                <div className="text-xs font-semibold text-slate-600">
+                  Facturas que paga
+                  <div className="mt-1 flex gap-2">
+                    <input
+                      value={numeros}
+                      onChange={(e) => setNumeros(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && marcarNumeros()}
+                      placeholder="Pegá los números de la orden de pago (21-20893, 21-20901…)"
+                      className={`${claseSelect} min-w-0 flex-1 font-normal`}
+                    />
+                    <button type="button" disabled={!numeros.trim()} onClick={marcarNumeros} className="rounded-lg border border-marca/40 px-3 text-sm font-semibold text-marca hover:bg-marca/5 disabled:opacity-40">
+                      Marcar
+                    </button>
+                  </div>
+                  {noEncontradas.length > 0 && <p className="mt-1 font-normal text-orange-800">No están entre las facturas sin cobrar de esta compañía: {noEncontradas.join(', ')}.</p>}
+                </div>
+                <input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar por número, siniestro o patente" className={`${claseSelect} w-full`} />
+                <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 text-sm">
+                  {vistas.map((c) => (
+                    <li key={c.id}>
+                      <label className="flex cursor-pointer items-center gap-2 px-3 py-1.5 hover:bg-fondo">
+                        <input
+                          type="checkbox"
+                          checked={elegidas.has(c.id)}
+                          onChange={(e) => ponerFacturas(e.target.checked ? [...i.facturas, c.id] : i.facturas.filter((y) => y !== c.id))}
+                        />
+                        <span className="w-28 whitespace-nowrap font-semibold">{formatoComprobante(c)}</span>
+                        <span className="w-16 text-xs text-slate-500">{formatoFecha(c.fecha)}</span>
+                        <span className="min-w-0 flex-1 truncate text-xs text-slate-500">{[c.siniestro, c.patente].filter(Boolean).join(' · ')}</span>
+                        <span className="whitespace-nowrap tabular-nums">{formatoPesos(saldoFactura(c))}</span>
+                        {c.estado === 'cobrada' && <Chip tono="verde">Cobrada</Chip>}
+                      </label>
+                    </li>
+                  ))}
+                  {!vistas.length && <li className="px-3 py-2 text-xs text-slate-500">No hay facturas sin cobrar de esta compañía.</li>}
+                </ul>
+              </>
+            )}
+          </section>
+
+          <section className="space-y-2 rounded-xl border border-slate-200 p-4 text-sm">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Cuenta</h3>
+            <div className="flex justify-between">
+              <span className="text-slate-600">Facturas ({x.facturas.length})</span>
+              <span className="tabular-nums">{formatoPesos(x.total)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-600">Ingresó al banco</span>
+              <span className="tabular-nums">{formatoPesos(i.importe)}</span>
+            </div>
+            <div className="flex justify-between border-t border-slate-200 pt-2 font-semibold">
+              <span>Diferencia</span>
+              <span className="tabular-nums">{formatoPesos(x.diferencia)}</span>
+            </div>
+            <p className="text-[11px] text-slate-500">Lo que descontó la compañía: retenciones y percepciones.</p>
+            <label className="block pt-2 text-xs font-semibold text-slate-600">
+              Retenciones recibidas
+              <input
+                value={retTexto}
+                onChange={(e) => setRetTexto(e.target.value)}
+                onBlur={guardarRetenciones}
+                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                placeholder="Total de los certificados"
+                inputMode="decimal"
+                className={`${claseSelect} mt-1 block w-full text-right tabular-nums`}
+              />
+            </label>
+            {x.facturas.length > 0 && i.retenciones !== null && Math.abs(x.falta) > 1 && (
+              <p className="text-xs font-semibold text-orange-800">No cierra por {formatoPesos(x.falta)}.</p>
+            )}
+            {x.estado === 'para_cobrar' && (
+              <button type="button" onClick={cobrar} className="mt-2 w-full rounded-lg bg-esmeralda px-3 py-2 text-sm font-semibold text-white hover:bg-teal-600">
+                Pasar las facturas a cobradas ({formatoFecha(i.fecha)})
+              </button>
+            )}
+            {x.estado === 'cobrado' && <p className="text-xs font-semibold text-teal-800">Las facturas ya están cobradas.</p>}
+            <label className="block pt-2 text-xs font-semibold text-slate-600">
+              Nota
+              <input
+                key={i.id}
+                defaultValue={i.notas}
+                onBlur={(e) => e.target.value !== i.notas && onCambiar({ notas: e.target.value })}
+                className={`${claseSelect} mt-1 block w-full font-normal`}
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                onCambiar({ descartado: !i.descartado })
+                onCerrar()
+              }}
+              className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              {i.descartado ? 'Volver a tenerlo en cuenta' : 'Descartar (no es pago de una compañía)'}
+            </button>
+          </section>
+        </div>
+      </div>
+    </div>
+  )
+}

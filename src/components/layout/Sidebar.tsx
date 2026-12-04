@@ -5,6 +5,7 @@ import { VentanaSoporte } from '../Soporte'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   LogOut,
+  Landmark,
   BarChart3,
   Building2,
   ClipboardList,
@@ -80,6 +81,8 @@ const MENUS: Record<Rol, { titulo: string; items: ItemMenu[] }[]> = {
         { ruta: '/app/revisar', etiqueta: 'Revisar', icono: FileCheck, contador: 'revisar' },
         { ruta: '/app/presentar', etiqueta: 'Presentar', icono: Send, contador: 'presentar' },
         { ruta: '/app/pendientes', etiqueta: 'Seguimiento', icono: Megaphone, contador: 'pendientes' },
+        // Los pagos de las compañías en los bancos (extractos del BBVA y del Galicia)
+        { ruta: '/app/ingresos', etiqueta: 'Ingresos', icono: Landmark },
         // Mails, enlaces y acceso a la plataforma de cada compañía; la administradora lo tiene en Ajustes → Compañías
         { ruta: '/app/datos-companias', etiqueta: 'Compañías', icono: Building2, noAdministradora: true },
         // Solo si la persona de Cobranzas tiene una sucursal propia en Usuarios (ellas escanean lo suyo)

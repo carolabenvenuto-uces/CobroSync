@@ -124,7 +124,7 @@ export const INFORME_INICIAL: AjustesInforme = {
   correos: '',
   hora: 17,
   asunto: 'Informe semanal del sector Seguros',
-  texto: 'Estimados,\n\nLes envío adjuntos el informe semanal del sector Seguros (lo facturado, cobrado y pendiente del año, el ingreso a los bancos y la previsión de cobros del mes) y el detalle de lo pendiente de cada sucursal: documentación faltante y rechazos o pedidos sin responder.\n\nQuedamos a disposición por cualquier consulta.\n\nSaludos,\nCobranzas Seguros',
+  texto: 'Estimados,\n\nLes envío adjuntos el informe semanal del sector Seguros (lo facturado, cobrado y pendiente del año, el ingreso a los bancos y la proyección de cobros del mes) y el detalle de lo pendiente de cada sucursal: documentación faltante y rechazos o pedidos sin responder.\n\nQuedamos a disposición por cualquier consulta.\n\nSaludos,\nCobranzas Seguros',
   cobradoAnioAnterior: 0,
 }
 

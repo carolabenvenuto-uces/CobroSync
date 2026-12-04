@@ -205,6 +205,8 @@ function crearNotificaciones(c: Comprobante, e: Evento): Notificacion[] {
   const id = `${c.id}|${e.fecha}|${e.tipo}|${huella(e.texto)}`
   const base = () => ({ id: `${id}|${lista.length}`, fecha: e.fecha, comprobanteId: c.id, leida: false })
   const lista: Notificacion[] = []
+  // Nota interna de Cobranzas: no le avisa a nadie
+  if (e.interno) return lista
   // Lo que sube la sucursal se junta en un aviso por sucursal y por día (ver agruparGerencia);
   // lo demás (notas de crédito, compromisos, respuestas) llega de a uno
   if (e.area === 'sucursal') {
@@ -266,8 +268,8 @@ interface EstadoApp {
   /** Ajustes (Cobranzas): plazos, compañías que reciben FCE y avisos por mail */
   guardarAjustes: (ajustes: Ajustes) => Promise<void>
   /** Agrega un evento a la conversación del legajo, firmado por el usuario actual. */
-  /** `escrito`: lo escribió una persona en la conversación (a la sucursal le avisa) */
-  registrarEvento: (id: string, tipo: Evento['tipo'], texto: string, escrito?: boolean) => void
+  /** `escrito`: lo escribió una persona en la conversación (a la sucursal le avisa); `interno`: nota de Cobranzas que la sucursal no ve */
+  registrarEvento: (id: string, tipo: Evento['tipo'], texto: string, escrito?: boolean, interno?: boolean) => void
   /** tasa y objetivo de días para el informe de impacto económico */
   parametros: ParametrosImpacto
   setParametros: (p: ParametrosImpacto) => void
@@ -628,15 +630,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   )
 
   const registrarEvento = useCallback(
-    (id: string, tipo: Evento['tipo'], texto: string, escrito = false) => {
+    (id: string, tipo: Evento['tipo'], texto: string, escrito = false, interno = false) => {
       if (soloMirar()) return
       const area: AreaEvento = rol
-      const evento: Evento = { fecha: hoy, autor: usuario, area, tipo, texto, ...(escrito ? { escrito } : {}) }
+      const evento: Evento = { fecha: hoy, autor: usuario, area, tipo, texto, ...(escrito ? { escrito } : {}), ...(interno ? { interno } : {}) }
       // Cada movimiento le avisa al otro lado: lo de la sucursal a Cobranzas y al revés
       const comprobante = datos?.comprobantes.find((c) => c.id === id)
       const avisos = comprobante ? crearNotificaciones(comprobante, evento) : []
       if (avisos.length) setNotificaciones((lista) => agruparGerencia([...avisos, ...lista], nombresDe(datos)))
-      encolar({ id, evento: { tipo, texto, ...(escrito ? { escrito } : {}) } })
+      encolar({ id, evento: { tipo, texto, ...(escrito ? { escrito } : {}), ...(interno ? { interno } : {}) } })
       setDatos((actual) =>
         actual
           ? {

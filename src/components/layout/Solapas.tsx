@@ -19,10 +19,11 @@ const GRUPOS: Grupo[] = [
     ],
   },
   {
-    rutas: ['/app/pendientes', '/app/pedidos', '/app/reclamos'],
+    rutas: ['/app/pendientes', '/app/pedidos', '/app/reclamos', '/app/en-pausa'],
     solapas: [
       { ruta: '/app/pendientes', titulo: 'Sucursales' },
       { ruta: '/app/reclamos', titulo: 'Compañías' },
+      { ruta: '/app/en-pausa', titulo: 'En pausa' },
     ],
   },
   {

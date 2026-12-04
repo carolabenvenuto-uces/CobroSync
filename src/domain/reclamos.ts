@@ -64,6 +64,8 @@ export function finDeEspera(c: Comprobante): string | null {
 /** null si la factura no está vencida. */
 export function estadoReclamo(c: Comprobante, fechaCorte: string): EstadoReclamo | null {
   if (!estaVencido(c, fechaCorte)) return null
+  // En pausa: no se reclama hasta que se resuelva
+  if (c.pausa) return null
   if (c.reenviar) return 'reenviar'
   if (c.reclamos.length === 0) {
     const tolerancia = toleranciaReclamo(c.aseguradoraId)

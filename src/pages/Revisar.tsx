@@ -167,7 +167,7 @@ export default function Revisar() {
   const [pasando, setPasando] = useState<TipoDocumento | null>(null)
 
   const enRevision = useMemo(
-    () => (datos?.comprobantes ?? []).filter((c) => calcularSemaforo(c, hoy).etapa === 'en_revision'),
+    () => (datos?.comprobantes ?? []).filter((c) => !c.pausa && calcularSemaforo(c, hoy).etapa === 'en_revision'),
     [datos, hoy],
   )
   // Las que subió una persona de Cobranzas las aprueba otra; las que está revisando otra, quedan para ella

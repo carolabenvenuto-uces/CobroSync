@@ -153,6 +153,16 @@ export interface Evento {
   texto: string
   /** lo escribió una persona en la conversación (no es un movimiento automático) */
   escrito?: boolean
+  /** nota interna de Cobranzas: no le llega a la sucursal ni la ve */
+  interno?: boolean
+}
+
+/** Factura en pausa: la resuelve Cobranzas con la compañía (error de la plataforma, siniestro inhabilitado…). */
+export interface Pausa {
+  motivo: string
+  comentario: string
+  fecha: string
+  autor: string
 }
 
 /**
@@ -236,6 +246,8 @@ export interface Comprobante {
   /** el pago en el banco que la cubre (Ingresos) y su fecha: pagada, falta recibir las retenciones */
   ingresoId?: string | null
   fechaPago?: string | null
+  /** en pausa por un problema que resuelve Cobranzas (null = no está en pausa) */
+  pausa?: Pausa | null
   /** lo que restan las notas de crédito parciales vinculadas */
   acreditado?: number | null
   /** monto aprobado de la orden del siniestro (lo carga Cobranzas en la primera factura del siniestro) */

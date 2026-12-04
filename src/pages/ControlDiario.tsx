@@ -239,6 +239,7 @@ export default function ControlDiario() {
       celda: (x) => (
         <div title={x.s.detalle.join(' · ')}>
           <BadgeEtapa etapa={x.s.etapa} aseguradoraId={x.c.aseguradoraId} />
+          {x.c.pausa && <div className="mt-0.5 text-[11px] font-semibold text-sky-800">En pausa · {x.c.pausa.motivo === 'Otro' ? x.c.pausa.comentario : x.c.pausa.motivo}</div>}
           {x.c.reclamos.length > 0 && <div className="mt-0.5 text-[11px] text-slate-500">{x.c.reclamos.length} reclamo(s)</div>}
           {avisoNc(x.c) === 'Sin aviso' && <div className="mt-0.5 text-[11px] font-semibold text-sem-rojo">NC sin aviso</div>}
         </div>

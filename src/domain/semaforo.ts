@@ -97,6 +97,12 @@ export function calcularSemaforo(c: Comprobante, fechaCorte: string): ResultadoS
     }
   }
 
+  // En pausa sin presentar: lo resuelve Cobranzas (la sucursal ve solo "en revisión", sin el detalle).
+  // Ya presentada, sigue como al día o vencida, pero no se reclama mientras está en pausa.
+  if (c.pausa && c.fechaPresentacion === null) {
+    return { color: 'amarillo', etapa: 'en_revision', responsable: 'auditoria', detalle: ['En revisión de Cobranzas'] }
+  }
+
   // La presenta la sucursal (RDA): no se pide documentación; le toca hasta que marque que la presentó,
   // con el mismo plazo. Después sigue como cualquier otra (al día, vencida, cobrada)
   if (laPresentaLaSucursal(c.aseguradoraId) && c.fechaPresentacion === null) {

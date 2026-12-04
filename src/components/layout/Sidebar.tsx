@@ -141,7 +141,7 @@ export function Sidebar({ abierto, onCerrar }: { abierto: boolean; onCerrar: () 
       }).length,
       // Lo mismo que muestra Revisar: sin las que subió esta persona (las aprueba otra) ni las que está revisando otra
       revisar: comprobantes.filter(
-        (c) => calcularSemaforo(c, hoy).etapa === 'en_revision' && paraRevisar(c, usuario, administradora).length > 0 && !atendidaPorOtra(c, usuario),
+        (c) => !c.pausa && calcularSemaforo(c, hoy).etapa === 'en_revision' && paraRevisar(c, usuario, administradora).length > 0 && !atendidaPorOtra(c, usuario),
       ).length,
       presentar: comprobantes.filter((c) => c.tipo === 'FC' && (c.reenviar || calcularSemaforo(c, hoy).etapa === 'pres_pendiente')).length,
       pedidos: pedidosAbiertos(comprobantes, hoy).length,

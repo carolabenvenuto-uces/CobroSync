@@ -1845,9 +1845,7 @@ function htmlInformeSemanal_(d) {
         titulo('Informe general año ' + d.anio, 2) +
         fila('Total facturado', d.facturado) +
         fila('Total notas de crédito', d.notasCredito) +
-        fila('Total cobrado', d.cobrado) +
-        fila('Pendiente de cobro (presentado)', pendiente) +
-        fila('Sin presentar', d.sinPresentar)
+        fila('Total cobrado', d.cobrado)
       ) + nota('Las facturas anuladas con nota de crédito no suman en cobrado, pendiente ni sin presentar.'),
       tabla(
         titulo('Ingreso TOTAL a los bancos (' + d.anio + ')', 2) +

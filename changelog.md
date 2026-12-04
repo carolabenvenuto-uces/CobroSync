@@ -13,6 +13,7 @@ Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts
 
 ## [0.31.1] - 2026-12-04
 - Pendiente de las sucursales (PDF): una sola hoja con cada sucursal, cuántas facturas tiene pendientes y por cuánto, y el total. El detalle, si lo piden, se exporta en Excel desde Seguimiento → Sucursales.
+- Informe semanal: el cuadro general queda con facturado, notas de crédito y cobrado; lo pendiente y lo sin presentar van solo en sus dos cuadros (no se repiten).
 
 ## [0.31.0] - 2026-12-04
 - Informe semanal: el cuadro general queda con los totales y al lado van dos cuadros con su detalle: "Pendiente de cobro (presentado)" (al día y vencido) y "Sin presentar" (falta documentación, en Cobranzas, en pausa), cada uno con su total. Aclaraciones más cortas.

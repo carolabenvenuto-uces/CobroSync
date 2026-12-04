@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.30.2] - 2026-12-04
+- Informe semanal: el cuadro del año suma cada factura por su total, como la planilla de control (antes lo cobrado tomaba el importe cobrado o el total menos las notas de crédito parciales, y no daba igual que la planilla). La proyección sigue con lo que falta cobrar de verdad.
+
 ## [0.30.1] - 2026-12-04
 - Control diario arranca sin filtros: muestra todas las facturas (antes se abría filtrado en el mes en curso).
 

@@ -1741,15 +1741,16 @@ function datosInformeSemanal_(hoy) {
   var delMes = function (f) { return delAnio(f) && Number(String(f).slice(5, 7)) === mes; };
   var semana = function (f) { return Math.min(4, Math.ceil(Number(String(f).slice(8, 10)) / 7)) - 1; };
   var saldo = function (c) { return c.estado === 'anulada' || c.estado === 'cobrada' ? 0 : Number(c.total) - Number(c.acreditado || 0); };
-  var cobrado = function (c) { return c.estado !== 'cobrada' ? 0 : c.importeCobrado !== null && c.importeCobrado !== undefined ? Number(c.importeCobrado) : Number(c.total) - Number(c.acreditado || 0); };
   var d = { anio: anio, mes: mes, hoy: hoy, facturado: 0, notasCredito: 0, cobrado: 0, alDia: 0, vencido: 0, sinPresentar: 0, cobradoAnioAnterior: numeroConfig_(config_('cobradoAnioAnterior')), porVencimiento: [0, 0, 0, 0], vencidoAnterior: 0, faltaDocumentacion: 0, enPausa: 0, enCobranzas: 0, informado: [0, 0, 0, 0] };
   leerHoja_(HOJAS.comprobantes).forEach(function (c) {
     if (c.tipo === 'NC') { if (delAnio(c.fecha)) d.notasCredito += Number(c.total); return; }
     if (c.tipo !== 'FC') return;
     if (delAnio(c.fecha)) {
+      // Como la planilla de control: cada factura suma por su total en su estado (las notas de crédito,
+      // también las parciales, ya restan en su propia línea)
       d.facturado += Number(c.total);
-      d.cobrado += cobrado(c);
-      var s = saldo(c);
+      if (c.estado === 'cobrada') d.cobrado += Number(c.total);
+      var s = c.estado === 'anulada' || c.estado === 'cobrada' ? 0 : Number(c.total);
       if (s) {
         if (c.estado === 'presentada') { if (c.vencimiento && c.vencimiento < hoy) d.vencido += s; else d.alDia += s; }
         else {

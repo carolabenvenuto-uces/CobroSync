@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.28.1] - 2026-12-04
+- Arreglo: el extracto del Galicia no mostraba ningún pago. El Galicia guarda las fechas como texto y CobroSync no las entendía; ahora sí.
+
 ## [0.28.0] - 2026-12-04
 - Legajo → **Hay un problema**: motivo, un espacio para desarrollarlo y quién lo resuelve.
   - **Cobranzas / la compañía** (error en la plataforma, siniestro inhabilitado, patente no encontrada, error en la documentación u otro): la factura queda **En pausa**. No sale en Presentar ni en Reclamos, no cuenta como atrasada para la sucursal (ve solo "En revisión de Cobranzas") y queda en **Seguimiento → En pausa** con los días que lleva. Con "Ya se resolvió: reanudar" sigue donde estaba.

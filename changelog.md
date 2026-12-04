@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.29.0] - 2026-12-04
+- Seguimiento → En pausa → **Poner varias en pausa**: se pegan los números de factura (por ejemplo, las que estaban en rojo en la planilla), se elige el motivo y un comentario, y quedan todas en pausa. Avisa cuáles no están en CobroSync, cuáles ya estaban en pausa y cuáles están cobradas o anuladas.
+
 ## [0.28.1] - 2026-12-04
 - Arreglo: el extracto del Galicia no mostraba ningún pago. El Galicia guarda las fechas como texto y CobroSync no las entendía; ahora sí.
 

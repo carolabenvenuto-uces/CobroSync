@@ -1937,40 +1937,43 @@ function datosPendientesSucursales_(hoy) {
 }
 
 function htmlPendientesSucursales_(lista, hoy) {
-  // Los colores de CobroSync: lila de la marca en los títulos, lila muy claro en encabezados y totales
-  var violeta = '#5b4fc7', medio = '#5b4fc7', claro = '#eceaf9';
-  var celda = 'border:1px solid #cfcaee;padding:5px 9px;';
+  // Una hoja por sucursal, con las facturas de las que necesitamos algo. Colores de CobroSync.
+  var violeta = '#5b4fc7', claro = '#eceaf9';
+  var celda = 'border:1px solid #cfcaee;padding:6px 10px;';
   var num = celda + 'text-align:right;white-space:nowrap;';
   var fecha = function (f) { return String(f || '').split('-').reverse().join('/'); };
-  var suma = function (k) { return lista.reduce(function (t, s) { return t + (typeof s[k] === 'number' ? s[k] : s[k].length); }, 0); };
-  var totalFila = function (v, rojo) { return '<td bgcolor="' + claro + '" style="' + num + 'background-color:' + claro + ';font-weight:bold;' + (rojo && v ? 'color:' + rojo + ';' : '') + '">' + v + '</td>'; };
-  var resumen = '<table style="border-collapse:collapse;margin:0 0 18px;font-size:13px;">' +
-    '<tr><td colspan="5" bgcolor="' + medio + '" style="' + celda + 'background-color:' + medio + ';color:#ffffff;font-size:14px;font-weight:bold;text-align:center;">Resumen por sucursal</td></tr>' +
-    '<tr>' + ['Sucursal', 'Falta documentación', 'De esas, atrasadas', 'Rechazos y pedidos sin responder', 'Importe pendiente'].map(function (t) { return '<td bgcolor="' + claro + '" style="' + celda + 'background-color:' + claro + ';font-weight:bold;text-align:center;">' + t + '</td>'; }).join('') + '</tr>' +
-    lista.map(function (s) {
-      return '<tr><td style="' + celda + 'font-weight:bold;">' + s.sucursal + '</td><td style="' + num + '">' + s.documentacion.length + '</td><td style="' + num + (s.atrasadas ? 'color:#b91c1c;font-weight:bold;' : '') + '">' + s.atrasadas + '</td><td style="' + num + (s.rechazo.length ? 'color:#c2410c;font-weight:bold;' : '') + '">' + s.rechazo.length + '</td><td style="' + num + '">' + pesosInforme_(s.total) + '</td></tr>';
-    }).join('') +
-    '<tr><td bgcolor="' + claro + '" style="' + celda + 'background-color:' + claro + ';font-weight:bold;">Total</td>' + totalFila(suma('documentacion')) + totalFila(suma('atrasadas'), '#b91c1c') + totalFila(suma('rechazo'), '#c2410c') + totalFila(pesosInforme_(suma('total'))) + '</tr>' +
-    '</table>';
-  var detalle = function (titulo, filas, color) {
-    if (!filas.length) return '';
-    return '<p style="margin:8px 0 4px;font-weight:bold;color:' + color + ';">' + titulo + ' (' + filas.length + ')</p>' +
-      '<table style="border-collapse:collapse;font-size:12px;width:100%;">' +
-      '<tr>' + ['Factura', 'Compañía', 'Siniestro / OT', 'Fecha', 'Días', 'Total', 'Qué falta'].map(function (t) { return '<td bgcolor="' + claro + '" style="' + celda + 'background-color:' + claro + ';font-weight:bold;text-align:left;">' + t + '</td>'; }).join('') + '</tr>' +
-      filas.map(function (f) {
-        return '<tr><td style="' + celda + 'white-space:nowrap;">' + f.numero + '</td><td style="' + celda + '">' + f.compania + '</td><td style="' + celda + '">' + (f.siniestro || '—') + '</td><td style="' + celda + 'white-space:nowrap;">' + fecha(f.fecha) + '</td><td style="' + num + (f.atrasada ? 'color:#b91c1c;font-weight:bold;' : '') + '">' + f.dias + '</td><td style="' + num + '">' + pesosInforme_(f.total) + '</td><td style="' + celda + '">' + f.motivo + (f.compromiso ? ' · fecha estimada ' + fecha(f.compromiso) : '') + '</td></tr>';
-      }).join('') + '</table>';
+  var cab = function (t, derecha) { return '<td bgcolor="' + violeta + '" style="' + celda + 'background-color:' + violeta + ';color:#ffffff;font-weight:bold;text-align:' + (derecha ? 'right' : 'left') + ';">' + t + '</td>'; };
+  var dato = function (titulo, valor, color) {
+    return '<td bgcolor="' + claro + '" style="' + celda + 'background-color:' + claro + ';width:20%;">' +
+      '<div style="font-size:11px;color:#555;">' + titulo + '</div><div style="font-size:18px;font-weight:bold;' + (color ? 'color:' + color + ';' : '') + '">' + valor + '</div></td>';
+  };
+  var hoja = function (s, i) {
+    // Primero los rechazos y pedidos (ya se devolvieron), después la documentación, de la más vieja a la más nueva
+    var filas = s.rechazo.map(function (f) { return { f: f, rechazo: true }; }).concat(s.documentacion.map(function (f) { return { f: f, rechazo: false }; }));
+    return '<div style="' + (i ? 'page-break-before:always;' : '') + '">' +
+      '<h1 style="font-size:24px;color:' + violeta + ';margin:0;">' + s.sucursal + '</h1>' +
+      '<p style="margin:2px 0 14px;color:#666;">Pendiente de la sucursal · al ' + fecha(hoy) + ' · Cobranzas Seguros · CobroSync</p>' +
+      '<table style="border-collapse:collapse;width:100%;margin:0 0 16px;font-size:13px;"><tr>' +
+      dato('Facturas pendientes', filas.length) +
+      dato('Falta documentación', s.documentacion.length) +
+      dato('Fuera de plazo', s.atrasadas, s.atrasadas ? '#b91c1c' : '') +
+      dato('Rechazos y pedidos sin responder', s.rechazo.length, s.rechazo.length ? '#c2410c' : '') +
+      dato('Importe', pesosInforme_(s.total)) +
+      '</tr></table>' +
+      '<table style="border-collapse:collapse;width:100%;font-size:13px;">' +
+      '<tr>' + cab('Factura') + cab('Compañía') + cab('Siniestro / OT') + cab('Fecha') + cab('Días', true) + cab('Total', true) + cab('Qué necesitamos') + '</tr>' +
+      filas.map(function (x) {
+        var f = x.f;
+        var motivo = x.rechazo ? f.motivo : String(f.motivo).charAt(0).toUpperCase() + String(f.motivo).slice(1);
+        var que = (x.rechazo ? '<b style="color:#c2410c;">Rechazo:</b> ' : '') + motivo + (f.compromiso ? ' · fecha estimada ' + fecha(f.compromiso) : '');
+        return '<tr><td style="' + celda + 'white-space:nowrap;font-weight:bold;">' + f.numero + '</td><td style="' + celda + '">' + f.compania + '</td><td style="' + celda + '">' + (f.siniestro || '—') + '</td><td style="' + celda + 'white-space:nowrap;">' + fecha(f.fecha) + '</td><td style="' + num + (f.atrasada ? 'color:#b91c1c;font-weight:bold;' : '') + '">' + f.dias + '</td><td style="' + num + '">' + pesosInforme_(f.total) + '</td><td style="' + celda + '">' + que + '</td></tr>';
+      }).join('') +
+      '</table>' +
+      '<p style="color:#555;font-size:11px;margin:6px 0 0;">Días: desde la fecha de la factura. En rojo, fuera de plazo para la documentación.</p>' +
+      '</div>';
   };
   return '<html><head><style>@page { size: A4 landscape; margin: 1.2cm; }</style></head><body style="font-family:Arial,Helvetica,sans-serif;color:#1f1d3a;font-size:13px;">' +
-    '<h1 style="font-size:22px;color:' + violeta + ';margin:0;">Pendiente de las sucursales</h1>' +
-    '<p style="margin:2px 0 16px;color:#666;">Grupo SVA · al ' + fecha(hoy) + ' · CobroSync</p>' +
-    (lista.length ? resumen : '<p>No hay nada pendiente de las sucursales.</p>') +
-    lista.map(function (s) {
-      return '<div style="page-break-inside:avoid;margin-bottom:14px;"><h2 style="font-size:16px;margin:12px 0 2px;color:' + violeta + ';">' + s.sucursal + '</h2>' +
-        detalle('Rechazos y pedidos sin responder', s.rechazo, '#c2410c') +
-        detalle('Falta documentación', s.documentacion, '#92400e') + '</div>';
-    }).join('') +
-    (lista.length ? '<p style="color:#555;font-size:11px;margin:8px 0 0;">Días: desde la fecha de la factura; en rojo, pasó el plazo para la documentación.</p>' : '') +
+    (lista.length ? lista.map(hoja).join('') : '<h1 style="font-size:22px;color:' + violeta + ';">Pendiente de las sucursales</h1><p>Al ' + fecha(hoy) + ' no hay nada pendiente de las sucursales.</p>') +
     '</body></html>';
 }
 

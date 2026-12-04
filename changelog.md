@@ -15,7 +15,7 @@ Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts
 - Informe semanal: el cuadro general queda con los totales y al lado van dos cuadros con su detalle: "Pendiente de cobro (presentado)" (al día y vencido) y "Sin presentar" (falta documentación, en Cobranzas, en pausa), cada uno con su total. Aclaraciones más cortas.
 - Los informes que se mandan los viernes quedan guardados en el Drive (carpeta "Informes semanales"). Desde Resumen → **Informes anteriores**, Cobranzas y Gerencia bajan el de cualquier semana.
 - Los dos PDF con los colores de CobroSync (títulos en el lila de la marca, totales en lila claro), en hoja horizontal y con letra más grande. El informe queda en tres filas: general y bancos · pendiente de cobro y sin presentar · proyección.
-- Pendiente de las sucursales (PDF): título y fila de total en el resumen; "Importe pendiente" en vez de "Total facturado"; las facturas en pausa no figuran como falta de documentación.
+- Pendiente de las sucursales (PDF): **una hoja por sucursal**, con sus números arriba (facturas pendientes, falta documentación, fuera de plazo, rechazos y pedidos, importe) y una sola tabla con cada factura y qué necesitamos. Las facturas en pausa no figuran como falta de documentación.
 
 ## [0.30.2] - 2026-12-04
 - Informe semanal: el cuadro del año suma cada factura por su total, como la planilla de control (antes lo cobrado tomaba el importe cobrado o el total menos las notas de crédito parciales, y no daba igual que la planilla). La proyección sigue con lo que falta cobrar de verdad.

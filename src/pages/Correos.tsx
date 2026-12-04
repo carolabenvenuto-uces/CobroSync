@@ -29,7 +29,7 @@ export default function Correos() {
       id: 'avisos',
       icono: <BellRing className="h-5 w-5" />,
       titulo: 'Avisos de los viernes',
-      detalle: 'A los gerentes de sucursal y a Gerencia General',
+      detalle: `A los gerentes y a Gerencia General, los viernes desde las ${avisos.hora ?? 17}`,
       estado: { texto: avisos.porMail ? 'Activos' : 'Apagados', activo: avisos.porMail },
     },
     {
@@ -122,7 +122,7 @@ export default function Correos() {
             </span>
           </CardTitulo>
           <ul className="-mt-2 mb-4 list-disc space-y-1 pl-5 text-xs text-slate-600">
-            <li>Salen solo los <strong>viernes a las 8</strong>. Si no hay nada pendiente, no sale ningún mail.</li>
+            <li>Salen solo los <strong>viernes, a partir de las {avisos.hora ?? 17}</strong>. Si no hay nada pendiente, no sale ningún mail.</li>
             <li>Al gerente de cada sucursal: sus facturas que pasaron el plazo (su correo está en la pestaña Sucursales).</li>
             <li>A Gerencia General: las compañías que no respondieron 3 reclamos y las facturas críticas, agrupadas.</li>
             <li>Durante la semana, todos lo ven en las notificaciones de CobroSync.</li>
@@ -131,6 +131,14 @@ export default function Correos() {
             <label className="flex items-center gap-2 text-sm font-semibold">
               <input type="checkbox" checked={avisos.porMail} onChange={(e) => setAvisos({ ...avisos, porMail: e.target.checked })} />
               Mandar los mails de los viernes
+            </label>
+            <label className="block text-xs font-semibold text-slate-500">
+              A partir de las
+              <select value={avisos.hora ?? 17} onChange={(e) => setAvisos({ ...avisos, hora: Number(e.target.value) })} className={`${claseSelect} mt-1 block`}>
+                {Array.from({ length: 13 }, (_, i) => i + 8).map((h) => (
+                  <option key={h} value={h}>{h}:00</option>
+                ))}
+              </select>
             </label>
             <label className="block flex-1 text-xs font-semibold text-slate-500">
               Correos de Gerencia General

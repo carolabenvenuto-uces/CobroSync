@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.27.1] - 2026-12-04
+- Los mails de los viernes (avisos a los gerentes y a Gerencia General) salen **desde las 17**. La hora se cambia en Ajustes → Correos → Avisos de los viernes. El informe semanal también toma las 17 si no se eligió otra hora.
+
 ## [0.27.0] - 2026-12-04
 - **Ingresos** (nuevo, solo Cobranzas): los pagos de las compañías en los bancos. Se sube el extracto tal como lo baja el banco (BBVA en .xls, Galicia en .xlsx); CobroSync toma los créditos de compañías (por CUIT, por la razón social o por cómo figura en el banco) y no repite lo que ya estaba. Lo que no reconoce se identifica a mano una vez y la próxima vez lo reconoce solo.
 - Cada pago se une a las facturas que paga (pegando los números de la orden de pago o tildándolas). La diferencia entre las facturas y lo que entró son las retenciones y percepciones; mientras faltan, la factura figura "Pagada, falta recibir las retenciones". Con las retenciones cargadas y la cuenta cerrada, las facturas pasan a cobradas con la fecha del pago.

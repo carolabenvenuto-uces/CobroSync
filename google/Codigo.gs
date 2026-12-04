@@ -82,6 +82,7 @@ var CONFIG_INICIAL = [
   ['correoSoporte', '', 'Correo de la desarrolladora: recibe los reportes de problemas técnicos que se mandan desde Soporte técnico'],
   ['nombreSoporte', '', 'Nombre de quien da soporte a la plataforma; se muestra en la ventana de Soporte técnico'],
   ['avisosPorMail', 'NO', 'SI para mandar los mails de los viernes (resumen a cada sucursal y pendientes a Gerencia General)'],
+  ['avisosHora', '17', 'Desde qué hora salen los mails de los viernes (por ejemplo 17)'],
   ['plazoDocumentacion', '10', 'Días que tiene la sucursal para subir la documentación de una factura común'],
   ['plazoDocumentacionMipyme', '5', 'Ídem para una factura MiPyME (factura de crédito electrónica)'],
   ['diasCritica', '21', 'Desde estos días sin documentación, la factura común es crítica (se avisa a Gerencia)'],
@@ -353,9 +354,9 @@ function obtenerDatosSinControl_(usuarioYa, sinComprobantes) {
         sucursales: sucursales,
         plazos: plazos_(),
         textos: { apoyo: String(config_('textoAvisoApoyo') || ''), critica: String(config_('textoAvisoCritica') || '') },
-        avisos: usuario.rol === 'auditoria' ? { porMail: config_('avisosPorMail') === 'SI', correosGerencia: String(config_('correosGerencia') || ''), correoSoporte: String(config_('correoSoporte') || ''), nombreSoporte: String(config_('nombreSoporte') || '') } : undefined,
+        avisos: usuario.rol === 'auditoria' ? { porMail: config_('avisosPorMail') === 'SI', hora: Number(config_('avisosHora')) || 17, correosGerencia: String(config_('correosGerencia') || ''), correoSoporte: String(config_('correoSoporte') || ''), nombreSoporte: String(config_('nombreSoporte') || '') } : undefined,
         plantillaPresentacion: usuario.rol === 'auditoria' ? { asunto: String(config_('mailPresentacionAsunto') || ''), texto: String(config_('mailPresentacionTexto') || '') } : undefined,
-        informe: usuario.administradora ? { activo: config_('informeActivo') === 'SI', correos: String(config_('informeCorreos') || ''), hora: Number(config_('informeHora')) || 16, asunto: String(config_('informeAsunto') || ''), texto: String(config_('informeTexto') || ''), cobradoAnioAnterior: Number(config_('cobradoAnioAnterior')) || 0 } : undefined,
+        informe: usuario.administradora ? { activo: config_('informeActivo') === 'SI', correos: String(config_('informeCorreos') || ''), hora: Number(config_('informeHora')) || 17, asunto: String(config_('informeAsunto') || ''), texto: String(config_('informeTexto') || ''), cobradoAnioAnterior: Number(config_('cobradoAnioAnterior')) || 0 } : undefined,
         // A quién le llegan los avisos de Soporte técnico (solo el nombre; el correo no se muestra)
         soporte: { nombre: String(config_('nombreSoporte') || '') },
         planilla: usuario.rol === 'auditoria' ? { conectada: !!config_('planillaControlId'), ultimaLectura: PropertiesService.getScriptProperties().getProperty('ultimaLecturaPlanilla') || '' } : undefined,
@@ -1328,7 +1329,7 @@ function compromisoVigente_(c, hoy) {
 }
 
 /**
- * Cada viernes desde las 8: el resumen de la semana para el gerente de cada sucursal y, para Gerencia
+ * Cada viernes desde la hora de Ajustes (17 si no se cambió): el resumen de la semana para el gerente de cada sucursal y, para Gerencia
  * General, un solo mail con lo que quedó pendiente y necesita su intervención. Durante la semana,
  * Gerencia lo ve en las notificaciones de CobroSync. Lo dispara la lectura de cada hora.
  */
@@ -1336,7 +1337,7 @@ function resumenSemanalSiCorresponde_() {
   var ahora = new Date();
   var dia = Utilities.formatDate(ahora, 'America/Argentina/Buenos_Aires', 'u'); // 5 = viernes
   var hora = Number(Utilities.formatDate(ahora, 'America/Argentina/Buenos_Aires', 'H'));
-  if (dia !== '5' || hora < 8) return;
+  if (dia !== '5' || hora < (Number(config_('avisosHora')) || 17)) return;
   var props = PropertiesService.getScriptProperties();
   if (props.getProperty('resumenEnviado') === hoy_()) return;
   props.setProperty('resumenEnviado', hoy_());
@@ -1961,7 +1962,7 @@ function informeSemanalSiCorresponde_() {
   var ahora = new Date();
   var dia = Utilities.formatDate(ahora, 'America/Argentina/Buenos_Aires', 'u'); // 5 = viernes
   var hora = Number(Utilities.formatDate(ahora, 'America/Argentina/Buenos_Aires', 'H'));
-  if (dia !== '5' || hora < (Number(config_('informeHora')) || 16)) return;
+  if (dia !== '5' || hora < (Number(config_('informeHora')) || 17)) return;
   if (PropertiesService.getScriptProperties().getProperty('informeEnviado') === hoy_()) return;
   enviarInformeSemanal(false);
 }
@@ -2007,6 +2008,7 @@ function guardarAjustes(a) {
       puntosVentaMipyme: (a.plazos.puntosVentaMipyme || []).join(', '),
       diasRespuestaReclamo: a.plazos.respuestaReclamo || 7,
       avisosPorMail: a.avisos.porMail ? 'SI' : 'NO',
+      avisosHora: String(Number(a.avisos.hora) || 17),
       correosGerencia: String(a.avisos.correosGerencia || ''),
       correoSoporte: String(a.avisos.correoSoporte || ''),
       nombreSoporte: String(a.avisos.nombreSoporte || ''),
@@ -2022,7 +2024,7 @@ function guardarAjustes(a) {
     if (a.informe) {
       valores.informeActivo = a.informe.activo ? 'SI' : 'NO';
       valores.informeCorreos = String(a.informe.correos || '');
-      valores.informeHora = String(Number(a.informe.hora) || 16);
+      valores.informeHora = String(Number(a.informe.hora) || 17);
       valores.informeAsunto = String(a.informe.asunto || '');
       valores.informeTexto = String(a.informe.texto || '');
       valores.cobradoAnioAnterior = String(Number(a.informe.cobradoAnioAnterior) || 0);
@@ -2149,7 +2151,7 @@ function actualizarPlanillaDeControl() {
   try { repararQuienSubio_(); } catch (e) { console.warn('Reparación: ' + e); }
   // Los viernes, el informe semanal por mail (si está activado en Ajustes)
   try { informeSemanalSiCorresponde_(); } catch (e) { console.warn('Informe semanal: ' + e); }
-  // Los viernes desde las 8, el resumen a los gerentes y a Gerencia General
+  // Los viernes desde la hora de Ajustes, el resumen a los gerentes y a Gerencia General
   try { if (config_('avisosPorMail') === 'SI') resumenSemanalSiCorresponde_(); } catch (e) { console.warn('Resumen semanal: ' + e); }
   return completadas;
 }

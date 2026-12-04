@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.24.2] - 2026-12-04
+- Observar un documento (en Revisar y en el legajo): se puede dejar un comentario para la sucursal, y elegir "Otro motivo" cuando ninguno de la lista corresponde (ahí el comentario es obligatorio). La sucursal lo ve en la notificación y en la conversación del legajo.
+
 ## [0.24.1] - 2026-12-03
 - Compañías y Ajustes → Compañías con el mismo formato: "Se presenta por" con la misma etiqueta de color (Mail, Plataforma, Mail y plataforma, La sucursal) y la columna Plataformas con el nombre de cada enlace.
 - "Mail y plataforma" en vez de "mail o plataforma" en Presentar y en Compañías.

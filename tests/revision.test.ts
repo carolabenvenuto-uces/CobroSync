@@ -36,6 +36,13 @@ describe('revisión de Cobranzas', () => {
     expect(r.campos.fechaAprobacion).toBe(null)
     expect(r.evento.tipo).toBe('rechazo')
   })
+  it('observar con otro motivo usa el comentario', () => {
+    const r = observar(factura(), 'orden', 'Otro motivo', 'Falta la hoja 2')
+    expect(r.campos.documentos!.find((d) => d.tipo === 'orden')!.motivo).toBe('Falta la hoja 2')
+    expect(r.evento.texto).toContain('Falta la hoja 2.')
+    const s = observar(factura(), 'orden', 'Incompleto', 'falta la hoja 2')
+    expect(s.campos.documentos!.find((d) => d.tipo === 'orden')!.motivo).toBe('Incompleto: falta la hoja 2')
+  })
   it('un link de Drive se muestra con la vista previa', () => {
     expect(linkVistaPrevia('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/view?usp=drivesdk')).toBe('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/preview')
     expect(linkVistaPrevia('blob:http://localhost/x')).toBe('blob:http://localhost/x')

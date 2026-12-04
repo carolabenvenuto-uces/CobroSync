@@ -44,6 +44,8 @@ export const NOMBRE_ESTADO_DOCUMENTO: Record<EstadoDocumento, string> = {
 
 /** Motivos con los que Cobranzas puede observar un documento. */
 export const MOTIVOS_OBSERVACION = ['Ilegible o cortado', 'Sin firma del cliente', 'No corresponde a esta factura', 'Incompleto'] as const
+/** Cuando ningún motivo de la lista corresponde: se explica con un comentario */
+export const OTRO_MOTIVO = 'Otro motivo'
 
 export interface ResultadoSemaforo {
   color: ColorSemaforo

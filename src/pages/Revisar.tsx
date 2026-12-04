@@ -7,7 +7,8 @@ import { claseSelect } from '../components/ui/Estados'
 import { useApp } from '../context/AppContext'
 import { atendidaPorOtra } from '../domain/pedidos'
 import { aprobar, documentosDe, linkVistaPrevia, nombreDocumento, noSePuedeMover, observar, paraRevisar } from '../domain/revision'
-import { calcularSemaforo, MOTIVOS_OBSERVACION, NOMBRE_ESTADO_DOCUMENTO } from '../domain/semaforo'
+import { calcularSemaforo, NOMBRE_ESTADO_DOCUMENTO } from '../domain/semaforo'
+import { ElegirMotivo, motivoListo } from '../components/ElegirMotivo'
 import type { Comprobante, TipoDocumento } from '../domain/tipos'
 import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
 
@@ -160,6 +161,7 @@ export default function Revisar() {
   const [vistaElegida, setVistaElegida] = useState('')
   const [observando, setObservando] = useState(false)
   const [motivo, setMotivo] = useState('')
+  const [comentario, setComentario] = useState('')
   const [tipoObservado, setTipoObservado] = useState<TipoDocumento>('factura')
   const [editando, setEditando] = useState(false)
   const [pasando, setPasando] = useState<TipoDocumento | null>(null)
@@ -224,6 +226,7 @@ export default function Revisar() {
     setVistaElegida('')
     setObservando(false)
     setMotivo('')
+    setComentario('')
     setEditando(false)
     setPasando(null)
   }, [c?.id])
@@ -244,8 +247,8 @@ export default function Revisar() {
     setObservando(true)
   }
   function confirmarObservacion() {
-    if (!c || !motivo) return
-    const r = observar(c, tipoObservado, motivo)
+    if (!c || !motivoListo(motivo, comentario)) return
+    const r = observar(c, tipoObservado, motivo, comentario)
     actualizarComprobante(c.id, r.campos)
     registrarEvento(c.id, r.evento.tipo, r.evento.texto)
     siguiente(c.id)
@@ -425,14 +428,9 @@ export default function Revisar() {
                     ))}
                   </select>
                 )}
-                <select autoFocus value={motivo} onChange={(e) => setMotivo(e.target.value)} className={`${claseSelect} w-full`} aria-label="Motivo">
-                  <option value="" disabled>Seleccionar el motivo</option>
-                  {MOTIVOS_OBSERVACION.map((m) => (
-                    <option key={m}>{m}</option>
-                  ))}
-                </select>
+                <ElegirMotivo autoFocus motivo={motivo} comentario={comentario} onMotivo={setMotivo} onComentario={setComentario} />
                 <div className="flex gap-2">
-                  <button type="button" disabled={!motivo} onClick={confirmarObservacion} className="flex-1 rounded-lg bg-orange-600 px-3 py-2 font-semibold text-white hover:bg-orange-700 disabled:opacity-50">
+                  <button type="button" disabled={!motivoListo(motivo, comentario)} onClick={confirmarObservacion} className="flex-1 rounded-lg bg-orange-600 px-3 py-2 font-semibold text-white hover:bg-orange-700 disabled:opacity-50">
                     Observar {nombreDocumento(c, tipoObservado).toLowerCase()}
                   </button>
                   <button type="button" onClick={() => setObservando(false)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50">

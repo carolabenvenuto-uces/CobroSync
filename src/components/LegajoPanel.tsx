@@ -25,6 +25,7 @@ import { PedidosLegajo } from './PedidosLegajo'
 import { PresentarEn } from './PresentarEn'
 import { PresentaLaSucursal } from './PresentaLaSucursal'
 import { destinoDe } from '../domain/canal'
+import { ElegirMotivo, motivoListo } from './ElegirMotivo'
 import { aprobar as aprobarDocumentos, loSubioQuienRevisa, observar as observarDocumento, paraRevisar as paraRevisarDe } from '../domain/revision'
 import { SacarFoto } from './SacarFoto'
 import {
@@ -127,6 +128,7 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
   // El siniestro no se conoce hasta tener la orden: la sucursal lo informa al subirla
   const [siniestroNuevo, setSiniestroNuevo] = useState('')
   const [motivo, setMotivo] = useState<string>('')
+  const [comentarioObs, setComentarioObs] = useState('')
   const [motivoDemora, setMotivoDemora] = useState('')
   const [patenteNueva, setPatenteNueva] = useState('')
   // Cobranzas corrige o completa el siniestro y la patente
@@ -380,8 +382,8 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
     registrarEvento(c.id, r.evento.tipo, r.evento.texto)
   }
   function observar(tipo: TipoDocumento) {
-    if (!motivo) return
-    const r = observarDocumento(c, tipo, motivo)
+    if (!motivoListo(motivo, comentarioObs)) return
+    const r = observarDocumento(c, tipo, motivo, comentarioObs)
     actualizarComprobante(c.id, r.campos)
     registrarEvento(c.id, r.evento.tipo, r.evento.texto)
     setObservando(null)
@@ -717,6 +719,7 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
                             </button>
                             <button type="button" onClick={() => {
                               setMotivo('')
+                              setComentarioObs('')
                               setObservando(d.tipo)
                             }} className={`${botonChico} bg-sem-rojo/10 text-red-800 hover:bg-sem-rojo/20`}>
                               Observar
@@ -728,14 +731,9 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
                       </div>
                     </div>
                     {observando === d.tipo && (
-                      <div className="mt-2 flex gap-2">
-                        <select className={`${claseSelect} flex-1`} value={motivo} onChange={(e) => setMotivo(e.target.value)}>
-                          <option value="" disabled>Seleccionar el motivo</option>
-                          {MOTIVOS_OBSERVACION.map((m) => (
-                            <option key={m}>{m}</option>
-                          ))}
-                        </select>
-                        <button type="button" onClick={() => observar(d.tipo)} disabled={!motivo} className={`${botonChico} bg-sem-rojo text-white disabled:opacity-50`}>
+                      <div className="mt-2 space-y-2">
+                        <ElegirMotivo motivo={motivo} comentario={comentarioObs} onMotivo={setMotivo} onComentario={setComentarioObs} />
+                        <button type="button" onClick={() => observar(d.tipo)} disabled={!motivoListo(motivo, comentarioObs)} className={`${botonChico} bg-sem-rojo text-white disabled:opacity-50`}>
                           Devolver a la sucursal
                         </button>
                       </div>

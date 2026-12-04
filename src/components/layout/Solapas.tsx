@@ -35,9 +35,10 @@ const GRUPOS: Grupo[] = [
     ],
   },
   {
-    rutas: ['/app/ajustes', '/app/companias', '/app/planilla'],
+    rutas: ['/app/ajustes', '/app/correos', '/app/companias', '/app/planilla'],
     solapas: [
-      { ruta: '/app/ajustes', titulo: 'Plazos y avisos', soloAdministradora: true },
+      { ruta: '/app/ajustes', titulo: 'Plazos', soloAdministradora: true },
+      { ruta: '/app/correos', titulo: 'Correos', soloAdministradora: true },
       { ruta: '/app/companias', titulo: 'Compañías', soloAdministradora: true },
       { ruta: '/app/planilla', titulo: 'Planilla', soloAdministradora: true },
     ],

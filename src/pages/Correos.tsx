@@ -1,0 +1,328 @@
+import { useState, type ReactNode } from 'react'
+import { BellRing, FileText, LifeBuoy, Mail, RotateCcw, Send } from 'lucide-react'
+import { Card, CardTitulo, EncabezadoPagina } from '../components/ui/Card'
+import { claseSelect } from '../components/ui/Estados'
+import { bajarInformeEnGoogle, informeDePruebaEnGoogle } from '../services/google'
+import { armarMailPresentacion, ASUNTO_PRESENTACION, DATOS_MAIL_PRESENTACION, TEXTO_PRESENTACION } from '../domain/mailPresentacion'
+import type { Comprobante } from '../domain/tipos'
+import { armarTexto, DATOS_DE_TEXTO, TEXTOS_INICIALES } from '../domain/textos'
+import { formatoPesos } from '../lib/formato'
+import { useAjustes } from './ajustes/useAjustes'
+
+type Correo = 'presentacion' | 'avisos' | 'informe' | 'soporte'
+
+/** Ajustes → Correos: cada mail que manda CobroSync, uno por vez. Se guardan con la barra de abajo. */
+export default function Correos() {
+  const { plazos, avisos, setAvisos, textos, setTextos, informe, setInforme, plantilla, setPlantilla, conGoogle, barra } = useAjustes()
+  const [elegido, setElegido] = useState<Correo>('presentacion')
+  const [informeEstado, setInformeEstado] = useState<string | null>(null)
+  // Para ver cómo queda: una factura de ejemplo
+  const ejemplo = armarMailPresentacion(
+    plantilla,
+    { tipo: 'FC', puntoVenta: 21, numero: 20834, siniestro: '104-4-137055', patente: 'AB123CD', total: 1234567.89, reenviar: null } as unknown as Comprobante,
+    { id: 'x', nombre: 'Compañía', razonSocial: 'COMPAÑÍA DE SEGUROS S.A.', email: '', plazoPagoDias: 30 },
+  )
+
+  const opciones: { id: Correo; icono: ReactNode; titulo: string; detalle: string; estado?: { texto: string; activo: boolean } }[] = [
+    { id: 'presentacion', icono: <Send className="h-5 w-5" />, titulo: 'Presentación a las compañías', detalle: 'El que sale desde Presentar, uno por factura' },
+    {
+      id: 'avisos',
+      icono: <BellRing className="h-5 w-5" />,
+      titulo: 'Avisos de los lunes',
+      detalle: 'A los gerentes de sucursal y a Gerencia General',
+      estado: { texto: avisos.porMail ? 'Activos' : 'Apagados', activo: avisos.porMail },
+    },
+    {
+      id: 'informe',
+      icono: <FileText className="h-5 w-5" />,
+      titulo: 'Informe semanal',
+      detalle: 'Los viernes, con los dos PDF',
+      estado: { texto: informe.activo ? 'Activo' : 'Apagado', activo: informe.activo },
+    },
+    { id: 'soporte', icono: <LifeBuoy className="h-5 w-5" />, titulo: 'Soporte técnico', detalle: 'A quién le llegan los reportes de problemas' },
+  ]
+
+  return (
+    <>
+      <EncabezadoPagina titulo="Correos" subtitulo="Los mails que manda CobroSync. Elegí cuál querés cambiar." />
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {opciones.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            onClick={() => setElegido(o.id)}
+            aria-pressed={elegido === o.id}
+            className={`flex items-start gap-3 rounded-xl border p-4 text-left transition ${elegido === o.id ? 'border-marca bg-marca/5 ring-2 ring-marca/20' : 'border-slate-200 bg-white hover:border-marca/40'}`}
+          >
+            <span className={`rounded-lg p-2 ${elegido === o.id ? 'bg-marca text-white' : 'bg-fondo text-marca'}`}>{o.icono}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-noche">{o.titulo}</span>
+              <span className="block text-xs text-slate-500">{o.detalle}</span>
+              {o.estado && (
+                <span className={`mt-1.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${o.estado.activo ? 'bg-esmeralda/10 text-teal-800' : 'bg-slate-100 text-slate-500'}`}>
+                  {o.estado.texto}
+                </span>
+              )}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      <div className="grid gap-4">
+        {elegido === 'presentacion' && (
+        <Card>
+          <CardTitulo>
+            <span className="inline-flex items-center gap-2">
+              <Send className="h-4 w-4 text-marca" /> Mail de presentación a las compañías
+            </span>
+          </CardTitulo>
+          <p className="-mt-2 mb-3 text-xs text-slate-600">
+            El que sale desde Presentar → Enviar por mail, uno por factura. Los datos van entre llaves; si una factura no tiene un dato (por ejemplo,
+            la patente), se saca esa parte del asunto y ese renglón del texto. Al reenviar, el asunto empieza con "Reenvío de documentación".
+          </p>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="space-y-3">
+              <label className="block text-xs font-semibold text-slate-500">
+                Asunto
+                <input value={plantilla.asunto} onChange={(e) => setPlantilla({ ...plantilla, asunto: e.target.value })} className={`${claseSelect} mt-1 block w-full`} />
+              </label>
+              <label className="block text-xs font-semibold text-slate-500">
+                Texto
+                <textarea rows={12} value={plantilla.texto} onChange={(e) => setPlantilla({ ...plantilla, texto: e.target.value })} className={`${claseSelect} mt-1 block w-full font-normal`} />
+              </label>
+              <div className="flex flex-wrap gap-1.5 text-[11px] text-slate-500">
+                {DATOS_MAIL_PRESENTACION.map(([dato, ayuda]) => (
+                  <span key={dato} title={ayuda} className="rounded bg-fondo px-1.5 py-0.5 font-mono">
+                    {dato}
+                  </span>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setPlantilla({ asunto: ASUNTO_PRESENTACION, texto: TEXTO_PRESENTACION })}
+                  className="ml-auto font-semibold text-marca hover:underline"
+                >
+                  Volver al de siempre
+                </button>
+              </div>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-fondo p-3 text-xs">
+              <div className="mb-1 font-semibold text-slate-500">Así queda (factura de ejemplo)</div>
+              <div className="font-semibold">{ejemplo.asunto}</div>
+              <div className="mt-2 whitespace-pre-wrap">{ejemplo.texto}</div>
+            </div>
+          </div>
+                  </Card>
+        )}
+        {elegido === 'avisos' && (
+          <>
+        <Card>
+          <CardTitulo>
+            <span className="inline-flex items-center gap-2">
+              <Mail className="h-4 w-4 text-marca" /> Avisos de los lunes
+            </span>
+          </CardTitulo>
+          <ul className="-mt-2 mb-4 list-disc space-y-1 pl-5 text-xs text-slate-600">
+            <li>Salen solo los <strong>lunes a las 8</strong>. Si no hay nada pendiente, no sale ningún mail.</li>
+            <li>Al gerente de cada sucursal: sus facturas que pasaron el plazo (su correo está en la pestaña Sucursales).</li>
+            <li>A Gerencia General: las compañías que no respondieron 3 reclamos y las facturas críticas, agrupadas.</li>
+            <li>Durante la semana, todos lo ven en las notificaciones de CobroSync.</li>
+          </ul>
+          <div className="flex flex-wrap items-end gap-6">
+            <label className="flex items-center gap-2 text-sm font-semibold">
+              <input type="checkbox" checked={avisos.porMail} onChange={(e) => setAvisos({ ...avisos, porMail: e.target.checked })} />
+              Mandar los mails de los lunes
+            </label>
+            <label className="block flex-1 text-xs font-semibold text-slate-500">
+              Correos de Gerencia General
+              <input
+                value={avisos.correosGerencia}
+                onChange={(e) => setAvisos({ ...avisos, correosGerencia: e.target.value })}
+                placeholder="nombre@empresa.com.ar, otro@empresa.com.ar"
+                className={`${claseSelect} mt-1 block w-full max-w-xl`}
+              />
+            </label>
+          </div>
+        </Card>
+        <Card>
+          <CardTitulo>
+            <span className="inline-flex items-center gap-2">
+              <BellRing className="h-4 w-4 text-marca" /> Textos de las notificaciones a Gerencia
+            </span>
+          </CardTitulo>
+          <p className="-mt-2 mb-4 text-xs text-slate-500">
+            Entre llaves van los datos que completa CobroSync: {DATOS_DE_TEXTO.map((d) => (
+              <code key={d} className="mx-0.5 rounded bg-fondo px-1 py-0.5 text-[11px] text-noche">{d}</code>
+            ))}
+            . Abajo de cada uno se ve cómo queda.
+          </p>
+          <div className="grid gap-4 lg:grid-cols-2">
+            {(
+              [
+                { clave: 'apoyo', titulo: 'La compañía no responde 3 reclamos', ejemplo: { compania: 'Sancor', cantidad: 2 } },
+                { clave: 'critica', titulo: 'Facturas críticas por falta de documentación', ejemplo: { sucursal: 'Alvarez Thomas', cantidad: 5, dias: plazos.criticaComun } },
+              ] as const
+            ).map((t) => (
+              <label key={t.clave} className="block text-xs font-semibold text-slate-500">
+                <span className="flex items-center justify-between">
+                  {t.titulo}
+                  {textos[t.clave] !== TEXTOS_INICIALES[t.clave] && (
+                    <button
+                      type="button"
+                      onClick={() => setTextos({ ...textos, [t.clave]: TEXTOS_INICIALES[t.clave] })}
+                      className="inline-flex items-center gap-1 font-normal text-marca hover:underline"
+                    >
+                      <RotateCcw className="h-3 w-3" /> Texto original
+                    </button>
+                  )}
+                </span>
+                <textarea
+                  rows={3}
+                  value={textos[t.clave]}
+                  onChange={(e) => setTextos({ ...textos, [t.clave]: e.target.value })}
+                  className="mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal text-noche focus:border-marca focus:outline-none"
+                />
+                <span className="mt-1 block rounded-lg bg-fondo px-3 py-2 font-normal text-slate-700">
+                  {armarTexto(textos[t.clave] || TEXTOS_INICIALES[t.clave], t.ejemplo)}
+                </span>
+              </label>
+            ))}
+          </div>
+        </Card>
+          </>
+        )}
+        {elegido === 'informe' && (
+        <Card>
+          <CardTitulo>
+            <span className="inline-flex items-center gap-2">
+              <FileText className="h-4 w-4 text-marca" /> Informe semanal
+            </span>
+          </CardTitulo>
+          <p className="-mt-2 mb-4 text-xs text-slate-600">
+            Dos PDF: el informe (lo facturado, cobrado y pendiente del año, el ingreso a los bancos y la previsión de cobros del mes por semana) y
+            el pendiente de las sucursales (falta de documentación y rechazos o pedidos sin responder, por sucursal). Salen juntos por mail desde la
+            cuenta de CobroSync. Cobranzas y Gerencia también los bajan desde Informes.
+          </p>
+          <div className="flex flex-wrap items-end gap-6">
+            <label className="flex items-center gap-2 text-sm font-semibold">
+              <input type="checkbox" checked={informe.activo} onChange={(e) => setInforme({ ...informe, activo: e.target.checked })} />
+              Mandarlo todos los viernes
+            </label>
+            <label className="block text-xs font-semibold text-slate-500">
+              A partir de las
+              <select value={informe.hora} onChange={(e) => setInforme({ ...informe, hora: Number(e.target.value) })} className={`${claseSelect} mt-1 block`}>
+                {Array.from({ length: 13 }, (_, i) => i + 8).map((h) => (
+                  <option key={h} value={h}>{h}:00</option>
+                ))}
+              </select>
+            </label>
+            <label className="block flex-1 text-xs font-semibold text-slate-500">
+              A quiénes
+              <input
+                value={informe.correos}
+                onChange={(e) => setInforme({ ...informe, correos: e.target.value })}
+                placeholder="nombre@empresa.com.ar, otro@empresa.com.ar"
+                className={`${claseSelect} mt-1 block w-full max-w-xl`}
+              />
+            </label>
+          </div>
+          <label className="mt-4 block text-xs font-semibold text-slate-500">
+            Asunto
+            <input value={informe.asunto} onChange={(e) => setInforme({ ...informe, asunto: e.target.value })} className={`${claseSelect} mt-1 block w-full max-w-xl`} />
+          </label>
+          <label className="mt-4 block text-xs font-semibold text-slate-500">
+            Texto del mail
+            <textarea rows={8} value={informe.texto} onChange={(e) => setInforme({ ...informe, texto: e.target.value })} className={`${claseSelect} mt-1 block w-full max-w-xl font-normal`} />
+          </label>
+          <label className="mt-4 block text-xs font-semibold text-slate-500">
+            Cobrado este año de facturas del año anterior
+            <input
+              type="number"
+              step="0.01"
+              value={informe.cobradoAnioAnterior || ''}
+              onChange={(e) => setInforme({ ...informe, cobradoAnioAnterior: Number(e.target.value) || 0 })}
+              placeholder="Por ejemplo 1037018962"
+              className={`${claseSelect} mt-1 block w-56`}
+            />
+            <span className="mt-1 block font-normal text-slate-500">
+              Esas facturas no están en CobroSync: se suma al ingreso a los bancos. Actualizalo cuando cambie ({formatoPesos(informe.cobradoAnioAnterior)}).
+            </span>
+          </label>
+          {conGoogle && (
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setInformeEstado('Armando el PDF…')
+                  bajarInformeEnGoogle()
+                    .then(() => setInformeEstado(null))
+                    .catch((e: Error) => setInformeEstado(e.message))
+                }}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-fondo"
+              >
+                Bajar el informe
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setInformeEstado('Armando el PDF…')
+                  bajarInformeEnGoogle('sucursales')
+                    .then(() => setInformeEstado(null))
+                    .catch((e: Error) => setInformeEstado(e.message))
+                }}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-fondo"
+              >
+                Bajar el pendiente de las sucursales
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setInformeEstado('Mandando…')
+                  informeDePruebaEnGoogle()
+                    .then((r) => setInformeEstado(`Listo: se mandó a ${r.para}.`))
+                    .catch((e: Error) => setInformeEstado(e.message))
+                }}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-fondo"
+              >
+                Mandármelo de prueba
+              </button>
+              {informeEstado && <span className="text-xs text-slate-600">{informeEstado}</span>}
+              <span className="w-full text-[11px] text-slate-500">La prueba usa el asunto y el texto guardados: guardá antes de probar.</span>
+            </div>
+          )}
+        </Card>
+        )}
+        {elegido === 'soporte' && (
+        <Card>
+          <CardTitulo>
+            <span className="inline-flex items-center gap-2">
+              <LifeBuoy className="h-4 w-4 text-marca" /> Soporte técnico
+            </span>
+          </CardTitulo>
+          <label className="block text-xs font-semibold text-slate-500">
+            Correo para los reportes de problemas técnicos (solo la desarrolladora)
+            <input
+              type="email"
+              value={avisos.correoSoporte ?? ''}
+              onChange={(e) => setAvisos({ ...avisos, correoSoporte: e.target.value })}
+              placeholder="nombre@empresa.com.ar"
+              className={`${claseSelect} mt-1 block w-full max-w-md`}
+            />
+            <span className="mt-1 block font-normal text-slate-500">Los avisos de Soporte técnico llegan solo a este correo, no al resto del sector.</span>
+          </label>
+          <label className="mt-4 block text-xs font-semibold text-slate-500">
+            Nombre de quien da soporte
+            <input
+              value={avisos.nombreSoporte ?? ''}
+              onChange={(e) => setAvisos({ ...avisos, nombreSoporte: e.target.value })}
+              placeholder="Nombre y apellido"
+              className={`${claseSelect} mt-1 block w-full max-w-md`}
+            />
+            <span className="mt-1 block font-normal text-slate-500">Aparece en la ventana de Soporte técnico, para que se sepa a quién se le escribe. El correo no se muestra.</span>
+          </label>
+        </Card>
+        )}
+      </div>
+      {barra}
+    </>
+  )
+}

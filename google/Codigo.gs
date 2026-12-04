@@ -1808,11 +1808,12 @@ var MESES_ = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'a
 
 /** El informe en HTML (se convierte a PDF): las mismas tablas que el mail de los viernes, en violeta. */
 function htmlInformeSemanal_(d) {
-  var violeta = '#5b4bc4', medio = '#b4a7d6', claro = '#d9d2e9';
-  var celda = 'border:1px solid #8e7cc3;padding:7px 12px;';
+  // Los colores de CobroSync: lila de la marca en los títulos, lila muy claro en encabezados y totales
+  var violeta = '#5b4fc7', medio = '#5b4fc7', claro = '#eceaf9';
+  var celda = 'border:1px solid #cfcaee;padding:7px 12px;';
   var num = celda + 'text-align:right;white-space:nowrap;';
   // Fondo con bgcolor (el PDF de Google pierde el fondo puesto con CSS) y texto oscuro: se lee siempre
-  var titulo = function (t, cols) { return '<tr><td colspan="' + cols + '" bgcolor="' + medio + '" style="' + celda + 'background-color:' + medio + ';color:#1e1b3a;font-size:14px;font-weight:bold;text-align:center;">' + t + '</td></tr>'; };
+  var titulo = function (t, cols) { return '<tr><td colspan="' + cols + '" bgcolor="' + medio + '" style="' + celda + 'background-color:' + medio + ';color:#ffffff;font-size:14px;font-weight:bold;text-align:center;">' + t + '</td></tr>'; };
   var fila = function (t, v) { return '<tr><td style="' + celda + '">' + t + '</td><td style="' + num + '">' + pesosInforme_(v) + '</td></tr>'; };
   // Fila de total de un cuadro: con el fondo claro, para que se vea que suma lo de arriba
   var filaTotal = function (t, v) { return '<tr><td bgcolor="' + claro + '" style="' + celda + 'background-color:' + claro + ';font-weight:bold;">' + t + '</td><td bgcolor="' + claro + '" style="' + num + 'background-color:' + claro + ';font-weight:bold;">' + pesosInforme_(v) + '</td></tr>'; };
@@ -1836,7 +1837,7 @@ function htmlInformeSemanal_(d) {
   var fecha = d.hoy.split('-').reverse().join('/');
   // Hoja horizontal: tres filas de cuadros (general y bancos · los dos pendientes · proyección)
   return '<html><head><style>@page { size: A4 landscape; margin: 1.2cm; }</style></head>' +
-    '<body style="font-family:Arial,Helvetica,sans-serif;color:#1e1b3a;font-size:13px;">' +
+    '<body style="font-family:Arial,Helvetica,sans-serif;color:#1f1d3a;font-size:13px;">' +
     '<h1 style="font-size:22px;color:' + violeta + ';margin:0;">Informe semanal del sector Seguros</h1>' +
     '<p style="margin:2px 0 18px;color:#666;font-size:13px;">Grupo SVA · al ' + fecha + ' · CobroSync</p>' +
     lado(
@@ -1936,14 +1937,15 @@ function datosPendientesSucursales_(hoy) {
 }
 
 function htmlPendientesSucursales_(lista, hoy) {
-  var violeta = '#5b4bc4', medio = '#b4a7d6', claro = '#d9d2e9';
-  var celda = 'border:1px solid #8e7cc3;padding:5px 9px;';
+  // Los colores de CobroSync: lila de la marca en los títulos, lila muy claro en encabezados y totales
+  var violeta = '#5b4fc7', medio = '#5b4fc7', claro = '#eceaf9';
+  var celda = 'border:1px solid #cfcaee;padding:5px 9px;';
   var num = celda + 'text-align:right;white-space:nowrap;';
   var fecha = function (f) { return String(f || '').split('-').reverse().join('/'); };
   var suma = function (k) { return lista.reduce(function (t, s) { return t + (typeof s[k] === 'number' ? s[k] : s[k].length); }, 0); };
   var totalFila = function (v, rojo) { return '<td bgcolor="' + claro + '" style="' + num + 'background-color:' + claro + ';font-weight:bold;' + (rojo && v ? 'color:' + rojo + ';' : '') + '">' + v + '</td>'; };
   var resumen = '<table style="border-collapse:collapse;margin:0 0 18px;font-size:13px;">' +
-    '<tr><td colspan="5" bgcolor="' + medio + '" style="' + celda + 'background-color:' + medio + ';font-size:14px;font-weight:bold;text-align:center;">Resumen por sucursal</td></tr>' +
+    '<tr><td colspan="5" bgcolor="' + medio + '" style="' + celda + 'background-color:' + medio + ';color:#ffffff;font-size:14px;font-weight:bold;text-align:center;">Resumen por sucursal</td></tr>' +
     '<tr>' + ['Sucursal', 'Falta documentación', 'De esas, atrasadas', 'Rechazos y pedidos sin responder', 'Importe pendiente'].map(function (t) { return '<td bgcolor="' + claro + '" style="' + celda + 'background-color:' + claro + ';font-weight:bold;text-align:center;">' + t + '</td>'; }).join('') + '</tr>' +
     lista.map(function (s) {
       return '<tr><td style="' + celda + 'font-weight:bold;">' + s.sucursal + '</td><td style="' + num + '">' + s.documentacion.length + '</td><td style="' + num + (s.atrasadas ? 'color:#b91c1c;font-weight:bold;' : '') + '">' + s.atrasadas + '</td><td style="' + num + (s.rechazo.length ? 'color:#c2410c;font-weight:bold;' : '') + '">' + s.rechazo.length + '</td><td style="' + num + '">' + pesosInforme_(s.total) + '</td></tr>';
@@ -1959,7 +1961,7 @@ function htmlPendientesSucursales_(lista, hoy) {
         return '<tr><td style="' + celda + 'white-space:nowrap;">' + f.numero + '</td><td style="' + celda + '">' + f.compania + '</td><td style="' + celda + '">' + (f.siniestro || '—') + '</td><td style="' + celda + 'white-space:nowrap;">' + fecha(f.fecha) + '</td><td style="' + num + (f.atrasada ? 'color:#b91c1c;font-weight:bold;' : '') + '">' + f.dias + '</td><td style="' + num + '">' + pesosInforme_(f.total) + '</td><td style="' + celda + '">' + f.motivo + (f.compromiso ? ' · fecha estimada ' + fecha(f.compromiso) : '') + '</td></tr>';
       }).join('') + '</table>';
   };
-  return '<html><head><style>@page { size: A4 landscape; margin: 1.2cm; }</style></head><body style="font-family:Arial,Helvetica,sans-serif;color:#1e1b3a;font-size:13px;">' +
+  return '<html><head><style>@page { size: A4 landscape; margin: 1.2cm; }</style></head><body style="font-family:Arial,Helvetica,sans-serif;color:#1f1d3a;font-size:13px;">' +
     '<h1 style="font-size:22px;color:' + violeta + ';margin:0;">Pendiente de las sucursales</h1>' +
     '<p style="margin:2px 0 16px;color:#666;">Grupo SVA · al ' + fecha(hoy) + ' · CobroSync</p>' +
     (lista.length ? resumen : '<p>No hay nada pendiente de las sucursales.</p>') +

@@ -1742,7 +1742,7 @@ function datosInformeSemanal_(hoy) {
   var semana = function (f) { return Math.min(4, Math.ceil(Number(String(f).slice(8, 10)) / 7)) - 1; };
   var saldo = function (c) { return c.estado === 'anulada' || c.estado === 'cobrada' ? 0 : Number(c.total) - Number(c.acreditado || 0); };
   var cobrado = function (c) { return c.estado !== 'cobrada' ? 0 : c.importeCobrado !== null && c.importeCobrado !== undefined ? Number(c.importeCobrado) : Number(c.total) - Number(c.acreditado || 0); };
-  var d = { anio: anio, mes: mes, hoy: hoy, facturado: 0, notasCredito: 0, cobrado: 0, alDia: 0, vencido: 0, sinPresentar: 0, cobradoAnioAnterior: Number(String(config_('cobradoAnioAnterior') || '0').replace(/\./g, '').replace(',', '.')) || 0, porVencimiento: [0, 0, 0, 0], informado: [0, 0, 0, 0] };
+  var d = { anio: anio, mes: mes, hoy: hoy, facturado: 0, notasCredito: 0, cobrado: 0, alDia: 0, vencido: 0, sinPresentar: 0, cobradoAnioAnterior: numeroConfig_(config_('cobradoAnioAnterior')), porVencimiento: [0, 0, 0, 0], informado: [0, 0, 0, 0] };
   leerHoja_(HOJAS.comprobantes).forEach(function (c) {
     if (c.tipo === 'NC') { if (delAnio(c.fecha)) d.notasCredito += Number(c.total); return; }
     if (c.tipo !== 'FC') return;
@@ -1780,6 +1780,13 @@ function datosInformeSemanal_(hoy) {
   return d;
 }
 
+/** Un importe de Config: "1037018962", "1037018962.5" o "1.037.018.962,50". */
+function numeroConfig_(v) {
+  var t = String(v || '').trim();
+  if (/,/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
+  return Number(t) || 0;
+}
+
 function pesosInforme_(n) {
   var signo = n < 0 ? '-' : '';
   var partes = Math.abs(n).toFixed(2).split('.');
@@ -1790,10 +1797,11 @@ var MESES_ = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'a
 
 /** El informe en HTML (se convierte a PDF): las mismas tablas que el mail de los viernes, en violeta. */
 function htmlInformeSemanal_(d) {
-  var violeta = '#5b4bc4', claro = '#efedfb';
-  var celda = 'border:1px solid #c9c4ee;padding:6px 10px;';
+  var violeta = '#5b4bc4', medio = '#b4a7d6', claro = '#d9d2e9';
+  var celda = 'border:1px solid #8e7cc3;padding:6px 10px;';
   var num = celda + 'text-align:right;white-space:nowrap;';
-  var titulo = function (t, cols) { return '<tr><th colspan="' + cols + '" style="' + celda + 'background:' + violeta + ';color:#fff;text-align:left;">' + t + '</th></tr>'; };
+  // Fondo con bgcolor (el PDF de Google pierde el fondo puesto con CSS) y texto oscuro: se lee siempre
+  var titulo = function (t, cols) { return '<tr><td colspan="' + cols + '" bgcolor="' + medio + '" style="' + celda + 'background-color:' + medio + ';color:#1e1b3a;font-size:12px;font-weight:bold;text-align:center;">' + t + '</td></tr>'; };
   var fila = function (t, v, fuerte) { return '<tr><td style="' + celda + (fuerte ? 'font-weight:bold;' : '') + '">' + t + '</td><td style="' + num + (fuerte ? 'font-weight:bold;' : '') + '">' + pesosInforme_(v) + '</td></tr>'; };
   var tabla = function (filas) { return '<table style="border-collapse:collapse;margin:0 0 18px;font-size:11px;min-width:360px;">' + filas + '</table>'; };
   var nombreMes = MESES_[d.mes - 1];
@@ -1803,7 +1811,7 @@ function htmlInformeSemanal_(d) {
     var total = valores.reduce(function (a, b) { return a + b; }, 0);
     return tabla(
       titulo(t, 5) +
-      '<tr><td style="' + celda + 'background:' + claro + ';font-weight:bold;">Total ' + nombreMes + '</td>' + semanas.map(function (x, i) { return '<td style="' + celda + 'background:' + claro + ';text-align:center;font-weight:bold;">Semana ' + (i + 1) + '<br><span style="font-weight:normal;color:#666;">' + x + '</span></td>'; }).join('') + '</tr>' +
+      '<tr><td bgcolor="' + claro + '" style="' + celda + 'background-color:' + claro + ';text-align:center;font-weight:bold;">Total ' + nombreMes + '</td>' + semanas.map(function (x, i) { return '<td bgcolor="' + claro + '" style="' + celda + 'background-color:' + claro + ';text-align:center;font-weight:bold;">Semana ' + (i + 1) + '<br><span style="font-weight:normal;color:#444;">' + x + '</span></td>'; }).join('') + '</tr>' +
       '<tr><td style="' + num + 'font-weight:bold;">' + pesosInforme_(total) + '</td>' + valores.map(function (v) { return '<td style="' + num + '">' + pesosInforme_(v) + '</td>'; }).join('') + '</tr>'
     );
   };
@@ -1813,7 +1821,7 @@ function htmlInformeSemanal_(d) {
     '<h1 style="font-size:18px;color:' + violeta + ';margin:0;">Informe semanal del sector Seguros</h1>' +
     '<p style="margin:2px 0 16px;color:#666;">Grupo SVA · al ' + fecha + ' · CobroSync</p>' +
     tabla(
-      titulo('Año ' + d.anio, 2) +
+      titulo('Informe general año ' + d.anio, 2) +
       fila('Total facturado', d.facturado) +
       fila('Total notas de crédito', d.notasCredito) +
       fila('Total cobrado', d.cobrado) +
@@ -1821,20 +1829,16 @@ function htmlInformeSemanal_(d) {
       fila('&nbsp;&nbsp;Al día', d.alDia) +
       fila('&nbsp;&nbsp;Vencido', d.vencido) +
       fila('Sin presentar', d.sinPresentar)
-    ) +
+    ).replace(/<\/table>$/, '') +
+    '</table><p style="color:#555;font-size:10px;margin:-12px 0 18px;">Pendiente de cobro: facturas presentadas sin cobrar. Sin presentar: facturas con saldo que todavía no se presentaron a la compañía.</p>' +
     tabla(
-      titulo('Ingreso total a los bancos (' + d.anio + ')', 2) +
+      titulo('Ingreso TOTAL a los bancos (' + d.anio + ')', 2) +
       fila('Cobrado de facturas ' + d.anio, d.cobrado) +
       (d.cobradoAnioAnterior ? fila('Cobrado de facturas ' + (d.anio - 1), d.cobradoAnioAnterior) : '') +
       fila('Total', d.cobrado + d.cobradoAnioAnterior, true)
     ) +
-    (d.hayIngresos
-      ? porSemana('Ingresos a los bancos según los extractos (' + nombreMes + ')', d.ingresosMes) +
-        tabla(titulo('Pagos de compañías', 2) + fila('Ingresado en ' + d.anio + ' según los extractos', d.ingresosAnio) + fila('Pagado, falta recibir las retenciones', d.faltaRetenciones))
-      : '') +
+    // Los ingresos según los extractos y la previsión informada por las compañías no van (por ahora)
     porSemana('Proyección según vencimiento de facturas (' + nombreMes + ')', d.porVencimiento) +
-    porSemana('Previsión de cobro informada por las compañías (' + nombreMes + ')', d.informado) +
-    '<p style="color:#666;font-size:10px;">Pendiente de cobro: facturas presentadas sin cobrar. Sin presentar: facturas con saldo que todavía no se presentaron a la compañía.</p>' +
     '</body></html>';
 }
 
@@ -1898,12 +1902,12 @@ function datosPendientesSucursales_(hoy) {
 }
 
 function htmlPendientesSucursales_(lista, hoy) {
-  var violeta = '#5b4bc4', claro = '#efedfb';
-  var celda = 'border:1px solid #c9c4ee;padding:4px 7px;';
+  var violeta = '#5b4bc4', medio = '#b4a7d6', claro = '#d9d2e9';
+  var celda = 'border:1px solid #8e7cc3;padding:4px 7px;';
   var num = celda + 'text-align:right;white-space:nowrap;';
   var fecha = function (f) { return String(f || '').split('-').reverse().join('/'); };
   var resumen = '<table style="border-collapse:collapse;margin:0 0 18px;font-size:11px;">' +
-    '<tr>' + ['Sucursal', 'Falta documentación', 'Atrasadas', 'Rechazos y pedidos sin responder', 'Total facturado'].map(function (t) { return '<th style="' + celda + 'background:' + violeta + ';color:#fff;">' + t + '</th>'; }).join('') + '</tr>' +
+    '<tr>' + ['Sucursal', 'Falta documentación', 'Atrasadas', 'Rechazos y pedidos sin responder', 'Total facturado'].map(function (t) { return '<td bgcolor="' + medio + '" style="' + celda + 'background-color:' + medio + ';color:#1e1b3a;font-weight:bold;text-align:center;">' + t + '</td>'; }).join('') + '</tr>' +
     lista.map(function (s) {
       return '<tr><td style="' + celda + 'font-weight:bold;">' + s.sucursal + '</td><td style="' + num + '">' + s.documentacion.length + '</td><td style="' + num + (s.atrasadas ? 'color:#b91c1c;font-weight:bold;' : '') + '">' + s.atrasadas + '</td><td style="' + num + (s.rechazo.length ? 'color:#c2410c;font-weight:bold;' : '') + '">' + s.rechazo.length + '</td><td style="' + num + '">' + pesosInforme_(s.total) + '</td></tr>';
     }).join('') + '</table>';
@@ -1911,7 +1915,7 @@ function htmlPendientesSucursales_(lista, hoy) {
     if (!filas.length) return '';
     return '<p style="margin:8px 0 4px;font-weight:bold;color:' + color + ';">' + titulo + ' (' + filas.length + ')</p>' +
       '<table style="border-collapse:collapse;font-size:10px;width:100%;">' +
-      '<tr>' + ['Factura', 'Compañía', 'Siniestro / OT', 'Fecha', 'Días', 'Total', 'Qué falta'].map(function (t) { return '<th style="' + celda + 'background:' + claro + ';text-align:left;">' + t + '</th>'; }).join('') + '</tr>' +
+      '<tr>' + ['Factura', 'Compañía', 'Siniestro / OT', 'Fecha', 'Días', 'Total', 'Qué falta'].map(function (t) { return '<td bgcolor="' + claro + '" style="' + celda + 'background-color:' + claro + ';font-weight:bold;text-align:left;">' + t + '</td>'; }).join('') + '</tr>' +
       filas.map(function (f) {
         return '<tr><td style="' + celda + 'white-space:nowrap;">' + f.numero + '</td><td style="' + celda + '">' + f.compania + '</td><td style="' + celda + '">' + (f.siniestro || '—') + '</td><td style="' + celda + 'white-space:nowrap;">' + fecha(f.fecha) + '</td><td style="' + num + (f.atrasada ? 'color:#b91c1c;font-weight:bold;' : '') + '">' + f.dias + '</td><td style="' + num + '">' + pesosInforme_(f.total) + '</td><td style="' + celda + '">' + f.motivo + (f.compromiso ? ' · fecha estimada ' + fecha(f.compromiso) : '') + '</td></tr>';
       }).join('') + '</table>';
@@ -1952,7 +1956,7 @@ function enviarInformeSemanal(prueba) {
   MailApp.sendEmail({
     to: para,
     subject: String(config_('informeAsunto') || 'Informe semanal del sector Seguros'),
-    body: String(config_('informeTexto') || 'Estimados,\n\nLes envío adjuntos el informe semanal del sector Seguros (lo facturado, cobrado y pendiente del año, el ingreso a los bancos y la previsión de cobros del mes) y el detalle de lo pendiente de cada sucursal: documentación faltante y rechazos o pedidos sin responder.\n\nQuedamos a disposición por cualquier consulta.\n\nSaludos,\nCobranzas Seguros'),
+    body: String(config_('informeTexto') || 'Estimados,\n\nLes envío adjuntos el informe semanal del sector Seguros (lo facturado, cobrado y pendiente del año, el ingreso a los bancos y la proyección de cobros del mes) y el detalle de lo pendiente de cada sucursal: documentación faltante y rechazos o pedidos sin responder.\n\nQuedamos a disposición por cualquier consulta.\n\nSaludos,\nCobranzas Seguros'),
     attachments: [blob, pdfPendientesSucursales_()],
     name: 'Cobranzas Seguros',
   });

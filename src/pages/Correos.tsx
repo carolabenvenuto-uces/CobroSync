@@ -206,7 +206,7 @@ export default function Correos() {
             </span>
           </CardTitulo>
           <p className="-mt-2 mb-4 text-xs text-slate-600">
-            Dos PDF: el informe (lo facturado, cobrado y pendiente del año, el ingreso a los bancos y la previsión de cobros del mes por semana) y
+            Dos PDF: el informe (lo facturado, cobrado y pendiente del año, el ingreso a los bancos y la proyección de cobros del mes por semana, según vencimiento) y
             el pendiente de las sucursales (falta de documentación y rechazos o pedidos sin responder, por sucursal). Salen juntos por mail desde la
             cuenta de CobroSync. Cobranzas y Gerencia también los bajan desde Informes.
           </p>

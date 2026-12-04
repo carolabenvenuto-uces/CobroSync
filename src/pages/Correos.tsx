@@ -7,6 +7,7 @@ import { armarMailPresentacion, ASUNTO_PRESENTACION, DATOS_MAIL_PRESENTACION, TE
 import type { Comprobante } from '../domain/tipos'
 import { armarTexto, DATOS_DE_TEXTO, TEXTOS_INICIALES } from '../domain/textos'
 import { formatoPesos } from '../lib/formato'
+import { INFORME_INICIAL } from '../domain/plazos'
 import { useAjustes } from './ajustes/useAjustes'
 
 type Correo = 'presentacion' | 'avisos' | 'informe' | 'soporte'
@@ -239,8 +240,15 @@ export default function Correos() {
           </label>
           <label className="mt-4 block text-xs font-semibold text-slate-500">
             Texto del mail
-            <textarea rows={8} value={informe.texto} onChange={(e) => setInforme({ ...informe, texto: e.target.value })} className={`${claseSelect} mt-1 block w-full max-w-xl font-normal`} />
+            <textarea rows={12} value={informe.texto} onChange={(e) => setInforme({ ...informe, texto: e.target.value })} className={`${claseSelect} mt-1 block w-full max-w-xl font-normal`} />
           </label>
+          <button
+            type="button"
+            onClick={() => setInforme({ ...informe, asunto: INFORME_INICIAL.asunto, texto: INFORME_INICIAL.texto })}
+            className="mt-1 text-xs font-semibold text-marca hover:underline"
+          >
+            Usar el texto sugerido
+          </button>
           <label className="mt-4 block text-xs font-semibold text-slate-500">
             Cobrado este año de facturas del año anterior
             <input

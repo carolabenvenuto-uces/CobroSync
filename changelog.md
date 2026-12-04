@@ -11,6 +11,11 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.30.0] - 2026-12-04
+- Informe semanal: "Sin presentar" se abre en falta documentación de la sucursal, en Cobranzas (revisión y para presentar) y en pausa. Debajo del cuadro se explica cómo se reparte lo facturado.
+- Proyección de cobro: aparte, lo vencido de meses anteriores que se viene arrastrando; después lo que vence en cada semana del mes, el total del mes y el total a cobrar. Incluye facturas presentadas de cualquier año.
+- Texto sugerido nuevo para el mail del informe (Ajustes → Correos → Informe semanal → "Usar el texto sugerido").
+
 ## [0.29.1] - 2026-12-04
 - Informe semanal (PDF): los títulos de cada cuadro en violeta con letra oscura, como el mail que se mandaba (el PDF perdía el fondo y el título quedaba gris claro). La aclaración de "pendiente" y "sin presentar" va debajo de su cuadro.
 - Salen del informe los ingresos según los extractos (hasta probarlos) y la previsión informada por las compañías (ya no se usa).

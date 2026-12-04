@@ -1742,7 +1742,7 @@ function datosInformeSemanal_(hoy) {
   var semana = function (f) { return Math.min(4, Math.ceil(Number(String(f).slice(8, 10)) / 7)) - 1; };
   var saldo = function (c) { return c.estado === 'anulada' || c.estado === 'cobrada' ? 0 : Number(c.total) - Number(c.acreditado || 0); };
   var cobrado = function (c) { return c.estado !== 'cobrada' ? 0 : c.importeCobrado !== null && c.importeCobrado !== undefined ? Number(c.importeCobrado) : Number(c.total) - Number(c.acreditado || 0); };
-  var d = { anio: anio, mes: mes, hoy: hoy, facturado: 0, notasCredito: 0, cobrado: 0, alDia: 0, vencido: 0, sinPresentar: 0, cobradoAnioAnterior: numeroConfig_(config_('cobradoAnioAnterior')), porVencimiento: [0, 0, 0, 0], informado: [0, 0, 0, 0] };
+  var d = { anio: anio, mes: mes, hoy: hoy, facturado: 0, notasCredito: 0, cobrado: 0, alDia: 0, vencido: 0, sinPresentar: 0, cobradoAnioAnterior: numeroConfig_(config_('cobradoAnioAnterior')), porVencimiento: [0, 0, 0, 0], vencidoAnterior: 0, faltaDocumentacion: 0, enPausa: 0, enCobranzas: 0, informado: [0, 0, 0, 0] };
   leerHoja_(HOJAS.comprobantes).forEach(function (c) {
     if (c.tipo === 'NC') { if (delAnio(c.fecha)) d.notasCredito += Number(c.total); return; }
     if (c.tipo !== 'FC') return;
@@ -1752,11 +1752,21 @@ function datosInformeSemanal_(hoy) {
       var s = saldo(c);
       if (s) {
         if (c.estado === 'presentada') { if (c.vencimiento && c.vencimiento < hoy) d.vencido += s; else d.alDia += s; }
-        else d.sinPresentar += s;
+        else {
+          d.sinPresentar += s;
+          // Por qué no se presentó: en pausa (un problema), le falta a la sucursal o lo tiene Cobranzas (revisar / presentar)
+          if (c.pausa) d.enPausa += s;
+          else if (esperaALaSucursal_(c)) d.faltaDocumentacion += s;
+          else d.enCobranzas += s;
+        }
       }
     }
-    // Lo que vence este mes (presentado y sin cobrar), por semana
-    if (c.estado === 'presentada' && delMes(c.vencimiento)) d.porVencimiento[semana(c.vencimiento)] += saldo(c);
+    // Proyección (presentado y sin cobrar, de cualquier año): lo que vence este mes, por semana,
+    // y aparte lo que ya venció antes del mes y se viene arrastrando
+    if (c.estado === 'presentada' && saldo(c)) {
+      if (delMes(c.vencimiento)) d.porVencimiento[semana(c.vencimiento)] += saldo(c);
+      else if (c.vencimiento && String(c.vencimiento) < hoy.slice(0, 8) + '01') d.vencidoAnterior += saldo(c);
+    }
   });
   leerHoja_(HOJAS.cobros).forEach(function (cp) {
     if (cp.estado === 'informado' && delMes(cp.fechaIngreso)) d.informado[semana(cp.fechaIngreso)] += Number(cp.monto) || 0;
@@ -1816,6 +1826,18 @@ function htmlInformeSemanal_(d) {
     );
   };
   var pendiente = d.alDia + d.vencido;
+  // Proyección: lo vencido de meses anteriores (se arrastra) y lo que vence en el mes, por semana
+  var proyeccion = function () {
+    var delMesTotal = d.porVencimiento.reduce(function (a, b) { return a + b; }, 0);
+    var cab = function (t, sub) { return '<td bgcolor="' + claro + '" style="' + celda + 'background-color:' + claro + ';text-align:center;font-weight:bold;">' + t + (sub ? '<br><span style="font-weight:normal;color:#444;">' + sub + '</span>' : '') + '</td>'; };
+    return '<table style="border-collapse:collapse;margin:0 0 6px;font-size:11px;">' +
+      titulo('Proyección de cobro según vencimiento de facturas (' + nombreMes + ')', 7) +
+      '<tr>' + cab('Vencido de meses anteriores', 'se viene arrastrando') + semanas.map(function (x, i) { return cab('Semana ' + (i + 1), x); }).join('') + cab('Vence en ' + nombreMes) + cab('Total a cobrar') + '</tr>' +
+      '<tr><td style="' + num + '">' + pesosInforme_(d.vencidoAnterior) + '</td>' + d.porVencimiento.map(function (v) { return '<td style="' + num + '">' + pesosInforme_(v) + '</td>'; }).join('') +
+      '<td style="' + num + 'font-weight:bold;">' + pesosInforme_(delMesTotal) + '</td><td style="' + num + 'font-weight:bold;">' + pesosInforme_(d.vencidoAnterior + delMesTotal) + '</td></tr>' +
+      '</table>' +
+      '<p style="color:#555;font-size:10px;margin:0 0 18px;max-width:560px;">Facturas presentadas y sin cobrar, de cualquier año. "Vencido de meses anteriores": venció antes del 1 de ' + nombreMes + ' y sigue sin cobrar. Cada semana: lo que vence en esos días.</p>';
+  };
   var fecha = d.hoy.split('-').reverse().join('/');
   return '<html><body style="font-family:Arial,Helvetica,sans-serif;color:#1e1b3a;font-size:12px;">' +
     '<h1 style="font-size:18px;color:' + violeta + ';margin:0;">Informe semanal del sector Seguros</h1>' +
@@ -1828,9 +1850,12 @@ function htmlInformeSemanal_(d) {
       fila('Pendiente de cobro (presentado)', pendiente, true) +
       fila('&nbsp;&nbsp;Al día', d.alDia) +
       fila('&nbsp;&nbsp;Vencido', d.vencido) +
-      fila('Sin presentar', d.sinPresentar)
-    ).replace(/<\/table>$/, '') +
-    '</table><p style="color:#555;font-size:10px;margin:-12px 0 18px;">Pendiente de cobro: facturas presentadas sin cobrar. Sin presentar: facturas con saldo que todavía no se presentaron a la compañía.</p>' +
+      fila('Sin presentar', d.sinPresentar, true) +
+      fila('&nbsp;&nbsp;Falta documentación de la sucursal', d.faltaDocumentacion) +
+      fila('&nbsp;&nbsp;En Cobranzas (revisión y para presentar)', d.enCobranzas) +
+      fila('&nbsp;&nbsp;En pausa (problema a resolver con la compañía)', d.enPausa)
+    ) +
+    '<p style="color:#555;font-size:10px;margin:-12px 0 18px;max-width:560px;">Lo facturado en el año se reparte en: cobrado, pendiente de cobro (presentado a la compañía y todavía no cobrado) y sin presentar (facturado que todavía no se presentó, por falta de documentación, porque está en revisión o para presentar, o porque tiene un problema a resolver). Las facturas anuladas con nota de crédito no suman en ninguno de los tres.</p>' +
     tabla(
       titulo('Ingreso TOTAL a los bancos (' + d.anio + ')', 2) +
       fila('Cobrado de facturas ' + d.anio, d.cobrado) +
@@ -1838,7 +1863,7 @@ function htmlInformeSemanal_(d) {
       fila('Total', d.cobrado + d.cobradoAnioAnterior, true)
     ) +
     // Los ingresos según los extractos y la previsión informada por las compañías no van (por ahora)
-    porSemana('Proyección según vencimiento de facturas (' + nombreMes + ')', d.porVencimiento) +
+    proyeccion() +
     '</body></html>';
 }
 
@@ -1955,8 +1980,8 @@ function enviarInformeSemanal(prueba) {
   var blob = pdfInformeSemanal_();
   MailApp.sendEmail({
     to: para,
-    subject: String(config_('informeAsunto') || 'Informe semanal del sector Seguros'),
-    body: String(config_('informeTexto') || 'Estimados,\n\nLes envío adjuntos el informe semanal del sector Seguros (lo facturado, cobrado y pendiente del año, el ingreso a los bancos y la proyección de cobros del mes) y el detalle de lo pendiente de cada sucursal: documentación faltante y rechazos o pedidos sin responder.\n\nQuedamos a disposición por cualquier consulta.\n\nSaludos,\nCobranzas Seguros'),
+    subject: String(config_('informeAsunto') || 'Informe Semanal del Sector Seguros'),
+    body: String(config_('informeTexto') || 'Estimados,\n\nLes envío adjunto el informe semanal del sector Seguros, con los movimientos de la facturación del año: lo facturado, lo cobrado y lo pendiente (presentado y sin presentar), el ingreso total a los bancos y la proyección de cobros del mes según el vencimiento de las facturas.\n\nTambién adjunto el detalle de lo pendiente de cada sucursal: documentación faltante y rechazos o pedidos sin responder.\n\nQuedo a disposición por cualquier consulta o aclaración que puedan necesitar.\n\nAtentamente,\nCobranzas Seguros'),
     attachments: [blob, pdfPendientesSucursales_()],
     name: 'Cobranzas Seguros',
   });

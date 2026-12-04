@@ -985,7 +985,7 @@ prueba('pendiente de las sucursales: documentación y rechazos o pedidos sin res
   esperar(lista.every((s) => s.sucursal && Array.isArray(s.documentacion) && Array.isArray(s.rechazo)), 'faltan partes')
   esperar(lista.some((s) => s.documentacion.length > 0), 'no encontró facturas sin documentación')
   const html = vm.runInContext("htmlPendientesSucursales_(datosPendientesSucursales_('2026-12-03'), '2026-12-03')", contexto)
-  esperar(html.includes('Pendiente de las sucursales') && html.includes('Falta documentación'), 'el PDF no tiene las partes')
+  esperar(html.includes('Pendiente de la sucursal') && html.includes('Falta documentación') && html.includes('Qué necesitamos'), 'el PDF no tiene las partes')
 })
 prueba('el PDF en espera que une Cobranzas queda de quien lo subió (y Cobranzas lo puede aprobar)', () => {
   fila('Usuarios', ['meli3@svaauto.com.ar', 'Meli Tres', 'Cobranzas', ''])

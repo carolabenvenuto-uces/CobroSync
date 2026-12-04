@@ -1808,63 +1808,71 @@ var MESES_ = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'a
 
 /** El informe en HTML (se convierte a PDF): las mismas tablas que el mail de los viernes, en violeta. */
 function htmlInformeSemanal_(d) {
-  var violeta = '#5b4bc4', medio = '#b4a7d6', claro = '#d9d2e9';
-  var celda = 'border:1px solid #8e7cc3;padding:6px 10px;';
+  // Los colores de CobroSync: lila de la marca en los títulos, lila muy claro en encabezados y totales
+  var violeta = '#5b4fc7', medio = '#5b4fc7', claro = '#eceaf9';
+  var celda = 'border:1px solid #cfcaee;padding:7px 12px;';
   var num = celda + 'text-align:right;white-space:nowrap;';
   // Fondo con bgcolor (el PDF de Google pierde el fondo puesto con CSS) y texto oscuro: se lee siempre
-  var titulo = function (t, cols) { return '<tr><td colspan="' + cols + '" bgcolor="' + medio + '" style="' + celda + 'background-color:' + medio + ';color:#1e1b3a;font-size:12px;font-weight:bold;text-align:center;">' + t + '</td></tr>'; };
-  var fila = function (t, v, fuerte) { return '<tr><td style="' + celda + (fuerte ? 'font-weight:bold;' : '') + '">' + t + '</td><td style="' + num + (fuerte ? 'font-weight:bold;' : '') + '">' + pesosInforme_(v) + '</td></tr>'; };
-  var tabla = function (filas) { return '<table style="border-collapse:collapse;margin:0 0 18px;font-size:11px;min-width:360px;">' + filas + '</table>'; };
+  var titulo = function (t, cols) { return '<tr><td colspan="' + cols + '" bgcolor="' + medio + '" style="' + celda + 'background-color:' + medio + ';color:#ffffff;font-size:14px;font-weight:bold;text-align:center;">' + t + '</td></tr>'; };
+  var fila = function (t, v) { return '<tr><td style="' + celda + '">' + t + '</td><td style="' + num + '">' + pesosInforme_(v) + '</td></tr>'; };
+  // Fila de total de un cuadro: con el fondo claro, para que se vea que suma lo de arriba
+  var filaTotal = function (t, v) { return '<tr><td bgcolor="' + claro + '" style="' + celda + 'background-color:' + claro + ';font-weight:bold;">' + t + '</td><td bgcolor="' + claro + '" style="' + num + 'background-color:' + claro + ';font-weight:bold;">' + pesosInforme_(v) + '</td></tr>'; };
+  var tabla = function (filas) { return '<table style="border-collapse:collapse;width:100%;font-size:13px;">' + filas + '</table>'; };
+  var nota = function (t) { return '<p style="color:#555;font-size:11px;margin:4px 0 0;">' + t + '</p>'; };
+  // Dos cuadros lado a lado, cada uno con la mitad del ancho de la hoja
+  var lado = function (a, b) { return '<table style="border-collapse:collapse;width:100%;margin:0 0 20px;"><tr><td style="width:50%;vertical-align:top;padding:0 10px 0 0;">' + a + '</td><td style="width:50%;vertical-align:top;padding:0 0 0 10px;">' + b + '</td></tr></table>'; };
   var nombreMes = MESES_[d.mes - 1];
   var ultimo = new Date(Date.UTC(d.anio, d.mes, 0)).getUTCDate();
   var semanas = ['1 al 7', '8 al 14', '15 al 21', '22 al ' + ultimo];
-  var porSemana = function (t, valores) {
-    var total = valores.reduce(function (a, b) { return a + b; }, 0);
-    return tabla(
-      titulo(t, 5) +
-      '<tr><td bgcolor="' + claro + '" style="' + celda + 'background-color:' + claro + ';text-align:center;font-weight:bold;">Total ' + nombreMes + '</td>' + semanas.map(function (x, i) { return '<td bgcolor="' + claro + '" style="' + celda + 'background-color:' + claro + ';text-align:center;font-weight:bold;">Semana ' + (i + 1) + '<br><span style="font-weight:normal;color:#444;">' + x + '</span></td>'; }).join('') + '</tr>' +
-      '<tr><td style="' + num + 'font-weight:bold;">' + pesosInforme_(total) + '</td>' + valores.map(function (v) { return '<td style="' + num + '">' + pesosInforme_(v) + '</td>'; }).join('') + '</tr>'
-    );
-  };
   var pendiente = d.alDia + d.vencido;
   // Proyección: lo vencido de meses anteriores (se arrastra) y lo que vence en el mes, por semana
-  var proyeccion = function () {
-    var delMesTotal = d.porVencimiento.reduce(function (a, b) { return a + b; }, 0);
-    var cab = function (t, sub) { return '<td bgcolor="' + claro + '" style="' + celda + 'background-color:' + claro + ';text-align:center;font-weight:bold;">' + t + (sub ? '<br><span style="font-weight:normal;color:#444;">' + sub + '</span>' : '') + '</td>'; };
-    return '<table style="border-collapse:collapse;margin:0 0 6px;font-size:11px;">' +
-      titulo('Proyección de cobro según vencimiento de facturas (' + nombreMes + ')', 7) +
-      '<tr>' + cab('Vencido de meses anteriores', 'se viene arrastrando') + semanas.map(function (x, i) { return cab('Semana ' + (i + 1), x); }).join('') + cab('Vence en ' + nombreMes) + cab('Total a cobrar') + '</tr>' +
-      '<tr><td style="' + num + '">' + pesosInforme_(d.vencidoAnterior) + '</td>' + d.porVencimiento.map(function (v) { return '<td style="' + num + '">' + pesosInforme_(v) + '</td>'; }).join('') +
-      '<td style="' + num + 'font-weight:bold;">' + pesosInforme_(delMesTotal) + '</td><td style="' + num + 'font-weight:bold;">' + pesosInforme_(d.vencidoAnterior + delMesTotal) + '</td></tr>' +
-      '</table>' +
-      '<p style="color:#555;font-size:10px;margin:0 0 18px;max-width:560px;">Facturas presentadas y sin cobrar, de cualquier año. "Vencido de meses anteriores": venció antes del 1 de ' + nombreMes + ' y sigue sin cobrar. Cada semana: lo que vence en esos días.</p>';
-  };
+  var delMesTotal = d.porVencimiento.reduce(function (a, b) { return a + b; }, 0);
+  var cab = function (t, sub) { return '<td bgcolor="' + claro + '" style="' + celda + 'background-color:' + claro + ';text-align:center;font-weight:bold;">' + t + (sub ? '<br><span style="font-weight:normal;color:#444;font-size:12px;">' + sub + '</span>' : '') + '</td>'; };
+  var proyeccion = '<table style="border-collapse:collapse;width:100%;font-size:13px;">' +
+    titulo('Proyección de cobro según vencimiento de facturas (' + nombreMes + ')', 7) +
+    '<tr>' + cab('Vencido de meses anteriores', 'se viene arrastrando') + semanas.map(function (x, i) { return cab('Semana ' + (i + 1), x); }).join('') + cab('Vence en ' + nombreMes) + cab('Total a cobrar') + '</tr>' +
+    '<tr><td style="' + num + '">' + pesosInforme_(d.vencidoAnterior) + '</td>' + d.porVencimiento.map(function (v) { return '<td style="' + num + '">' + pesosInforme_(v) + '</td>'; }).join('') +
+    '<td style="' + num + 'font-weight:bold;">' + pesosInforme_(delMesTotal) + '</td><td style="' + num + 'font-weight:bold;">' + pesosInforme_(d.vencidoAnterior + delMesTotal) + '</td></tr>' +
+    '</table>' + nota('Facturas presentadas y sin cobrar, de cualquier año.');
   var fecha = d.hoy.split('-').reverse().join('/');
-  return '<html><body style="font-family:Arial,Helvetica,sans-serif;color:#1e1b3a;font-size:12px;">' +
-    '<h1 style="font-size:18px;color:' + violeta + ';margin:0;">Informe semanal del sector Seguros</h1>' +
-    '<p style="margin:2px 0 16px;color:#666;">Grupo SVA · al ' + fecha + ' · CobroSync</p>' +
-    tabla(
-      titulo('Informe general año ' + d.anio, 2) +
-      fila('Total facturado', d.facturado) +
-      fila('Total notas de crédito', d.notasCredito) +
-      fila('Total cobrado', d.cobrado) +
-      fila('Pendiente de cobro (presentado)', pendiente, true) +
-      fila('&nbsp;&nbsp;Al día', d.alDia) +
-      fila('&nbsp;&nbsp;Vencido', d.vencido) +
-      fila('Sin presentar', d.sinPresentar, true) +
-      fila('&nbsp;&nbsp;Falta documentación de la sucursal', d.faltaDocumentacion) +
-      fila('&nbsp;&nbsp;En Cobranzas (revisión y para presentar)', d.enCobranzas) +
-      fila('&nbsp;&nbsp;En pausa (problema a resolver con la compañía)', d.enPausa)
+  // Hoja horizontal: tres filas de cuadros (general y bancos · los dos pendientes · proyección)
+  return '<html><head><style>@page { size: A4 landscape; margin: 1.2cm; }</style></head>' +
+    '<body style="font-family:Arial,Helvetica,sans-serif;color:#1f1d3a;font-size:13px;">' +
+    '<h1 style="font-size:22px;color:' + violeta + ';margin:0;">Informe semanal del sector Seguros</h1>' +
+    '<p style="margin:2px 0 18px;color:#666;font-size:13px;">Grupo SVA · al ' + fecha + ' · CobroSync</p>' +
+    lado(
+      tabla(
+        titulo('Informe general año ' + d.anio, 2) +
+        fila('Total facturado', d.facturado) +
+        fila('Total notas de crédito', d.notasCredito) +
+        fila('Total cobrado', d.cobrado) +
+        fila('Pendiente de cobro (presentado)', pendiente) +
+        fila('Sin presentar', d.sinPresentar)
+      ) + nota('Las facturas anuladas con nota de crédito no suman en cobrado, pendiente ni sin presentar.'),
+      tabla(
+        titulo('Ingreso TOTAL a los bancos (' + d.anio + ')', 2) +
+        fila('Cobrado de facturas ' + d.anio, d.cobrado) +
+        (d.cobradoAnioAnterior ? fila('Cobrado de facturas ' + (d.anio - 1), d.cobradoAnioAnterior) : '') +
+        filaTotal('Total', d.cobrado + d.cobradoAnioAnterior)
+      )
     ) +
-    '<p style="color:#555;font-size:10px;margin:-12px 0 18px;max-width:560px;">Lo facturado en el año se reparte en: cobrado, pendiente de cobro (presentado a la compañía y todavía no cobrado) y sin presentar (facturado que todavía no se presentó, por falta de documentación, porque está en revisión o para presentar, o porque tiene un problema a resolver). Las facturas anuladas con nota de crédito no suman en ninguno de los tres.</p>' +
-    tabla(
-      titulo('Ingreso TOTAL a los bancos (' + d.anio + ')', 2) +
-      fila('Cobrado de facturas ' + d.anio, d.cobrado) +
-      (d.cobradoAnioAnterior ? fila('Cobrado de facturas ' + (d.anio - 1), d.cobradoAnioAnterior) : '') +
-      fila('Total', d.cobrado + d.cobradoAnioAnterior, true)
+    lado(
+      tabla(
+        titulo('Pendiente de cobro (presentado)', 2) +
+        fila('Al día', d.alDia) +
+        fila('Vencido', d.vencido) +
+        filaTotal('Total', pendiente)
+      ),
+      tabla(
+        titulo('Sin presentar', 2) +
+        fila('Falta documentación de la sucursal', d.faltaDocumentacion) +
+        fila('En Cobranzas (revisión y para presentar)', d.enCobranzas) +
+        fila('En pausa (a resolver con la compañía)', d.enPausa) +
+        filaTotal('Total', d.sinPresentar)
+      )
     ) +
     // Los ingresos según los extractos y la previsión informada por las compañías no van (por ahora)
-    proyeccion() +
+    proyeccion +
     '</body></html>';
 }
 
@@ -1900,7 +1908,8 @@ function datosPendientesSucursales_(hoy) {
       tipo = 'rechazo';
       motivo = observados.map(function (d) { return NOMBRE[d.tipo] + ' observada' + (d.motivo ? ' (' + String(d.motivo).toLowerCase() + ')' : ''); })
         .concat(pedidos.map(function (x) { return 'pedido sin responder' + (x.detalle ? ': ' + String(x.detalle).slice(0, 80) : ''); })).join(' · ');
-    } else if (!c.fechaPresentacion) {
+    } else if (!c.fechaPresentacion && !c.pausa) {
+      // En pausa: lo resuelve Cobranzas con la compañía, no es pendiente de la sucursal
       var faltan = rda ? [] : ['factura', 'orden'].map(doc).filter(function (d) { return d.estado === 'faltante'; });
       if (rda) { tipo = 'documentacion'; motivo = 'sin presentar a la compañía'; }
       else if (faltan.length) { tipo = 'documentacion'; motivo = faltan.length === 2 ? 'falta la documentación' : 'falta ' + NOMBRE[faltan[0].tipo]; }
@@ -1928,33 +1937,43 @@ function datosPendientesSucursales_(hoy) {
 }
 
 function htmlPendientesSucursales_(lista, hoy) {
-  var violeta = '#5b4bc4', medio = '#b4a7d6', claro = '#d9d2e9';
-  var celda = 'border:1px solid #8e7cc3;padding:4px 7px;';
+  // Una hoja por sucursal, con las facturas de las que necesitamos algo. Colores de CobroSync.
+  var violeta = '#5b4fc7', claro = '#eceaf9';
+  var celda = 'border:1px solid #cfcaee;padding:6px 10px;';
   var num = celda + 'text-align:right;white-space:nowrap;';
   var fecha = function (f) { return String(f || '').split('-').reverse().join('/'); };
-  var resumen = '<table style="border-collapse:collapse;margin:0 0 18px;font-size:11px;">' +
-    '<tr>' + ['Sucursal', 'Falta documentación', 'Atrasadas', 'Rechazos y pedidos sin responder', 'Total facturado'].map(function (t) { return '<td bgcolor="' + medio + '" style="' + celda + 'background-color:' + medio + ';color:#1e1b3a;font-weight:bold;text-align:center;">' + t + '</td>'; }).join('') + '</tr>' +
-    lista.map(function (s) {
-      return '<tr><td style="' + celda + 'font-weight:bold;">' + s.sucursal + '</td><td style="' + num + '">' + s.documentacion.length + '</td><td style="' + num + (s.atrasadas ? 'color:#b91c1c;font-weight:bold;' : '') + '">' + s.atrasadas + '</td><td style="' + num + (s.rechazo.length ? 'color:#c2410c;font-weight:bold;' : '') + '">' + s.rechazo.length + '</td><td style="' + num + '">' + pesosInforme_(s.total) + '</td></tr>';
-    }).join('') + '</table>';
-  var detalle = function (titulo, filas, color) {
-    if (!filas.length) return '';
-    return '<p style="margin:8px 0 4px;font-weight:bold;color:' + color + ';">' + titulo + ' (' + filas.length + ')</p>' +
-      '<table style="border-collapse:collapse;font-size:10px;width:100%;">' +
-      '<tr>' + ['Factura', 'Compañía', 'Siniestro / OT', 'Fecha', 'Días', 'Total', 'Qué falta'].map(function (t) { return '<td bgcolor="' + claro + '" style="' + celda + 'background-color:' + claro + ';font-weight:bold;text-align:left;">' + t + '</td>'; }).join('') + '</tr>' +
-      filas.map(function (f) {
-        return '<tr><td style="' + celda + 'white-space:nowrap;">' + f.numero + '</td><td style="' + celda + '">' + f.compania + '</td><td style="' + celda + '">' + (f.siniestro || '—') + '</td><td style="' + celda + 'white-space:nowrap;">' + fecha(f.fecha) + '</td><td style="' + num + (f.atrasada ? 'color:#b91c1c;font-weight:bold;' : '') + '">' + f.dias + '</td><td style="' + num + '">' + pesosInforme_(f.total) + '</td><td style="' + celda + '">' + f.motivo + (f.compromiso ? ' · fecha estimada ' + fecha(f.compromiso) : '') + '</td></tr>';
-      }).join('') + '</table>';
+  var cab = function (t, derecha) { return '<td bgcolor="' + violeta + '" style="' + celda + 'background-color:' + violeta + ';color:#ffffff;font-weight:bold;text-align:' + (derecha ? 'right' : 'left') + ';">' + t + '</td>'; };
+  var dato = function (titulo, valor, color) {
+    return '<td bgcolor="' + claro + '" style="' + celda + 'background-color:' + claro + ';width:20%;">' +
+      '<div style="font-size:11px;color:#555;">' + titulo + '</div><div style="font-size:18px;font-weight:bold;' + (color ? 'color:' + color + ';' : '') + '">' + valor + '</div></td>';
   };
-  return '<html><body style="font-family:Arial,Helvetica,sans-serif;color:#1e1b3a;font-size:12px;">' +
-    '<h1 style="font-size:18px;color:' + violeta + ';margin:0;">Pendiente de las sucursales</h1>' +
-    '<p style="margin:2px 0 16px;color:#666;">Grupo SVA · al ' + fecha(hoy) + ' · CobroSync · Días: desde la fecha de la factura (en rojo, pasó el plazo)</p>' +
-    (lista.length ? resumen : '<p>No hay nada pendiente de las sucursales.</p>') +
-    lista.map(function (s) {
-      return '<div style="page-break-inside:avoid;margin-bottom:14px;"><h2 style="font-size:14px;margin:12px 0 2px;color:' + violeta + ';">' + s.sucursal + '</h2>' +
-        detalle('Rechazos y pedidos sin responder', s.rechazo, '#c2410c') +
-        detalle('Falta documentación', s.documentacion, '#92400e') + '</div>';
-    }).join('') +
+  var hoja = function (s, i) {
+    // Primero los rechazos y pedidos (ya se devolvieron), después la documentación, de la más vieja a la más nueva
+    var filas = s.rechazo.map(function (f) { return { f: f, rechazo: true }; }).concat(s.documentacion.map(function (f) { return { f: f, rechazo: false }; }));
+    return '<div style="' + (i ? 'page-break-before:always;' : '') + '">' +
+      '<h1 style="font-size:24px;color:' + violeta + ';margin:0;">' + s.sucursal + '</h1>' +
+      '<p style="margin:2px 0 14px;color:#666;">Pendiente de la sucursal · al ' + fecha(hoy) + ' · Cobranzas Seguros · CobroSync</p>' +
+      '<table style="border-collapse:collapse;width:100%;margin:0 0 16px;font-size:13px;"><tr>' +
+      dato('Facturas pendientes', filas.length) +
+      dato('Falta documentación', s.documentacion.length) +
+      dato('Fuera de plazo', s.atrasadas, s.atrasadas ? '#b91c1c' : '') +
+      dato('Rechazos y pedidos sin responder', s.rechazo.length, s.rechazo.length ? '#c2410c' : '') +
+      dato('Importe', pesosInforme_(s.total)) +
+      '</tr></table>' +
+      '<table style="border-collapse:collapse;width:100%;font-size:13px;">' +
+      '<tr>' + cab('Factura') + cab('Compañía') + cab('Siniestro / OT') + cab('Fecha') + cab('Días', true) + cab('Total', true) + cab('Qué necesitamos') + '</tr>' +
+      filas.map(function (x) {
+        var f = x.f;
+        var motivo = x.rechazo ? f.motivo : String(f.motivo).charAt(0).toUpperCase() + String(f.motivo).slice(1);
+        var que = (x.rechazo ? '<b style="color:#c2410c;">Rechazo:</b> ' : '') + motivo + (f.compromiso ? ' · fecha estimada ' + fecha(f.compromiso) : '');
+        return '<tr><td style="' + celda + 'white-space:nowrap;font-weight:bold;">' + f.numero + '</td><td style="' + celda + '">' + f.compania + '</td><td style="' + celda + '">' + (f.siniestro || '—') + '</td><td style="' + celda + 'white-space:nowrap;">' + fecha(f.fecha) + '</td><td style="' + num + (f.atrasada ? 'color:#b91c1c;font-weight:bold;' : '') + '">' + f.dias + '</td><td style="' + num + '">' + pesosInforme_(f.total) + '</td><td style="' + celda + '">' + que + '</td></tr>';
+      }).join('') +
+      '</table>' +
+      '<p style="color:#555;font-size:11px;margin:6px 0 0;">Días: desde la fecha de la factura. En rojo, fuera de plazo para la documentación.</p>' +
+      '</div>';
+  };
+  return '<html><head><style>@page { size: A4 landscape; margin: 1.2cm; }</style></head><body style="font-family:Arial,Helvetica,sans-serif;color:#1f1d3a;font-size:13px;">' +
+    (lista.length ? lista.map(hoja).join('') : '<h1 style="font-size:22px;color:' + violeta + ';">Pendiente de las sucursales</h1><p>Al ' + fecha(hoy) + ' no hay nada pendiente de las sucursales.</p>') +
     '</body></html>';
 }
 
@@ -1986,8 +2005,52 @@ function enviarInformeSemanal(prueba) {
     attachments: [blob, pdfPendientesSucursales_()],
     name: 'Cobranzas Seguros',
   });
-  if (!prueba) PropertiesService.getScriptProperties().setProperty('informeEnviado', hoy_());
+  if (!prueba) {
+    PropertiesService.getScriptProperties().setProperty('informeEnviado', hoy_());
+    // Queda guardado en el Drive: Cobranzas y Gerencia lo bajan después desde Resumen → Informes anteriores
+    try { guardarInformeEnviado_(blob); } catch (e) { console.warn('No se guardó el informe: ' + e); }
+  }
   return { para: para };
+}
+
+var CARPETA_INFORMES_ = 'Informes semanales';
+
+function carpetaInformes_() {
+  return subcarpeta_(DriveApp.getFolderById(config_('carpetaDriveId')), CARPETA_INFORMES_);
+}
+
+function guardarInformeEnviado_(blob) {
+  var carpeta = carpetaInformes_();
+  var nombre = blob.getName();
+  var viejos = carpeta.getFilesByName(nombre);
+  while (viejos.hasNext()) viejos.next().setTrashed(true); // si se mandó dos veces el mismo día, queda el último
+  carpeta.createFile(blob.copyBlob().setName(nombre));
+}
+
+/** Los informes que ya se mandaron (los guardados en el Drive), del más nuevo al más viejo. */
+function listarInformesEnviados() {
+  var u = usuarioActual_();
+  if (u.rol === 'sucursal') throw new Error('El informe semanal es para Cobranzas y Gerencia.');
+  var lista = [];
+  var it = carpetaInformes_().getFiles();
+  while (it.hasNext()) {
+    var f = it.next();
+    var m = String(f.getName()).match(/(\d{4}-\d{2}-\d{2})/);
+    if (m) lista.push({ id: f.getId(), nombre: f.getName(), fecha: m[1] });
+  }
+  return lista.sort(function (a, b) { return a.fecha < b.fecha ? 1 : -1; });
+}
+
+function bajarInformeEnviado(id) {
+  var u = usuarioActual_();
+  if (u.rol === 'sucursal') throw new Error('El informe semanal es para Cobranzas y Gerencia.');
+  var f = DriveApp.getFileById(id);
+  var padres = f.getParents();
+  var esDeLaCarpeta = false;
+  var carpeta = carpetaInformes_().getId();
+  while (padres.hasNext()) if (padres.next().getId() === carpeta) esDeLaCarpeta = true;
+  if (!esDeLaCarpeta) throw new Error('Ese archivo no es un informe enviado.');
+  return { nombre: f.getName(), b64: Utilities.base64Encode(f.getBlob().getBytes()) };
 }
 
 /** Desde el disparador de cada hora: los viernes, a partir de la hora de Ajustes, una sola vez. */

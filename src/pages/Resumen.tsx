@@ -5,7 +5,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import { CalendarDays, FileText, Printer } from 'lucide-react'
 import { Card, CardTitulo, EncabezadoPagina, Indicador } from '../components/ui/Card'
 import { TODAS_LAS_SUCURSALES, useApp, useComprobantes } from '../context/AppContext'
-import { bajarInformeEnGoogle } from '../services/google'
+import { bajarInformeEnGoogle, bajarInformeEnviadoEnGoogle, listarInformesEnviadosEnGoogle } from '../services/google'
 import { calcularTotales, previstoVsCobrado, saldosPorAseguradora, totalesDelMes } from '../domain/finanzas'
 import { separarPorPlataforma } from '../domain/canal'
 import { calcularSemaforo, enGrupo, type GrupoSaldo } from '../domain/semaforo'
@@ -167,6 +167,7 @@ export default function Resumen() {
                   <FileText className="h-4 w-4 text-marca" /> Pendiente de las sucursales (PDF)
                 </button>
               )}
+              {fuente.tipo === 'google' && !veCompanias && <InformesAnteriores />}
               <button
                 type="button"
                 onClick={() => window.print()}
@@ -348,5 +349,51 @@ export default function Resumen() {
         </Card>
       </div>
     </>
+  )
+}
+
+/** Los informes que ya se mandaron los viernes (quedan guardados): para bajar el de otra semana. */
+function InformesAnteriores() {
+  const [lista, setLista] = useState<{ id: string; nombre: string; fecha: string }[] | null>(null)
+  const [abierto, setAbierto] = useState(false)
+  const [estado, setEstado] = useState('')
+  function abrir() {
+    setAbierto(true)
+    setEstado('')
+    if (!lista)
+      listarInformesEnviadosEnGoogle()
+        .then(setLista)
+        .catch((e: Error) => setEstado(e.message))
+  }
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => (abierto ? setAbierto(false) : abrir())}
+        className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-noche shadow-sm hover:bg-fondo"
+      >
+        <FileText className="h-4 w-4 text-marca" /> Informes anteriores
+      </button>
+      {abierto && (
+        <div className="absolute right-0 z-30 mt-1 max-h-80 w-64 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 text-sm shadow-xl">
+          {estado && <p className="px-2 py-1 text-xs text-red-800">{estado}</p>}
+          {!lista && !estado && <p className="px-2 py-1 text-xs text-slate-500">Buscando…</p>}
+          {lista && !lista.length && <p className="px-2 py-1 text-xs text-slate-500">Todavía no se mandó ningún informe. Se guardan desde el primer envío de los viernes.</p>}
+          {lista?.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              onClick={() => {
+                setEstado('')
+                bajarInformeEnviadoEnGoogle(x.id).catch((e: Error) => setEstado(e.message))
+              }}
+              className="block w-full rounded-lg px-2 py-1.5 text-left hover:bg-fondo"
+            >
+              Informe del {x.fecha.split('-').reverse().join('/')}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }

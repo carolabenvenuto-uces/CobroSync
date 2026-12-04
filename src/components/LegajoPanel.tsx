@@ -1017,6 +1017,11 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
                     </button>
                   </div>
                 ))}
+              {c.fechaPago && c.estado !== 'cobrada' && (
+                <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-800">
+                  Pagada por la compañía el {formatoFecha(c.fechaPago)} (Ingresos): falta recibir las retenciones para pasarla a cobrada.
+                </p>
+              )}
               {c.fechaPresentacion !== null &&
                 (formulario !== 'cobro' ? (
                   <button type="button" onClick={() => setFormulario('cobro')} className={`${botonPrincipal} bg-esmeralda hover:bg-teal-600`}>

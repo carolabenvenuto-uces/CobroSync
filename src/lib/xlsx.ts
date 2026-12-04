@@ -88,7 +88,16 @@ const celdaCsv = (v: string) => (/[;"\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}
 
 /** Lee un .xlsx y devuelve su contenido como CSV (separado por punto y coma). */
 export async function xlsxACsv(archivo: File, hoja?: RegExp): Promise<string> {
-  const bytes = new Uint8Array(await archivo.arrayBuffer())
+  const filas = await leerFilas(new Uint8Array(await archivo.arrayBuffer()), hoja, ',')
+  return filas.map((f) => f.map(celdaCsv).join(';')).join('\n')
+}
+
+/** Lee un .xlsx y devuelve sus filas como texto (los números con punto decimal). */
+export async function xlsxAFilas(datos: ArrayBuffer, hoja?: RegExp): Promise<string[][]> {
+  return leerFilas(new Uint8Array(datos), hoja, '.')
+}
+
+async function leerFilas(bytes: Uint8Array, hoja: RegExp | undefined, decimal: string): Promise<string[][]> {
   const zip = leerZip(bytes)
   const libro = xml(await leerEntrada(bytes, zip.get('xl/workbook.xml')))
   const relaciones = xml(await leerEntrada(bytes, zip.get('xl/_rels/workbook.xml.rels')))
@@ -107,7 +116,7 @@ export async function xlsxACsv(archivo: File, hoja?: RegExp): Promise<string> {
   const deFecha = formatosDeFecha(xml(await leerEntrada(bytes, zip.get('xl/styles.xml'))))
   const hojaXml = xml(await leerEntrada(bytes, zip.get(ruta)))
 
-  const filas: string[] = []
+  const filas: string[][] = []
   for (const fila of Array.from(hojaXml.getElementsByTagName('row'))) {
     const valores: string[] = []
     for (const c of Array.from(fila.getElementsByTagName('c'))) {
@@ -120,10 +129,10 @@ export async function xlsxACsv(archivo: File, hoja?: RegExp): Promise<string> {
       else if (tipo === 'b') texto = v === '1' ? 'VERDADERO' : 'FALSO'
       else if (tipo === 'str' || tipo === 'e') texto = v
       else if (v !== '' && deFecha.has(Number(c.getAttribute('s') ?? -1))) texto = serialAFecha(Number(v))
-      else texto = v === '' ? '' : String(Math.round(Number(v) * 100) / 100).replace('.', ',')
+      else texto = v === '' ? '' : String(Math.round(Number(v) * 100) / 100).replace('.', decimal)
       valores[i] = texto
     }
-    filas.push(Array.from(valores, (x) => celdaCsv(x ?? '')).join(';'))
+    filas.push(Array.from(valores, (x) => x ?? ''))
   }
-  return filas.join('\n')
+  return filas
 }

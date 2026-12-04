@@ -6,6 +6,7 @@ import { INICIO_ROL, SoloParaMirar, useApp } from './context/AppContext'
 import type { Rol } from './domain/tipos'
 import Ajustes from './pages/Ajustes'
 import Correos from './pages/Correos'
+import Ingresos from './pages/Ingresos'
 import Avisos from './pages/Avisos'
 import Companias from './pages/Companias'
 import ControlDiario from './pages/ControlDiario'
@@ -85,6 +86,7 @@ export default function App() {
         <Route path="revisar" element={auditoria(<Revisar />)} />
         <Route path="datos-companias" element={auditoria(<DatosCompanias />)} />
         <Route path="presentar" element={auditoria(<Presentar />)} />
+        <Route path="ingresos" element={auditoria(<Ingresos />)} />
         <Route path="pedidos" element={auditoria(<Pedidos />)} />
         <Route path="siniestros" element={<Siniestros />} />
         <Route path="mi-sucursal" element={<MiSucursal />} />

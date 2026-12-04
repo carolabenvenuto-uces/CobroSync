@@ -141,6 +141,7 @@ const contexto = {
     gzip: (blob) => ({ getBytes: () => zlib.gzipSync(Buffer.from(blob.datos)) }),
     base64Decode: (b) => Buffer.from(b, 'base64'),
     base64Encode: (bytes) => Buffer.from(bytes).toString('base64'),
+    getUuid: () => crypto.randomUUID(),
     zip: (blobs, nombre) => ({ nombre, getBytes: () => Buffer.from(JSON.stringify(blobs.map((b) => b.name))) }),
   },
   CacheService: { getScriptCache: () => cacheScript },
@@ -570,6 +571,30 @@ prueba('presentar por mail: un mail por factura con sus PDF (sin repetir) y qued
   const ahora = gs('obtenerDatos').datos.comprobantes.find((x) => x.id === c.id)
   esperar(ahora.estado === 'presentada' && ahora.fechaPresentacion === '2026-12-03' && !!ahora.vencimiento, `${ahora.estado} ${ahora.fechaPresentacion}`)
   esperar(ahora.eventos.at(-1).texto.includes('por mail, desde CobroSync'), ahora.eventos.at(-1).texto)
+})
+prueba('ingresos: un extracto subido dos veces no se repite; al asignar la compañía aprende cómo figura en el banco', () => {
+  como('auditoria@svaauto.com.ar')
+  const d = gs('obtenerDatos').datos
+  const a = d.aseguradoras[0]
+  const movs = [
+    { clave: 'BBVA|2026-12-01|1000.00|DNET 1|0', banco: 'BBVA', fecha: '2026-12-01', importe: 1000, texto: 'COMPANIA PRUEB', aseguradoraId: '' },
+    { clave: 'BBVA|2026-12-02|2500.50|DNET 2|0', banco: 'BBVA', fecha: '2026-12-02', importe: 2500.5, texto: '', aseguradoraId: a.id },
+  ]
+  const r = gs('guardarIngresos', movs)
+  esperar(r.nuevos === 2 && r.repetidos === 0, JSON.stringify({ n: r.nuevos, r: r.repetidos }))
+  const otra = gs('guardarIngresos', movs)
+  esperar(otra.nuevos === 0 && otra.repetidos === 2 && otra.ingresos.length === 2, `${otra.nuevos} ${otra.repetidos}`)
+  const sinId = otra.ingresos.find((i) => !i.aseguradoraId)
+  const cambiado = gs('cambiarIngreso', sinId.id, { aseguradoraId: a.id, aprender: true })
+  esperar(cambiado.aseguradoraId === a.id, cambiado.aseguradoraId)
+  const ficha = gs('obtenerDatos').datos.aseguradoras.find((x) => x.id === a.id)
+  esperar(ficha.nombresBanco === 'COMPANIA PRUEB', String(ficha.nombresBanco))
+  const c = d.comprobantes.find((x) => x.tipo === 'FC' && x.aseguradoraId === a.id) ?? d.comprobantes[0]
+  const conFacturas = gs('cambiarIngreso', sinId.id, { facturas: [c.id], retenciones: 12.5 })
+  esperar(conFacturas.facturas[0] === c.id && conFacturas.retenciones === 12.5, JSON.stringify(conFacturas.facturas))
+  esperar(gs('obtenerIngresos').find((i) => i.id === sinId.id).facturas.length === 1, 'no quedaron las facturas')
+  como('rocamora@svaauto.com.ar')
+  falla(() => gs('obtenerIngresos'), 'solo Cobranzas')
 })
 prueba('un reporte técnico le llega solo a la desarrolladora', () => {
   como('rocamora@svaauto.com.ar')

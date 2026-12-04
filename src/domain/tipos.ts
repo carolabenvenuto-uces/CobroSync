@@ -98,6 +98,8 @@ export interface Aseguradora {
   pausada?: boolean
   /** la presenta cada sucursal (por ejemplo, RDA): no se pide documentación, la sucursal marca cuándo la presentó */
   presentaSucursal?: boolean
+  /** cómo figura en el extracto del banco cuando no viene el CUIT (por ejemplo "FEDERACION PATRO"), separados por coma */
+  nombresBanco?: string
   /** otras plataformas donde también se le presenta (por ejemplo, Utrace para Allianz); se elige en Revisar */
   otrasPlataformas?: string
 }
@@ -231,6 +233,9 @@ export interface Comprobante {
   refacturacion?: Refacturacion | null
   /** se presenta en otra plataforma de la compañía (por ejemplo, Allianz por Utrace); lo elige Cobranzas */
   presentarEn?: string | null
+  /** el pago en el banco que la cubre (Ingresos) y su fecha: pagada, falta recibir las retenciones */
+  ingresoId?: string | null
+  fechaPago?: string | null
   /** lo que restan las notas de crédito parciales vinculadas */
   acreditado?: number | null
   /** monto aprobado de la orden del siniestro (lo carga Cobranzas en la primera factura del siniestro) */

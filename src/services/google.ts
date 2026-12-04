@@ -9,6 +9,7 @@ import { descomprimirJson } from '../lib/comprimido'
  * En la demo de GitHub Pages no existe: todo sigue funcionando en memoria, como hasta ahora.
  */
 import type { Ajustes } from '../domain/plazos'
+import type { Ingreso, MovimientoBanco } from '../domain/ingresos'
 import type { Aseguradora, Comprobante, DatosApp, Documento, DocumentoEnEspera, Evento, Rol, TipoDocumento } from '../domain/tipos'
 
 export interface UsuarioGoogle {
@@ -39,7 +40,7 @@ export const conectadoAGoogle = (): boolean => corredor() !== null
 
 /** Llama a una función de google/Codigo.gs y espera la respuesta. */
 /** Lo que se puede pedir al servidor mientras la administradora mira como otro usuario (nada que guarde). */
-const SOLO_LECTURA = new Set(['obtenerDatosRapidos', 'compararConPlanilla', 'obtenerDatos', 'obtenerDatosComprimidos', 'obtenerCambios', 'descargarDocumentos', 'reportarProblema', 'bajarInformeSemanal'])
+const SOLO_LECTURA = new Set(['obtenerIngresos', 'obtenerDatosRapidos', 'compararConPlanilla', 'obtenerDatos', 'obtenerDatosComprimidos', 'obtenerCambios', 'descargarDocumentos', 'reportarProblema', 'bajarInformeSemanal'])
 let textoSoloMirar: string | null = null
 /** Con un texto, el servidor solo se consulta: todo lo que guarda se rechaza con ese texto. */
 export function fijarSoloMirar(texto: string | null) {
@@ -202,6 +203,21 @@ export interface ResultadoComparacion {
 /** Usuario y contraseña de la plataforma de una compañía (Presentar; solo Cobranzas). */
 export function guardarContactosEnGoogle(id: string, campos: { email?: string; emailReclamos?: string; portalUrl?: string }): Promise<{ email: string; emailReclamos: string; portalUrl: string }> {
   return llamar('guardarContactosCompania', id, campos)
+}
+
+export function obtenerIngresosDeGoogle(): Promise<Ingreso[]> {
+  return llamar('obtenerIngresos')
+}
+
+export function guardarIngresosEnGoogle(lista: (MovimientoBanco & { aprender?: boolean })[]): Promise<{ nuevos: number; repetidos: number; ingresos: Ingreso[] }> {
+  return llamar('guardarIngresos', lista)
+}
+
+export function cambiarIngresoEnGoogle(
+  id: string,
+  cambios: { aseguradoraId?: string; aprender?: boolean; facturas?: string[]; retenciones?: number | null; notas?: string; descartado?: boolean },
+): Promise<Ingreso> {
+  return llamar('cambiarIngreso', id, cambios)
 }
 
 export function guardarAccesoEnGoogle(id: string, usuario: string, clave: string): Promise<{ usuarioPlataforma: string; clavePlataforma: string }> {

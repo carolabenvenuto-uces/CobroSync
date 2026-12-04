@@ -13,6 +13,7 @@ Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts
 
 ## [0.26.0] - 2026-12-04
 - Los avisos por mail a los gerentes y a Gerencia General salen los **viernes** desde las 8 (antes, los lunes). Salen con la lectura de cada hora, una sola vez por viernes.
+- Compañías (Ajustes y Cobranzas) y Presentar ordenan las compañías de la A a la Z.
 - Presentar → **Descargar documentos** baja cada PDF por separado, sin .zip. Opción nueva **En un solo PDF**: un PDF por factura con la factura y la orden juntas (por ejemplo, "21-20893 FC OR.pdf").
 
 ## [0.25.0] - 2026-12-04

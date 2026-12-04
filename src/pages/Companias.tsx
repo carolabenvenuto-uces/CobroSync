@@ -259,7 +259,7 @@ export default function Companias() {
         onFila={(a) => abrir(a)}
         buscar={(a) => [a.nombre, a.razonSocial ?? '', a.cuit ?? '', a.email, a.emailReclamos ?? ''].join(' ')}
         textoBusqueda="Buscar por nombre, razón social, CUIT o correo"
-        ordenInicial={{ clave: 'facturas', dir: 'desc' }}
+        ordenInicial={{ clave: 'nombre', dir: 'asc' }}
         exportar={exportar}
         resumen={(l) => (
           <>

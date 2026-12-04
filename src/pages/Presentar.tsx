@@ -67,7 +67,8 @@ export default function Presentar() {
     }
     return [...m.entries()]
       .map(([id, g]) => ({ ...g, id, dividida: (g.plataforma ?? g.a)?.canal === 'ambas', lista: g.lista.sort((x, y) => x.fecha.localeCompare(y.fecha)) }))
-      .sort((x, y) => y.lista.length - x.lista.length)
+      // De la A a la Z (las de otra plataforma, por el nombre de esa plataforma); la misma compañía dividida, mail antes que plataforma
+      .sort((x, y) => ((x.plataforma ?? x.a)?.nombre ?? '').localeCompare((y.plataforma ?? y.a)?.nombre ?? '', 'es', { sensitivity: 'base' }) || x.via.localeCompare(y.via))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visibles, aseguradoras])
 

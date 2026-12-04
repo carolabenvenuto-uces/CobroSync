@@ -1828,7 +1828,8 @@ function htmlInformeSemanal_(d) {
   // Proyección: lo vencido de meses anteriores (se arrastra) y lo que vence en el mes, por semana
   var delMesTotal = d.porVencimiento.reduce(function (a, b) { return a + b; }, 0);
   var cab = function (t, sub) { return '<td bgcolor="' + claro + '" style="' + celda + 'background-color:' + claro + ';text-align:center;font-weight:bold;">' + t + (sub ? '<br><span style="font-weight:normal;color:#444;font-size:12px;">' + sub + '</span>' : '') + '</td>'; };
-  var proyeccion = '<table style="border-collapse:collapse;width:100%;font-size:13px;">' +
+  // Más abajo, separada de los otros cuadros
+  var proyeccion = '<table style="border-collapse:collapse;width:100%;font-size:13px;margin-top:26px;">' +
     titulo('Proyección de cobro según vencimiento de facturas (' + nombreMes + ')', 7) +
     '<tr>' + cab('Vencido de meses anteriores', 'se viene arrastrando') + semanas.map(function (x, i) { return cab('Semana ' + (i + 1), x); }).join('') + cab('Vence en ' + nombreMes) + cab('Total a cobrar') + '</tr>' +
     '<tr><td style="' + num + '">' + pesosInforme_(d.vencidoAnterior) + '</td>' + d.porVencimiento.map(function (v) { return '<td style="' + num + '">' + pesosInforme_(v) + '</td>'; }).join('') +
@@ -1845,9 +1846,7 @@ function htmlInformeSemanal_(d) {
         titulo('Informe general año ' + d.anio, 2) +
         fila('Total facturado', d.facturado) +
         fila('Total notas de crédito', d.notasCredito) +
-        fila('Total cobrado', d.cobrado) +
-        fila('Pendiente de cobro (presentado)', pendiente) +
-        fila('Sin presentar', d.sinPresentar)
+        fila('Total cobrado', d.cobrado)
       ) + nota('Las facturas anuladas con nota de crédito no suman en cobrado, pendiente ni sin presentar.'),
       tabla(
         titulo('Ingreso TOTAL a los bancos (' + d.anio + ')', 2) +
@@ -1937,44 +1936,99 @@ function datosPendientesSucursales_(hoy) {
 }
 
 function htmlPendientesSucursales_(lista, hoy) {
-  // Una hoja por sucursal, con las facturas de las que necesitamos algo. Colores de CobroSync.
+  // Una sola hoja: por sucursal, cuántas facturas tiene pendientes y por cuánto (el detalle, en Excel desde Seguimiento)
   var violeta = '#5b4fc7', claro = '#eceaf9';
-  var celda = 'border:1px solid #cfcaee;padding:6px 10px;';
+  var celda = 'border:1px solid #cfcaee;padding:8px 14px;';
   var num = celda + 'text-align:right;white-space:nowrap;';
   var fecha = function (f) { return String(f || '').split('-').reverse().join('/'); };
   var cab = function (t, derecha) { return '<td bgcolor="' + violeta + '" style="' + celda + 'background-color:' + violeta + ';color:#ffffff;font-weight:bold;text-align:' + (derecha ? 'right' : 'left') + ';">' + t + '</td>'; };
-  var dato = function (titulo, valor, color) {
-    return '<td bgcolor="' + claro + '" style="' + celda + 'background-color:' + claro + ';width:20%;">' +
-      '<div style="font-size:11px;color:#555;">' + titulo + '</div><div style="font-size:18px;font-weight:bold;' + (color ? 'color:' + color + ';' : '') + '">' + valor + '</div></td>';
-  };
-  var hoja = function (s, i) {
-    // Primero los rechazos y pedidos (ya se devolvieron), después la documentación, de la más vieja a la más nueva
-    var filas = s.rechazo.map(function (f) { return { f: f, rechazo: true }; }).concat(s.documentacion.map(function (f) { return { f: f, rechazo: false }; }));
-    return '<div style="' + (i ? 'page-break-before:always;' : '') + '">' +
-      '<h1 style="font-size:24px;color:' + violeta + ';margin:0;">' + s.sucursal + '</h1>' +
-      '<p style="margin:2px 0 14px;color:#666;">Pendiente de la sucursal · al ' + fecha(hoy) + ' · Cobranzas Seguros · CobroSync</p>' +
-      '<table style="border-collapse:collapse;width:100%;margin:0 0 16px;font-size:13px;"><tr>' +
-      dato('Facturas pendientes', filas.length) +
-      dato('Falta documentación', s.documentacion.length) +
-      dato('Fuera de plazo', s.atrasadas, s.atrasadas ? '#b91c1c' : '') +
-      dato('Rechazos y pedidos sin responder', s.rechazo.length, s.rechazo.length ? '#c2410c' : '') +
-      dato('Importe', pesosInforme_(s.total)) +
-      '</tr></table>' +
-      '<table style="border-collapse:collapse;width:100%;font-size:13px;">' +
-      '<tr>' + cab('Factura') + cab('Compañía') + cab('Siniestro / OT') + cab('Fecha') + cab('Días', true) + cab('Total', true) + cab('Qué necesitamos') + '</tr>' +
-      filas.map(function (x) {
-        var f = x.f;
-        var motivo = x.rechazo ? f.motivo : String(f.motivo).charAt(0).toUpperCase() + String(f.motivo).slice(1);
-        var que = (x.rechazo ? '<b style="color:#c2410c;">Rechazo:</b> ' : '') + motivo + (f.compromiso ? ' · fecha estimada ' + fecha(f.compromiso) : '');
-        return '<tr><td style="' + celda + 'white-space:nowrap;font-weight:bold;">' + f.numero + '</td><td style="' + celda + '">' + f.compania + '</td><td style="' + celda + '">' + (f.siniestro || '—') + '</td><td style="' + celda + 'white-space:nowrap;">' + fecha(f.fecha) + '</td><td style="' + num + (f.atrasada ? 'color:#b91c1c;font-weight:bold;' : '') + '">' + f.dias + '</td><td style="' + num + '">' + pesosInforme_(f.total) + '</td><td style="' + celda + '">' + que + '</td></tr>';
-      }).join('') +
-      '</table>' +
-      '<p style="color:#555;font-size:11px;margin:6px 0 0;">Días: desde la fecha de la factura. En rojo, fuera de plazo para la documentación.</p>' +
-      '</div>';
-  };
-  return '<html><head><style>@page { size: A4 landscape; margin: 1.2cm; }</style></head><body style="font-family:Arial,Helvetica,sans-serif;color:#1f1d3a;font-size:13px;">' +
-    (lista.length ? lista.map(hoja).join('') : '<h1 style="font-size:22px;color:' + violeta + ';">Pendiente de las sucursales</h1><p>Al ' + fecha(hoy) + ' no hay nada pendiente de las sucursales.</p>') +
+  var cantidad = function (s) { return s.documentacion.length + s.rechazo.length; };
+  var totalCant = lista.reduce(function (t, s) { return t + cantidad(s); }, 0);
+  var totalImp = lista.reduce(function (t, s) { return t + s.total; }, 0);
+  var tot = function (v, derecha) { return '<td bgcolor="' + claro + '" style="' + (derecha ? num : celda) + 'background-color:' + claro + ';font-weight:bold;">' + v + '</td>'; };
+  return '<html><head><style>@page { size: A4 landscape; margin: 1.5cm; }</style></head><body style="font-family:Arial,Helvetica,sans-serif;color:#1f1d3a;font-size:14px;">' +
+    '<h1 style="font-size:22px;color:' + violeta + ';margin:0;">Pendiente de las sucursales</h1>' +
+    '<p style="margin:2px 0 18px;color:#666;">Grupo SVA · al ' + fecha(hoy) + ' · Cobranzas Seguros</p>' +
+    (lista.length
+      ? '<table style="border-collapse:collapse;width:70%;font-size:14px;">' +
+        '<tr>' + cab('Sucursal') + cab('Facturas pendientes', true) + cab('Importe', true) + '</tr>' +
+        lista.map(function (s) {
+          return '<tr><td style="' + celda + 'font-weight:bold;">' + s.sucursal + '</td><td style="' + num + '">' + cantidad(s) + '</td><td style="' + num + '">' + pesosInforme_(s.total) + '</td></tr>';
+        }).join('') +
+        '<tr>' + tot('Total') + tot(totalCant, true) + tot(pesosInforme_(totalImp), true) + '</tr>' +
+        '</table>' +
+        '<p style="color:#555;font-size:11px;margin:6px 0 0;">Facturas de las que la sucursal tiene que enviar documentación o responder un rechazo o pedido de Cobranzas.</p>' +
+        '<p style="margin:14px 0 0;font-size:13px;"><b>Detalle de las facturas:</b> en el Excel adjunto, una solapa por sucursal.</p>'
+      : '<p>No hay nada pendiente de las sucursales.</p>') +
     '</body></html>';
+}
+
+/**
+ * Un .xlsx armado a mano (es un zip de XML), sin pedir permisos nuevos: cada hoja con su encabezado
+ * en negrita sobre lila. hojas: [{ nombre, filas: [[texto o número, …], …] }] (la primera fila es el encabezado).
+ */
+function xlsx_(hojas, nombreArchivo) {
+  var esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+  var col = function (i) { var s = ''; i++; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  var usados = {};
+  var nombres = hojas.map(function (h) {
+    var n = String(h.nombre).replace(/[\[\]:*?\/\\]/g, ' ').slice(0, 31) || 'Hoja';
+    var base = n, k = 2;
+    while (usados[n.toLowerCase()]) n = base.slice(0, 28) + ' ' + k++;
+    usados[n.toLowerCase()] = true;
+    return n;
+  });
+  var hoja = function (h) {
+    var anchos = (h.filas[0] || []).map(function (_, j) {
+      return Math.min(60, Math.max.apply(null, h.filas.map(function (f) { return String(f[j] === undefined || f[j] === null ? '' : f[j]).length; })) + 2);
+    });
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+      '<cols>' + anchos.map(function (w, j) { return '<col min="' + (j + 1) + '" max="' + (j + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols><sheetData>' +
+      h.filas.map(function (f, i) {
+        return '<row r="' + (i + 1) + '">' + f.map(function (v, j) {
+          var ref = col(j) + (i + 1);
+          var estilo = i === 0 ? ' s="1"' : typeof v === 'number' ? ' s="2"' : '';
+          if (typeof v === 'number' && i > 0) return '<c r="' + ref + '"' + estilo + '><v>' + v + '</v></c>';
+          return '<c r="' + ref + '"' + estilo + ' t="inlineStr"><is><t>' + esc(v === null || v === undefined ? '' : v) + '</t></is></c>';
+        }).join('') + '</row>';
+      }).join('') + '</sheetData></worksheet>';
+  };
+  var archivos = [
+    ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+      nombres.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') + '</Types>'],
+    ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+      nombres.map(function (n, i) { return '<sheet name="' + esc(n) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets></workbook>'],
+    ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      nombres.map(function (_, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') +
+      '<Relationship Id="rId' + (nombres.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+    ['xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts>' +
+      '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>' +
+      '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF5B4FC7"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+      '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+      '<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
+  ].concat(hojas.map(function (h, i) { return ['xl/worksheets/sheet' + (i + 1) + '.xml', hoja(h)]; }));
+  var blob = Utilities.zip(archivos.map(function (a) { return Utilities.newBlob(a[1], 'application/xml', a[0]); }), nombreArchivo);
+  return blob.setContentType ? blob.setContentType('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') : blob;
+}
+
+/** El detalle de lo pendiente de las sucursales, en Excel: una solapa por sucursal (va junto con el PDF). */
+function excelPendientesSucursales_() {
+  var hoy = hoy_();
+  var lista = datosPendientesSucursales_(hoy);
+  if (!lista.length) return null;
+  var fecha = function (f) { return String(f || '').split('-').reverse().join('/'); };
+  var hojas = lista.map(function (s) {
+    var filas = [['Factura', 'Compañía', 'Siniestro / OT', 'Fecha', 'Días', 'Total', 'Qué necesitamos', 'Fuera de plazo']];
+    s.rechazo.forEach(function (f) { filas.push([f.numero, f.compania, f.siniestro, fecha(f.fecha), f.dias, f.total, 'Rechazo: ' + f.motivo, '']); });
+    s.documentacion.forEach(function (f) {
+      var m = String(f.motivo);
+      filas.push([f.numero, f.compania, f.siniestro, fecha(f.fecha), f.dias, f.total, m.charAt(0).toUpperCase() + m.slice(1) + (f.compromiso ? ' · fecha estimada ' + fecha(f.compromiso) : ''), f.atrasada ? 'Sí' : '']);
+    });
+    return { nombre: s.sucursal, filas: filas };
+  });
+  return xlsx_(hojas, 'Detalle pendiente de las sucursales ' + hoy + '.xlsx');
 }
 
 function pdfPendientesSucursales_() {
@@ -1988,8 +2042,9 @@ function pdfPendientesSucursales_() {
 function bajarInformeSemanal(cual) {
   var u = usuarioActual_();
   if (u.rol === 'sucursal') throw new Error('El informe semanal es para Cobranzas y Gerencia.');
-  var blob = cual === 'sucursales' ? pdfPendientesSucursales_() : pdfInformeSemanal_();
-  return { nombre: blob.getName(), b64: Utilities.base64Encode(blob.getBytes()) };
+  var blob = cual === 'detalle' ? excelPendientesSucursales_() : cual === 'sucursales' ? pdfPendientesSucursales_() : pdfInformeSemanal_();
+  if (!blob) throw new Error('No hay nada pendiente de las sucursales.');
+  return { nombre: blob.getName(), b64: Utilities.base64Encode(blob.getBytes()), tipo: cual === 'detalle' ? 'xlsx' : 'pdf' };
 }
 
 /** Manda el informe con el PDF adjunto: a quien lo pide (prueba) o a los destinatarios de Ajustes. */
@@ -2002,7 +2057,7 @@ function enviarInformeSemanal(prueba) {
     to: para,
     subject: String(config_('informeAsunto') || 'Informe Semanal del Sector Seguros'),
     body: String(config_('informeTexto') || 'Estimados,\n\nLes envío adjunto el informe semanal del sector Seguros, con los movimientos de la facturación del año: lo facturado, lo cobrado y lo pendiente (presentado y sin presentar), el ingreso total a los bancos y la proyección de cobros del mes según el vencimiento de las facturas.\n\nTambién adjunto el detalle de lo pendiente de cada sucursal: documentación faltante y rechazos o pedidos sin responder.\n\nQuedo a disposición por cualquier consulta o aclaración que puedan necesitar.\n\nAtentamente,\nCobranzas Seguros'),
-    attachments: [blob, pdfPendientesSucursales_()],
+    attachments: [blob, pdfPendientesSucursales_()].concat((function () { var x = excelPendientesSucursales_(); return x ? [x] : []; })()),
     name: 'Cobranzas Seguros',
   });
   if (!prueba) {

@@ -207,9 +207,8 @@ export default function Correos() {
             </span>
           </CardTitulo>
           <p className="-mt-2 mb-4 text-xs text-slate-600">
-            Dos PDF: el informe (lo facturado, cobrado y pendiente del año, el ingreso a los bancos y la proyección de cobros del mes por semana, según vencimiento) y
-            el pendiente de las sucursales (falta de documentación y rechazos o pedidos sin responder, por sucursal). Salen juntos por mail desde la
-            cuenta de CobroSync. Cobranzas y Gerencia también los bajan desde Informes.
+            Van juntos por mail desde la cuenta de CobroSync: el informe (PDF), el pendiente de las sucursales (PDF, una hoja con cantidad e importe por
+            sucursal) y el detalle de esas facturas (Excel, una solapa por sucursal). El informe también lo bajan Cobranzas y Gerencia desde Resumen.
           </p>
           <div className="flex flex-wrap items-end gap-6">
             <label className="flex items-center gap-2 text-sm font-semibold">
@@ -288,6 +287,18 @@ export default function Correos() {
                 className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-fondo"
               >
                 Bajar el pendiente de las sucursales
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setInformeEstado('Armando el Excel…')
+                  bajarInformeEnGoogle('detalle')
+                    .then(() => setInformeEstado(null))
+                    .catch((e: Error) => setInformeEstado(e.message))
+                }}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-fondo"
+              >
+                Bajar el detalle (Excel)
               </button>
               <button
                 type="button"

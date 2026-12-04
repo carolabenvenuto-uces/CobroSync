@@ -127,6 +127,8 @@ async function leerFilas(bytes: Uint8Array, hoja: RegExp | undefined, decimal: s
       if (tipo === 's') texto = compartidos[Number(v)] ?? ''
       else if (tipo === 'inlineStr') texto = c.getElementsByTagName('t')[0]?.textContent ?? ''
       else if (tipo === 'b') texto = v === '1' ? 'VERDADERO' : 'FALSO'
+      // Fecha guardada como texto ISO (así la baja el Galicia): "2026-11-20T00:00:00.000Z"
+      else if (tipo === 'd') texto = /^\d{4}-\d{2}-\d{2}/.test(v) ? `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)}` : v
       else if (tipo === 'str' || tipo === 'e') texto = v
       else if (v !== '' && deFecha.has(Number(c.getAttribute('s') ?? -1))) texto = serialAFecha(Number(v))
       else texto = v === '' ? '' : String(Math.round(Number(v) * 100) / 100).replace('.', decimal)

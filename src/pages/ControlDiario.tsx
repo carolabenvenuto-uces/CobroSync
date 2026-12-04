@@ -72,8 +72,6 @@ export default function ControlDiario() {
   }
   type Fila = (typeof filas)[number]
 
-  // Cobranzas arranca en el mes en curso (si no viene un filtro desde un aviso).
-  // Gerencia busca facturas de cualquier mes: arranca sin filtro de fecha.
   // Cuándo se cargó el Excel de Quiter por última vez (para la franja de arriba)
   // el texto viejo y el nuevo de la carga del Excel de Quiter
   const ERP = /cargada desde (el Excel del ERP|Quiter)$/
@@ -88,12 +86,8 @@ export default function ControlDiario() {
     [comprobantes, meta.ultimaCargaQuiter, cargadoAhora, hoy],
   )
 
-  const filtrosIniciales =
-    [...params.keys()].length > 0
-      ? Object.fromEntries([...params.entries()].filter(([k]) => k !== 'grupo'))
-      : soloConsulta
-        ? {}
-        : { mes: mesDeFecha(hoy) }
+  // Arranca sin filtros (todas las facturas), salvo que venga uno desde un aviso o un enlace
+  const filtrosIniciales = Object.fromEntries([...params.entries()].filter(([k]) => k !== 'grupo'))
 
   async function cargarErp(archivo: File | undefined) {
     if (!archivo) return

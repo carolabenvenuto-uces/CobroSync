@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.30.1] - 2026-12-04
+- Control diario arranca sin filtros: muestra todas las facturas (antes se abría filtrado en el mes en curso).
+
 ## [0.30.0] - 2026-12-04
 - Informe semanal: "Sin presentar" se abre en falta documentación de la sucursal, en Cobranzas (revisión y para presentar) y en pausa. Debajo del cuadro se explica cómo se reparte lo facturado.
 - Proyección de cobro: aparte, lo vencido de meses anteriores que se viene arrastrando; después lo que vence en cada semana del mes, el total del mes y el total a cobrar. Incluye facturas presentadas de cualquier año.

@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.31.1] - 2026-12-04
+- Pendiente de las sucursales (PDF): una sola hoja con cada sucursal, cuántas facturas tiene pendientes y por cuánto, y el total. El detalle, si lo piden, se exporta en Excel desde Seguimiento → Sucursales.
+
 ## [0.31.0] - 2026-12-04
 - Informe semanal: el cuadro general queda con los totales y al lado van dos cuadros con su detalle: "Pendiente de cobro (presentado)" (al día y vencido) y "Sin presentar" (falta documentación, en Cobranzas, en pausa), cada uno con su total. Aclaraciones más cortas.
 - Los informes que se mandan los viernes quedan guardados en el Drive (carpeta "Informes semanales"). Desde Resumen → **Informes anteriores**, Cobranzas y Gerencia bajan el de cualquier semana.

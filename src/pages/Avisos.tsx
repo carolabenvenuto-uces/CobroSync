@@ -54,7 +54,7 @@ export interface SectorAvisos {
 
 /** La última intervención de una persona fue una observación o un rechazo que la sucursal no respondió. */
 export function observadaSinRespuesta(c: Comprobante): boolean {
-  const ultimo = c.eventos.filter((e) => e.area !== 'sistema').at(-1)
+  const ultimo = c.eventos.filter((e) => e.area !== 'sistema' && !e.interno).at(-1)
   return ultimo?.tipo === 'rechazo'
 }
 
@@ -138,7 +138,7 @@ export function calcularAvisos(comprobantes: Comprobante[], hoy: string): Sector
           titulo: 'Para revisar y tildar',
           descripcion: 'La sucursal subió la factura y la orden firmada',
           icono: FileCheck,
-          facturas: comprobantes.filter((c) => etapa(c) === 'en_revision'),
+          facturas: comprobantes.filter((c) => !c.pausa && etapa(c) === 'en_revision'),
           ruta: '/app/revisar',
         },
         {

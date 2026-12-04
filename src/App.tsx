@@ -7,6 +7,7 @@ import type { Rol } from './domain/tipos'
 import Ajustes from './pages/Ajustes'
 import Correos from './pages/Correos'
 import Ingresos from './pages/Ingresos'
+import EnPausa from './pages/EnPausa'
 import Avisos from './pages/Avisos'
 import Companias from './pages/Companias'
 import ControlDiario from './pages/ControlDiario'
@@ -87,6 +88,7 @@ export default function App() {
         <Route path="datos-companias" element={auditoria(<DatosCompanias />)} />
         <Route path="presentar" element={auditoria(<Presentar />)} />
         <Route path="ingresos" element={auditoria(<Ingresos />)} />
+        <Route path="en-pausa" element={auditoria(<EnPausa />)} />
         <Route path="pedidos" element={auditoria(<Pedidos />)} />
         <Route path="siniestros" element={<Siniestros />} />
         <Route path="mi-sucursal" element={<MiSucursal />} />

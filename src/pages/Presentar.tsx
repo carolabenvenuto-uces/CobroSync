@@ -43,7 +43,7 @@ export default function Presentar() {
     // archivo acá) se presentan como siempre, salvo que se les suba el PDF desde la factura
     () =>
       comprobantes.filter(
-        (c) => c.tipo === 'FC' && (c.reenviar || (calcularSemaforo(c, hoy).etapa === 'pres_pendiente' && c.documentos.length > 0 && c.documentos.every((d) => d.url || d.archivo))),
+        (c) => c.tipo === 'FC' && !c.pausa && (c.reenviar || (calcularSemaforo(c, hoy).etapa === 'pres_pendiente' && c.documentos.length > 0 && c.documentos.every((d) => d.url || d.archivo))),
       ),
     [comprobantes, hoy],
   )

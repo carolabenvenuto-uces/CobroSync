@@ -22,6 +22,7 @@ import { useApp } from '../context/AppContext'
 import { cambiosPorErrorCorregido, cambiosPorRespuesta, estadoReclamo, finDeEspera, NOMBRE_ESTADO_RECLAMO, NOMBRE_RESPUESTA } from '../domain/reclamos'
 import { atendidaPorOtra } from '../domain/pedidos'
 import { PedidosLegajo } from './PedidosLegajo'
+import { ProblemaLegajo } from './ProblemaLegajo'
 import { PresentarEn } from './PresentarEn'
 import { PresentaLaSucursal } from './PresentaLaSucursal'
 import { destinoDe } from '../domain/canal'
@@ -109,16 +110,17 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
     () =>
       rol === 'auditoria'
         ? datos!.comprobantes
-            .filter((x) => x.id !== c.id && x.tipo === 'FC' && calcularSemaforo(x, hoy).etapa === 'en_revision')
+            .filter((x) => x.id !== c.id && x.tipo === 'FC' && !x.pausa && calcularSemaforo(x, hoy).etapa === 'en_revision')
             .sort((a, b) => a.fecha.localeCompare(b.fecha))
         : [],
     [datos, rol, c.id, hoy],
   )
 
   const [mensaje, setMensaje] = useState('')
+  // Cobranzas: nota interna (no le llega a la sucursal ni la ve)
+  const [interna, setInterna] = useState(false)
   const [subiendo, setSubiendo] = useState(false)
   const [errorSubida, setErrorSubida] = useState<string | null>(null)
-  const [observaciones, setObservaciones] = useState(c.observaciones)
   const [formulario, setFormulario] = useState<'ninguno' | 'demora' | 'rechazo' | 'reclamo' | 'cobro'>('ninguno')
   const [fechaCobro, setFechaCobro] = useState(hoy)
   const [importeCobroTexto, setImporteCobroTexto] = useState(() => saldoSinCobro(c).toFixed(2).replace('.', ','))
@@ -430,7 +432,8 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
 
   function enviarMensaje() {
     if (!mensaje.trim()) return
-    registrarEvento(c.id, 'mensaje', mensaje.trim(), true)
+    if (interna && rol === 'auditoria') registrarEvento(c.id, 'mensaje', mensaje.trim(), false, true)
+    else registrarEvento(c.id, 'mensaje', mensaje.trim(), true)
     setMensaje('')
   }
 
@@ -575,6 +578,7 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
             </p>
           )}
 
+          <ProblemaLegajo c={c} />
           <PedidosLegajo c={c} />
 
           {/* La presenta la sucursal (RDA): en vez de documentación, cuándo se presentó */}
@@ -1200,30 +1204,42 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
           {/* Conversación: reemplaza los mails sueltos */}
           <section>
             <h3 className="mb-2 font-bold">Conversación</h3>
-            {c.eventos.length === 0 ? (
+            {/* Las notas internas de Cobranzas no se muestran a la sucursal */}
+            {c.eventos.filter((e) => rol === 'auditoria' || !e.interno).length === 0 ? (
               <p className="text-slate-500">Sin movimientos todavía.</p>
             ) : (
               <ol className="space-y-3">
-                {c.eventos.map((e, i) => (
-                  <li key={i} className="flex gap-3">
+                {c.eventos.map((e, i) => (rol !== 'auditoria' && e.interno ? null : (
+                  <li key={i} className={`flex gap-3 ${e.interno ? 'rounded-lg bg-slate-50 p-2' : ''}`}>
                     <div className="mt-0.5 text-slate-500">{ICONO_EVENTO[e.tipo]}</div>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2 text-xs">
                         <span className={`rounded px-1.5 py-0.5 font-semibold ${COLOR_AREA[e.area]}`}>{e.autor}</span>
                         <span className="text-slate-400">{formatoFecha(e.fecha)}</span>
+                        {e.interno && <span className="rounded bg-slate-200 px-1.5 py-0.5 font-semibold text-slate-600">Nota interna</span>}
                       </div>
                       <p className="mt-1 text-slate-700">{textoEvento(e.texto, c)}</p>
                     </div>
                   </li>
-                ))}
+                )))}
               </ol>
             )}
-            {rol !== 'gerencia' && <div className="mt-3 flex gap-2">
+            {rol === 'auditoria' && (
+              <div className="mt-3 inline-flex rounded-lg bg-fondo p-0.5 text-xs font-semibold">
+                <button type="button" onClick={() => setInterna(false)} aria-pressed={!interna} className={`rounded-md px-3 py-1 ${!interna ? 'bg-white text-noche shadow-sm' : 'text-slate-500'}`}>
+                  Mensaje a la sucursal
+                </button>
+                <button type="button" onClick={() => setInterna(true)} aria-pressed={interna} className={`rounded-md px-3 py-1 ${interna ? 'bg-white text-noche shadow-sm' : 'text-slate-500'}`}>
+                  Nota interna
+                </button>
+              </div>
+            )}
+            {rol !== 'gerencia' && <div className="mt-2 flex gap-2">
               <input
                 value={mensaje}
                 onChange={(e) => setMensaje(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && enviarMensaje()}
-                placeholder={rol === 'sucursal' ? 'Mensaje para Cobranzas…' : 'Mensaje para la sucursal…'}
+                placeholder={rol === 'sucursal' ? 'Mensaje para Cobranzas…' : interna ? 'Nota para Cobranzas (la sucursal no la ve)…' : 'Mensaje para la sucursal…'}
                 className={`${claseSelect} flex-1`}
               />
               <button type="button" onClick={enviarMensaje} className="rounded-lg bg-noche px-3 text-white hover:bg-noche-claro" aria-label="Enviar mensaje">
@@ -1248,34 +1264,12 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
             </ol>
           </section>}
 
-          {/* Observaciones: como la columna de la planilla; Cobranzas las edita */}
-          {rol === 'auditoria' ? (
+          {/* Observaciones: las que vinieron de la planilla (solo para leer). Las notas nuevas van como nota interna en la conversación */}
+          {c.observaciones && (
             <section>
-              <h3 className="mb-1 font-bold">Observaciones</h3>
-              <textarea
-                value={observaciones}
-                onChange={(e) => setObservaciones(e.target.value)}
-                rows={2}
-                placeholder={`Nota interna de Cobranzas sobre esta ${c.tipo === 'NC' ? 'nota de crédito' : 'factura'}`}
-                className={`${claseSelect} w-full`}
-              />
-              {observaciones !== c.observaciones && (
-                <button
-                  type="button"
-                  onClick={() => actualizarComprobante(c.id, { observaciones })}
-                  className="mt-2 rounded-lg bg-marca px-3 py-1.5 text-xs font-semibold text-white hover:bg-marca-oscuro"
-                >
-                  Guardar observación
-                </button>
-              )}
+              <h3 className="mb-1 font-bold">Observaciones de la planilla</h3>
+              <p className="text-slate-600">{c.observaciones}</p>
             </section>
-          ) : (
-            c.observaciones && (
-              <section>
-                <h3 className="mb-1 font-bold">Observaciones</h3>
-                <p className="text-slate-600">{c.observaciones}</p>
-              </section>
-            )
           )}
         </div>
       </aside>

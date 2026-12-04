@@ -49,6 +49,8 @@ var HOJAS = {
       'presentarEn',
       // El pago en el banco que la cubre (Ingresos) y su fecha, mientras faltan las retenciones
       'ingresoId', 'fechaPago',
+      // En pausa por un problema que resuelve Cobranzas (JSON: motivo, comentario, fecha, autor)
+      'pausa',
     ],
   },
   lecturas: { nombre: 'Lecturas', columnas: ['email', 'ids', 'actualizado'] },
@@ -68,7 +70,7 @@ var HOJAS = {
   },
 };
 
-var COLUMNAS_JSON = ['compromiso', 'reclamos', 'documentos', 'eventos', 'anulacionInformada', 'pedidos', 'atendiendo', 'refacturacion', 'facturas'];
+var COLUMNAS_JSON = ['compromiso', 'reclamos', 'documentos', 'eventos', 'anulacionInformada', 'pedidos', 'atendiendo', 'refacturacion', 'facturas', 'pausa'];
 var COLUMNAS_NUMERO = ['puntoVenta', 'numero', 'total', 'plazoPagoDias', 'monto'];
 var COLUMNAS_NUMERO_OPCIONAL = ['acreditado', 'importeCobrado', 'percepciones', 'montoOrden']; // vacío = sin dato
 // Los plazos de la documentación (común y MiPyME) están en la pestaña Config y se cambian
@@ -520,6 +522,8 @@ function aplicarUno_(hoja, usuario, op, tocadas) {
         var evento = { fecha: hoy_(), autor: usuario.nombre, area: usuario.rol, tipo: op.evento.tipo, texto: String(op.evento.texto) };
         // Lo escribió una persona en la conversación (a la sucursal le avisa)
         if (op.evento.escrito) evento.escrito = true;
+        // Nota interna de Cobranzas: no le llega a la sucursal
+        if (op.evento.interno && usuario.rol === 'auditoria') evento.interno = true;
         (c.eventos = c.eventos || []).push(evento);
       }
       escribirFila_(hoja, HOJAS.comprobantes, fila, c);
@@ -1417,7 +1421,7 @@ function pendientesParaGerencia_(comprobantes, hoy) {
     var lista = c.reclamos || [];
     var desde = 0;
     for (var k = 0; k < lista.length; k++) if (lista[k] && lista[k].respuesta) desde = k + 1;
-    if (vencida && !c.reenviar && lista.length - desde >= RECLAMOS_SIN_RESPUESTA && esperaCumplida) sumar(sinRespuesta, (companias[c.aseguradoraId] || {}).nombre || c.aseguradoraId, c);
+    if (vencida && !c.reenviar && !c.pausa && lista.length - desde >= RECLAMOS_SIN_RESPUESTA && esperaCumplida) sumar(sinRespuesta, (companias[c.aseguradoraId] || {}).nombre || c.aseguradoraId, c);
   });
   var pesos = function (n) { return '$ ' + n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
   var facturas = function (n) { return n + (n === 1 ? ' factura' : ' facturas'); };
@@ -2715,7 +2719,7 @@ function filaAObjeto_(h, fila) {
     }
     // Un error de fórmula en la celda (#N/A, #REF!…) se toma como vacío: no puede trabar la plataforma
     if (typeof v === 'string' && /^#(N\/A|REF!|VALUE!|DIV\/0!|NAME\?|NUM!|NULL!|ERROR!)/.test(v)) v = '';
-    if (COLUMNAS_JSON.indexOf(col) >= 0) v = leerJson_(v, col === 'compromiso' || col === 'anulacionInformada' || col === 'refacturacion' ? null : []);
+    if (COLUMNAS_JSON.indexOf(col) >= 0) v = leerJson_(v, col === 'compromiso' || col === 'anulacionInformada' || col === 'refacturacion' || col === 'pausa' ? null : []);
     // La firma ya no es un documento aparte (va en la orden firmada)
     if (col === 'documentos' && Array.isArray(v)) v = v.filter(function (d) { return d && d.tipo !== 'firma'; });
     else if (COLUMNAS_NUMERO.indexOf(col) >= 0) v = v === '' ? 0 : Number(v);
@@ -2829,6 +2833,8 @@ function laPresentaLaSucursal_(aseguradoraId) {
 }
 
 function esperaALaSucursal_(c) {
+  // En pausa: lo resuelve Cobranzas, no cuenta como atrasada para la sucursal
+  if (c.pausa) return false;
   if (c.tipo !== 'FC' || c.estado === 'anulada' || c.estado === 'cobrada' || c.fechaPresentacion || (c.anulacionInformada && !c.anulacionInformada.parcial)) return false;
   // La presenta la sucursal: le toca hasta que la marque presentada
   if (laPresentaLaSucursal_(c.aseguradoraId)) return true;

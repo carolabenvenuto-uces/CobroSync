@@ -11,6 +11,12 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.28.0] - 2026-12-04
+- Legajo → **Hay un problema**: motivo, un espacio para desarrollarlo y quién lo resuelve.
+  - **Cobranzas / la compañía** (error en la plataforma, siniestro inhabilitado, patente no encontrada, error en la documentación u otro): la factura queda **En pausa**. No sale en Presentar ni en Reclamos, no cuenta como atrasada para la sucursal (ve solo "En revisión de Cobranzas") y queda en **Seguimiento → En pausa** con los días que lleva. Con "Ya se resolvió: reanudar" sigue donde estaba.
+  - **La sucursal** (error en la factura, refacturar, falta un dato, documentación a corregir u otro): se le pide, con el motivo y el comentario.
+- Conversación del legajo: **Nota interna** para Cobranzas (la sucursal no la ve ni le llega). Reemplaza a "Observaciones", que queda solo para leer lo que vino de la planilla.
+
 ## [0.27.1] - 2026-12-04
 - Los mails de los viernes (avisos a los gerentes y a Gerencia General) salen **desde las 17**. La hora se cambia en Ajustes → Correos → Avisos de los viernes. El informe semanal también toma las 17 si no se eligió otra hora.
 - Sale de Ajustes la tarjeta "Nombres de los PDF": era para acomodar una sola vez los PDF viejos (ya se usó). Los PDF nuevos y los corregidos se nombran solos.

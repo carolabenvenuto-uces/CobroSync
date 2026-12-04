@@ -596,6 +596,19 @@ prueba('ingresos: un extracto subido dos veces no se repite; al asignar la compa
   como('rocamora@svaauto.com.ar')
   falla(() => gs('obtenerIngresos'), 'solo Cobranzas')
 })
+prueba('en pausa: se guarda con su motivo, la nota interna queda marcada y no cuenta como atrasada', () => {
+  como('auditoria@svaauto.com.ar')
+  const d = gs('obtenerDatos').datos
+  const c = d.comprobantes.find((x) => x.tipo === 'FC' && x.estado !== 'cobrada' && x.estado !== 'anulada' && !x.fechaPresentacion)
+  const pausa = { motivo: 'Siniestro inhabilitado', comentario: 'Reclamado por el portal', fecha: '2026-12-04', autor: 'Auditoría' }
+  gs('aplicarCambios', [{ id: c.id, campos: { pausa }, evento: { tipo: 'mensaje', texto: 'En pausa: Siniestro inhabilitado', interno: true } }])
+  const ahora = gs('obtenerDatos').datos.comprobantes.find((x) => x.id === c.id)
+  esperar(ahora.pausa && ahora.pausa.motivo === 'Siniestro inhabilitado', JSON.stringify(ahora.pausa))
+  esperar(ahora.eventos.at(-1).interno === true, JSON.stringify(ahora.eventos.at(-1)))
+  esperar(vm.runInContext(`esperaALaSucursal_(${JSON.stringify(ahora)})`, contexto) === false, 'cuenta como atrasada')
+  gs('aplicarCambios', [{ id: c.id, campos: { pausa: null } }])
+  esperar(gs('obtenerDatos').datos.comprobantes.find((x) => x.id === c.id).pausa === null, 'no se reanudó')
+})
 prueba('un reporte técnico le llega solo a la desarrolladora', () => {
   como('rocamora@svaauto.com.ar')
   falla(() => gs('reportarProblema', 'No carga', {}), 'correo de soporte')

@@ -82,7 +82,7 @@ export function calcularAvisos(comprobantes: Comprobante[], hoy: string): Sector
           clave: 'atrasadas',
           prioridad: 'alta',
           titulo: 'Documentación atrasada',
-          descripcion: 'Pasó el plazo de la sucursal (va en el resumen de los lunes al gerente)',
+          descripcion: 'Pasó el plazo de la sucursal (va en el resumen de los viernes al gerente)',
           icono: TriangleAlert,
           facturas: deSucursal.filter((c) => nivelEscaneo(c, diasDeEspera(c, hoy)) === 'atrasado'),
           ruta: '/app/pendientes?estado=Atrasada',

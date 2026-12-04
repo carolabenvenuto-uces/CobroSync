@@ -477,23 +477,23 @@ prueba('todos los días no sale ningún mail: solo se marca en CobroSync lo atra
   gs('avisosDiarios')
   esperar(mails.length === 0, `salieron ${mails.length} mails en el día`)
   const eventos = hojas.Comprobantes.filas.slice(1).map((f) => f[HOJAS_COLUMNAS.indexOf('eventos')]).join(' ')
-  esperar(eventos.includes('resumen del lunes') && eventos.includes('gerencia general'), 'no quedaron los avisos para las notificaciones')
+  esperar(eventos.includes('resumen del viernes') && eventos.includes('gerencia general'), 'no quedaron los avisos para las notificaciones')
   const antes = eventos.length
   gs('avisosDiarios')
   esperar(hojas.Comprobantes.filas.slice(1).map((f) => f[HOJAS_COLUMNAS.indexOf('eventos')]).join(' ').length === antes, 'se repitieron los avisos')
 })
-prueba('el lunes no se reclama una factura con fecha comprometida que todavía no pasó', () => {
+prueba('el viernes no se reclama una factura con fecha comprometida que todavía no pasó', () => {
   como('rocamora@svaauto.com.ar')
   const pendiente = gs('obtenerDatos').datos.comprobantes.find((x) => x.tipo === 'FC' && !x.fechaPresentacion && x.estado !== 'cobrada' && x.estado !== 'anulada' && !x.anulacionInformada && x.documentos.some((d) => d.estado === 'faltante') && x.fecha < '2026-10-01')
   gs('aplicarCambios', [{ id: pendiente.id, campos: { compromiso: { fecha: '2099-01-01', motivo: 'El vehículo sigue en el taller' } } }])
   como('auditoria@svaauto.com.ar')
   mails.length = 0
-  gs('resumenSemanal')
+  gs('enviarResumenSemanal_')
   const numero = `${pendiente.tipo} E ${pendiente.puntoVenta}-${pendiente.numero}`
   esperar(mails.length > 0, 'no salió ningún resumen')
   esperar(!mails.some((m) => m.body.includes(numero)), 'se reclamó una factura con fecha comprometida vigente')
 })
-prueba('el lunes: un resumen por sucursal con pendientes y un solo mail a Gerencia', () => {
+prueba('el viernes: un resumen por sucursal con pendientes y un solo mail a Gerencia', () => {
   // Una factura vencida con 3 reclamos sin respuesta
   const iRec = hojas.Comprobantes.filas.findIndex((f, i) => i > 0 && f[HOJAS_COLUMNAS.indexOf('tipo')] === 'FC')
   const f = hojas.Comprobantes.filas[iRec]
@@ -501,7 +501,7 @@ prueba('el lunes: un resumen por sucursal con pendientes y un solo mail a Gerenc
   f[HOJAS_COLUMNAS.indexOf('vencimiento')] = '2026-01-01'
   f[HOJAS_COLUMNAS.indexOf('reclamos')] = JSON.stringify([1, 2, 3].map(() => ({ fecha: '2026-02-01', medio: 'mail', autor: 'Cobranzas', nota: '' })))
   mails.length = 0
-  gs('resumenSemanal')
+  gs('enviarResumenSemanal_')
   const deSucursal = mails.filter((m) => m.subject.includes('Resumen semanal'))
   const aGerencia = mails.filter((m) => m.to === 'gerencia.general@svaauto.com.ar')
   // Un mail por sucursal con atrasadas (las que no tienen nada pendiente no reciben)
@@ -521,7 +521,7 @@ prueba('si una sucursal no tiene nada pendiente, no le llega ningún mail', () =
     }
   })
   mails.length = 0
-  gs('resumenSemanal')
+  gs('enviarResumenSemanal_')
   esperar(!mails.some((m) => m.to === 'gerente.warnes@svaauto.com.ar'), 'le llegó un mail a una sucursal sin pendientes')
   esperar(mails.some((m) => m.to === 'gerente.rocamora@svaauto.com.ar'), 'no le llegó a la que sí tiene')
 })
@@ -547,10 +547,10 @@ prueba('descargar: un PDF solo si es uno (FC OR no se repite); varios, en un .zi
   gs('aplicarCambios', [{ id: c.id, documentos: [{ tipo: 'factura', estado: 'ok', url: uno }, { tipo: 'orden', estado: 'ok', url: uno }] }])
   gs('aplicarCambios', [{ id: otra.id, documentos: [{ tipo: 'factura', estado: 'ok', url: dos }] }])
   const r = gs('descargarDocumentos', [c.id], 'Sancor 2026-11-04')
-  esperar(r.cantidad === 1 && r.tipo === 'application/pdf' && /\.pdf$/.test(r.nombre), JSON.stringify({ ...r, base64: '' }))
+  esperar(r.cantidad === 1 && r.archivos.length === 1 && /\.pdf$/.test(r.archivos[0].nombre), JSON.stringify(r.archivos.map((a) => a.nombre)))
   const z = gs('descargarDocumentos', [c.id, otra.id], 'Sancor 2026-11-04')
-  const nombres = JSON.parse(Buffer.from(z.base64, 'base64').toString())
-  esperar(z.nombre === 'Sancor 2026-11-04.zip' && z.cantidad === 2 && nombres.length === 2, JSON.stringify(nombres))
+  const nombres = z.archivos.map((a) => a.nombre)
+  esperar(z.cantidad === 2 && nombres.length === 2 && nombres.every((n) => /\.pdf$/.test(n)) && new Set(nombres).size === 2, JSON.stringify(nombres))
   como('rocamora@svaauto.com.ar')
   falla(() => gs('descargarDocumentos', [c.id], 'x'), 'Solo Cobranzas')
 })
@@ -616,7 +616,7 @@ prueba('Ajustes: Cobranzas cambia los plazos y las compañías con FCE; la sucur
   // Se vuelve a los plazos de siempre para las pruebas siguientes
   gs('guardarAjustes', { plazos: { comun: 10, mipyme: 5, criticaComun: 21, criticaMipyme: 12, montoMinimoMipyme: 5549862, puntosVentaMipyme: [] }, companiasSinFce: [], avisos: { porMail: true, correosGerencia: 'gerencia.general@svaauto.com.ar' } })
 })
-prueba('una factura MiPyME entra en el resumen del lunes a los 6 días; una común, no', () => {
+prueba('una factura MiPyME entra en el resumen del viernes a los 6 días; una común, no', () => {
   const col = (n) => HOJAS_COLUMNAS.indexOf(n)
   const hoyReal = new Date().toISOString().slice(0, 10) // el simulador usa la fecha real
   const menos = (dias) => new Date(Date.parse(hoyReal) - dias * 86400000).toISOString().slice(0, 10)
@@ -633,7 +633,7 @@ prueba('una factura MiPyME entra en el resumen del lunes a los 6 días; una com�
   const fMipyme = nueva('mipyme-1', 18853739.6)
   const fComun = nueva('comun-1', 1000000)
   mails.length = 0
-  gs('resumenSemanal')
+  gs('enviarResumenSemanal_')
   const cuerpo = mails.find((m) => m.to === 'gerente.rocamora@svaauto.com.ar')?.body ?? ''
   const nro = (f) => `FC E ${f[col('puntoVenta')]}-${f[col('numero')]}`
   esperar(cuerpo.includes(nro(fMipyme)) && cuerpo.includes('MiPyME'), 'la MiPyME de 6 días no está en el resumen')
@@ -643,7 +643,7 @@ prueba('con los avisos desactivados no sale ningún mail', () => {
   setCfg('avisosPorMail', 'NO')
   mails.length = 0
   gs('avisosDiarios')
-  gs('resumenSemanal')
+  gs('enviarResumenSemanal_')
   esperar(mails.length === 0, 'salieron mails')
 })
 prueba('sin id de planilla de control no se toca nada', () => {

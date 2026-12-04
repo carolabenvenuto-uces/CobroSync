@@ -233,7 +233,7 @@ export function actualizarPlanillaEnGoogle(): Promise<{ completadas: number; aho
 
 /** Guarda los ajustes en la pestaña Config (plazos y avisos) y en Aseguradoras (recibe FCE). Solo Cobranzas. */
 /** Los documentos de varias facturas en un .zip (para presentarlas a la compañía). */
-export function descargarDocumentosDeGoogle(ids: string[], nombre: string): Promise<{ nombre: string; base64: string; cantidad: number; faltan: number; tipo?: string }> {
+export function descargarDocumentosDeGoogle(ids: string[], nombre: string): Promise<{ archivos: { nombre: string; base64: string; comprobante: string; juntos: string }[]; cantidad: number; faltan: number }> {
   return llamar('descargarDocumentos', ids, nombre)
 }
 

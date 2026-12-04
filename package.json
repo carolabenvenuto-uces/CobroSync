@@ -1,7 +1,7 @@
 {
   "name": "cobrosync",
   "private": true,
-  "version": "0.25.0",
+  "version": "0.26.0",
   "description": "CobroSync: gestión documental y cobranzas de facturas a compañías de seguros",
   "type": "module",
   "scripts": {
@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "lucide-react": "^0.575.0",
+    "pdf-lib": "^1.17.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-router-dom": "^7.6.0",

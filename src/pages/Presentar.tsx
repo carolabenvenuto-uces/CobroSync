@@ -154,12 +154,6 @@ export default function Presentar() {
     try {
       // Primero la lista (rápido) y después cada PDF por separado, a medida que llega: así la pantalla no se traba
       const r = await listarDocumentosDeGoogle(lista.map((c) => c.id))
-      const aBytes = (b64: string) => {
-        const bin = atob(b64)
-        const bytes = new Uint8Array(bin.length)
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
-        return bytes
-      }
       const bajar = (nombre: string, bytes: Uint8Array) => {
         const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }))
         const enlace = document.createElement('a')
@@ -578,6 +572,18 @@ function ContactosCompania({ a, via }: { a: Aseguradora; via: Via }) {
   )
 }
 
+const aBytes = (b64: string) => {
+  const bin = atob(b64)
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+  return bytes
+}
+const aBase64 = (bytes: Uint8Array) => {
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(bin)
+}
+
 function IconoVia({ via }: { via: Via }) {
   if (via === 'portal') return <MonitorUp className="h-3.5 w-3.5" />
   if (via === 'mail') return <Mail className="h-3.5 w-3.5" />
@@ -630,6 +636,7 @@ function EnviarPorMail({
     }
     return [...vistos.entries()]
   }
+  const [achicando, setAchicando] = useState<string | null>(null)
   async function enviar() {
     setEnviando(true)
     try {
@@ -641,7 +648,34 @@ function EnviarPorMail({
             dosPasos,
           )
       refrescarComprobantes(r.comprobantes)
-      setResultados(new Map(r.resultados.map((x) => [x.id, x])))
+      const todos = new Map<string, { ok: boolean; error?: string }>(r.resultados.map((x) => [x.id, x]))
+      setResultados(new Map(todos))
+      // Los que pasan los 20 MB del mail: se achican acá (las imágenes escaneadas) y se mandan así; en Drive quedan como están
+      const pesados = r.resultados.filter((x) => 'pesado' in x && x.pesado)
+      for (const p of pesados) todos.set(p.id, { ok: false, error: 'Pesan más de 20 MB: achicando…' })
+      setResultados(new Map(todos))
+      for (const [i, p] of pesados.entries()) {
+        const c = lista.find((x) => x.id === p.id)
+        setAchicando(`Achicando los PDF de ${c ? formatoComprobante(c) : 'la factura'}${pesados.length > 1 ? ` (${i + 1} de ${pesados.length})` : ''}…`)
+        try {
+          const { archivos } = await listarDocumentosDeGoogle([p.id])
+          const porArchivo = Math.floor((15 * 1024 * 1024) / Math.max(1, archivos.length))
+          const achicados: { nombre: string; base64: string }[] = []
+          for (const x of archivos) {
+            const d = await bajarDocumentoDeGoogle(x.id)
+            let bytes = aBytes(d.base64)
+            if (bytes.length > porArchivo) bytes = await comprimirPdf(bytes, porArchivo).catch(() => bytes)
+            achicados.push({ nombre: d.nombre || x.nombre, base64: aBase64(bytes) })
+          }
+          const r2 = await presentarPorMailEnGoogle([p.id], fecha, dosPasos, { [p.id]: achicados })
+          refrescarComprobantes(r2.comprobantes)
+          for (const x of r2.resultados) todos.set(x.id, x.ok ? { ...x, error: undefined } : x)
+        } catch (e) {
+          todos.set(p.id, { ok: false, error: e instanceof Error ? e.message : String(e) })
+        }
+        setResultados(new Map(todos))
+      }
+      setAchicando(null)
     } catch (e) {
       setResultados(new Map(lista.map((c) => [c.id, { ok: false, error: e instanceof Error ? e.message : String(e) }])))
     } finally {
@@ -740,9 +774,9 @@ function EnviarPorMail({
           {resultados ? (
             <>
               <span className="mr-auto text-sm text-slate-600">
-                {salieron} de {lista.length} {siniestro ? (lista.length === 1 ? 'avisada' : 'avisadas') : lista.length === 1 ? 'enviada' : 'enviadas'}
+                {achicando ?? `${salieron} de ${lista.length} ${siniestro ? (lista.length === 1 ? 'avisada' : 'avisadas') : lista.length === 1 ? 'enviada' : 'enviadas'}`}
               </span>
-              <button type="button" onClick={onCerrar} className="rounded-lg bg-marca px-3 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro">
+              <button type="button" disabled={!!achicando} onClick={onCerrar} className="rounded-lg bg-marca px-3 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro disabled:opacity-50">
                 Listo
               </button>
             </>

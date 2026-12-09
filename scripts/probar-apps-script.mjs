@@ -136,7 +136,7 @@ const contexto = {
   },
   Utilities: {
     formatDate: (d) => d.toISOString().slice(0, 10),
-    newBlob: (datos, _mime, name) => ({ name, datos, getDataAsString: () => Buffer.from(datos).toString('utf8') }),
+    newBlob: (datos, _mime, name) => ({ name, datos, getName: () => name, getBytes: () => [...Buffer.from(datos)], getDataAsString: () => Buffer.from(datos).toString('utf8') }),
     ungzip: (blob) => { const t = zlib.gunzipSync(Buffer.from(blob.datos)).toString('utf8'); return { getDataAsString: () => t } },
     gzip: (blob) => ({ getBytes: () => zlib.gzipSync(Buffer.from(blob.datos)) }),
     base64Decode: (b) => Buffer.from(b, 'base64'),
@@ -575,6 +575,18 @@ prueba('presentar por mail: un mail por factura con sus PDF (sin repetir) y qued
   const ahora = gs('obtenerDatos').datos.comprobantes.find((x) => x.id === c.id)
   esperar(ahora.estado === 'presentada' && ahora.fechaPresentacion === '2026-12-03' && !!ahora.vencimiento, `${ahora.estado} ${ahora.fechaPresentacion}`)
   esperar(ahora.eventos.at(-1).texto.includes('por mail, desde CobroSync'), ahora.eventos.at(-1).texto)
+})
+prueba('presentar por mail con los PDF achicados en el navegador', () => {
+  como('auditoria@svaauto.com.ar')
+  const d = gs('obtenerDatos').datos
+  const c = d.comprobantes.find((x) => x.tipo === 'FC' && x.estado !== 'cobrada' && x.estado !== 'anulada' && x.estado !== 'presentada')
+  if (!d.aseguradoras.some((a) => a.id === c.aseguradoraId)) gs('guardarAseguradoras', [{ id: c.aseguradoraId, nombre: 'Compañía de prueba' }], true, true)
+  gs('guardarContactosCompania', c.aseguradoraId, { email: 'facturas@cia.com' })
+  const antes = mails.length
+  const r = gs('presentarPorMail', [c.id], '2026-12-09', false, { [c.id]: [{ nombre: 'chico FC.pdf', base64: Buffer.from('%PDF-1.4 chico').toString('base64') }] })
+  esperar(r.resultados[0].ok, JSON.stringify(r.resultados))
+  const m = mails[mails.length - 1]
+  esperar(mails.length === antes + 1 && m.attachments.length === 1 && m.attachments[0].getName() === 'chico FC.pdf', JSON.stringify(m.attachments.map((x) => x.name)))
 })
 prueba('mail y plataforma: el mail es el primer paso y queda presentada con los dos', () => {
   como('auditoria@svaauto.com.ar')

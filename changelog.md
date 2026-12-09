@@ -11,6 +11,11 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.31.2] - 2026-12-09
+- Compañías que van por mail y plataforma según el siniestro: se puede cargar que **el siniestro son los últimos N dígitos**. La Segunda pone delante sucursal, año y ceros (010120260002950082 → 2950082): con 7 dígitos, los que empiezan con 2 van por mail y los que empiezan con 3 por plataforma.
+- Presentar: al abrir otra compañía ya no queda el aviso de la anterior (por ejemplo, "1 factura quedó presentada a Sancor" en la de Allianz).
+- PDF de hasta **5 MB** por archivo (antes 20). Más pesado no entra en el mail a la compañía: Gmail acepta hasta 25 MB por mail, con la factura y la orden juntas. Al elegir un archivo más pesado, CobroSync avisa cuánto pesa y cómo achicarlo (escanear en blanco y negro o escala de grises, a 200 ppp, o comprimirlo) y no lo sube.
+
 ## [0.31.1] - 2026-12-04
 - Pendiente de las sucursales (PDF): una sola hoja con cada sucursal, cuántas facturas tiene pendientes y por cuánto, y el total. El detalle de cada factura va en un **Excel aparte** (una solapa por sucursal) que sale adjunto en el mismo mail; también se baja desde Ajustes → Correos → Informe semanal.
 - Informe semanal: la proyección queda más separada de los cuadros de arriba.

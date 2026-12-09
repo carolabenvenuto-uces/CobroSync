@@ -87,6 +87,8 @@ export interface Aseguradora {
   siniestrosPorMail?: string
   /** si va por las dos: siniestros que van por la plataforma según cómo empiezan */
   siniestrosPorPlataforma?: string
+  /** el siniestro son los últimos N dígitos del número completo (La Segunda: 0101 2026 000 2950082 → 2950082) */
+  largoSiniestro?: number | null
   /** cuenta que comparte el sector para entrar a la plataforma (solo le llega a Cobranzas) */
   usuarioPlataforma?: string
   clavePlataforma?: string

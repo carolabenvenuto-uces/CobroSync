@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { destinoDe, plataformaDe, separarPorPlataforma, viaDe } from '../src/domain/canal'
+import { destinoDe, plataformaDe, separarPorPlataforma, siniestroCorto, viaDe } from '../src/domain/canal'
 import type { Aseguradora } from '../src/domain/tipos'
 
 const cia = (extra: Partial<Aseguradora> = {}): Aseguradora => ({ id: 'x', nombre: 'X', email: '', plazoPagoDias: 30, ...extra })
@@ -43,5 +43,21 @@ describe('otras plataformas (Allianz por Iutrace)', () => {
     const r = separarPorPlataforma([{ aseguradoraId: 'allianz', presentarEn: 'iutrace' }, { aseguradoraId: 'allianz', presentarEn: null }], todas)
     expect(r.comprobantes.map((c) => c.aseguradoraId)).toEqual(['allianz|iutrace', 'allianz'])
     expect(r.aseguradoras.find((a) => a.id === 'allianz|iutrace')?.nombre).toBe('Allianz · Iutrace')
+  })
+})
+
+describe('siniestro largo (La Segunda)', () => {
+  const segunda = cia({ id: 'segunda', canal: 'ambas', siniestrosPorMail: '2', siniestrosPorPlataforma: '3', largoSiniestro: 7 })
+  it('mira los últimos dígitos: 010120260002950082 es 2950082 (va por mail)', () => {
+    expect(siniestroCorto(segunda, '010120260002950082')).toBe('2950082')
+    expect(viaDe(segunda, { siniestro: '010120260002950082' })).toBe('mail')
+    expect(viaDe(segunda, { siniestro: '0101-2026-0003950082' })).toBe('portal')
+  })
+  it('si ya viene corto, se toma igual', () => {
+    expect(viaDe(segunda, { siniestro: '2950082' })).toBe('mail')
+    expect(viaDe(segunda, { siniestro: '' })).toBe('ambas')
+  })
+  it('sin largo cargado se mira el número entero', () => {
+    expect(viaDe({ ...segunda, largoSiniestro: null }, { siniestro: '010120260002950082' })).toBe('ambas')
   })
 })

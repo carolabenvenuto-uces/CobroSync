@@ -13,6 +13,19 @@ const empiezaCon = (siniestro: string, lista: string[]) => {
 }
 
 /**
+ * El siniestro "de verdad" para decidir por dónde va: si la compañía tiene un largo cargado, los
+ * últimos N dígitos del número (La Segunda pone delante sucursal, año y ceros:
+ * 010120260002950082 → 2950082). Sin largo, el número tal como está.
+ */
+export function siniestroCorto(a: Pick<Aseguradora, 'largoSiniestro'> | undefined, siniestro: string | undefined): string {
+  const s = (siniestro ?? '').trim()
+  const largo = Number(a?.largoSiniestro) || 0
+  if (!largo) return s
+  const digitos = s.replace(/\D/g, '')
+  return digitos.length > largo ? digitos.slice(-largo) : digitos
+}
+
+/**
  * La vía de una factura según cómo está definida su compañía en Ajustes → Compañías.
  * Si la compañía recibe por las dos, se mira cómo empieza el siniestro; si no coincide con
  * ninguna regla, quedan las dos opciones.
@@ -20,8 +33,9 @@ const empiezaCon = (siniestro: string, lista: string[]) => {
 export function viaDe(a: Aseguradora | undefined, c: Pick<Comprobante, 'siniestro'>): Via {
   if (!a || !a.canal || a.canal === 'mail') return 'mail'
   if (a.canal === 'portal') return 'portal'
-  if (empiezaCon(c.siniestro ?? '', prefijos(a.siniestrosPorMail))) return 'mail'
-  if (empiezaCon(c.siniestro ?? '', prefijos(a.siniestrosPorPlataforma))) return 'portal'
+  const s = siniestroCorto(a, c.siniestro)
+  if (empiezaCon(s, prefijos(a.siniestrosPorMail))) return 'mail'
+  if (empiezaCon(s, prefijos(a.siniestrosPorPlataforma))) return 'portal'
   return 'ambas'
 }
 

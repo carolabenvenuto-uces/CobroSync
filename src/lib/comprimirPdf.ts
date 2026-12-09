@@ -125,6 +125,7 @@ export async function comprimirPdf(bytes: Uint8Array, maximo: number): Promise<U
     [2000, 0.75],
     [1600, 0.65],
     [1250, 0.55],
+    [1000, 0.5],
   ] as const) {
     const r = await pasada(bytes, lado, calidad)
     if (r.length < mejor.length) mejor = r

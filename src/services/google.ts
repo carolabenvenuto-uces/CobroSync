@@ -147,10 +147,11 @@ export interface Cambio {
   nuevo?: Comprobante
 }
 
-export function aplicarCambiosEnGoogle(
+export async function aplicarCambiosEnGoogle(
   cambios: Cambio[],
 ): Promise<{ comprobantes: Comprobante[]; ahora: string; errores?: { id: string; mensaje: string }[] }> {
-  return llamar('aplicarCambios', cambios)
+  const r = await llamar<{ comprobantes: Comprobante[]; ahora: string; errores?: { id: string; mensaje: string }[] }>('aplicarCambios', cambios)
+  return { ...r, comprobantes: (r.comprobantes ?? []).map(completarComprobante) }
 }
 
 /** Lo que cambiaron los demás desde la última consulta. */
@@ -264,8 +265,9 @@ export function descargarDocumentosDeGoogle(ids: string[], nombre: string): Prom
 
 /** Presentar por mail desde la cuenta de CobroSync: un mail por factura con sus PDF; la que sale queda presentada. */
 /** Siniestro no habilitado en la plataforma: un mail por factura a quien lo habilita; quedan en pausa. */
-export function avisarSiniestroEnGoogle(ids: string[]): Promise<{ resultados: { id: string; ok: boolean; error?: string; para?: string }[]; comprobantes: Comprobante[] }> {
-  return llamar('avisarSiniestroNoHabilitado', ids)
+export async function avisarSiniestroEnGoogle(ids: string[]): Promise<{ resultados: { id: string; ok: boolean; error?: string; para?: string }[]; comprobantes: Comprobante[] }> {
+  const r = await llamar<{ resultados: { id: string; ok: boolean; error?: string; para?: string }[]; comprobantes: Comprobante[] }>('avisarSiniestroNoHabilitado', ids)
+  return { ...r, comprobantes: (r.comprobantes ?? []).map(completarComprobante) }
 }
 
 export async function presentarPorMailEnGoogle(

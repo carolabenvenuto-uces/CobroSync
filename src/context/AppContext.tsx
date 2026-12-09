@@ -27,6 +27,7 @@ import {
   moverArchivosEnGoogle,
   renombrarPorSiniestroEnGoogle,
   tomarFacturaEnGoogle,
+  completarComprobante,
   descartarEsperaEnGoogle,
   type Cambio,
   type UsuarioGoogle,
@@ -485,7 +486,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       enVuelo.current.forEach((id) => pendientes.add(id))
       ultimoCambioLocal.current.forEach((t, id) => t >= pedidoEn && pendientes.add(id))
     }
-    const vigentes = lista.filter((c) => !pendientes.has(c.id))
+    // Siempre completas: si llegan con campos vacíos omitidos, la factura no pasa los filtros y desaparece un momento
+    const vigentes = lista.map(completarComprobante).filter((c) => !pendientes.has(c.id))
     if (vigentes.length === 0) return
     if (avisar) {
       // Mensajes nuevos de otras personas → notificaciones

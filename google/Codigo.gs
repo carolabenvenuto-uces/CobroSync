@@ -51,6 +51,8 @@ var HOJAS = {
       'ingresoId', 'fechaPago',
       // En pausa por un problema que resuelve Cobranzas (JSON: motivo, comentario, fecha, autor)
       'pausa',
+      // Las que van por mail y plataforma: qué paso ya se hizo (JSON: { mail, plataforma } con su fecha)
+      'pasos',
     ],
   },
   lecturas: { nombre: 'Lecturas', columnas: ['email', 'ids', 'actualizado'] },
@@ -70,7 +72,7 @@ var HOJAS = {
   },
 };
 
-var COLUMNAS_JSON = ['compromiso', 'reclamos', 'documentos', 'eventos', 'anulacionInformada', 'pedidos', 'atendiendo', 'refacturacion', 'facturas', 'pausa'];
+var COLUMNAS_JSON = ['compromiso', 'reclamos', 'documentos', 'eventos', 'anulacionInformada', 'pedidos', 'atendiendo', 'refacturacion', 'facturas', 'pausa', 'pasos'];
 var COLUMNAS_NUMERO = ['puntoVenta', 'numero', 'total', 'plazoPagoDias', 'monto'];
 var COLUMNAS_NUMERO_OPCIONAL = ['acreditado', 'importeCobrado', 'percepciones', 'montoOrden']; // vacío = sin dato
 // Los plazos de la documentación (común y MiPyME) están en la pestaña Config y se cambian
@@ -1689,7 +1691,7 @@ function avisarSiniestroNoHabilitado(ids) {
  * la compañía (o de la otra plataforma elegida), con sus PDF adjuntos. La que sale queda presentada
  * con esa fecha. Devuelve cómo le fue a cada una y las facturas como quedaron.
  */
-function presentarPorMail(ids, fecha) {
+function presentarPorMail(ids, fecha, dosPasos) {
   var usuario = usuarioActual_();
   if (usuario.rol !== 'auditoria') throw new Error('Solo Cobranzas presenta.');
   fecha = /^\d{4}-\d{2}-\d{2}$/.test(String(fecha || '')) ? String(fecha) : hoy_();
@@ -1721,6 +1723,18 @@ function presentarPorMail(ids, fecha) {
       var f = buscarFila_(hoja, id);
       var actual = leerFila_(hoja, f);
       var reenvio = !!actual.reenviar;
+      var hacia = ' a ' + ((compania && compania.nombre) || 'la compañía') + (destino !== compania ? ' por ' + destino.nombre : '');
+      var detalle = ' por mail, desde CobroSync (a ' + para.split(',').join(', ') + ', con ' + r.blobs.length + ' PDF)';
+      // Mail y plataforma: el mail es el primer paso; queda en Presentar hasta que se marque la plataforma
+      if (dosPasos && !(actual.pasos && actual.pasos.plataforma)) {
+        actual.pasos = { mail: fecha };
+        actual.atendiendo = null;
+        (actual.eventos = actual.eventos || []).push({ fecha: hoy_(), autor: usuario.nombre, area: usuario.rol, tipo: 'aviso', interno: true, texto: 'Enviada' + hacia + detalle + '. Falta subirla a la plataforma.' });
+        escribirFila_(hoja, HOJAS.comprobantes, f, actual);
+        actualizadas.push(actual);
+        return;
+      }
+      actual.pasos = null;
       actual.fechaPresentacion = fecha;
       actual.vencimiento = sumarDias_(fecha, Number((compania && compania.plazoPagoDias) || 30));
       actual.estado = 'presentada';
@@ -1728,7 +1742,7 @@ function presentarPorMail(ids, fecha) {
       actual.atendiendo = null;
       (actual.eventos = actual.eventos || []).push({
         fecha: hoy_(), autor: usuario.nombre, area: usuario.rol, tipo: 'presentacion',
-        texto: (reenvio ? 'Documentación reenviada' : 'Presentado') + ' a ' + ((compania && compania.nombre) || 'la compañía') + (destino !== compania ? ' por ' + destino.nombre : '') + ' por mail, desde CobroSync (a ' + para.split(',').join(', ') + ', con ' + r.blobs.length + (r.blobs.length === 1 ? ' PDF' : ' PDF') + ')',
+        texto: (reenvio ? 'Documentación reenviada' : 'Presentado') + hacia + (dosPasos ? ' por mail y plataforma (el mail' + detalle.replace(' por mail', '') + ')' : detalle),
       });
       escribirFila_(hoja, HOJAS.comprobantes, f, actual);
       actualizadas.push(actual);
@@ -2991,7 +3005,7 @@ function filaAObjeto_(h, fila) {
     }
     // Un error de fórmula en la celda (#N/A, #REF!…) se toma como vacío: no puede trabar la plataforma
     if (typeof v === 'string' && /^#(N\/A|REF!|VALUE!|DIV\/0!|NAME\?|NUM!|NULL!|ERROR!)/.test(v)) v = '';
-    if (COLUMNAS_JSON.indexOf(col) >= 0) v = leerJson_(v, col === 'compromiso' || col === 'anulacionInformada' || col === 'refacturacion' || col === 'pausa' ? null : []);
+    if (COLUMNAS_JSON.indexOf(col) >= 0) v = leerJson_(v, col === 'compromiso' || col === 'anulacionInformada' || col === 'refacturacion' || col === 'pausa' || col === 'pasos' ? null : []);
     // La firma ya no es un documento aparte (va en la orden firmada)
     if (col === 'documentos' && Array.isArray(v)) v = v.filter(function (d) { return d && d.tipo !== 'firma'; });
     else if (COLUMNAS_NUMERO.indexOf(col) >= 0) v = v === '' ? 0 : Number(v);

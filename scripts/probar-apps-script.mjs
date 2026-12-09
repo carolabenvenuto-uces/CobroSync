@@ -576,6 +576,25 @@ prueba('presentar por mail: un mail por factura con sus PDF (sin repetir) y qued
   esperar(ahora.estado === 'presentada' && ahora.fechaPresentacion === '2026-12-03' && !!ahora.vencimiento, `${ahora.estado} ${ahora.fechaPresentacion}`)
   esperar(ahora.eventos.at(-1).texto.includes('por mail, desde CobroSync'), ahora.eventos.at(-1).texto)
 })
+prueba('mail y plataforma: el mail es el primer paso y queda presentada con los dos', () => {
+  como('auditoria@svaauto.com.ar')
+  const d = gs('obtenerDatos').datos
+  const c = d.comprobantes.find((x) => x.tipo === 'FC' && x.estado !== 'cobrada' && x.estado !== 'anulada' && x.estado !== 'presentada')
+  if (!d.aseguradoras.some((a) => a.id === c.aseguradoraId)) gs('guardarAseguradoras', [{ id: c.aseguradoraId, nombre: 'Compañía de prueba' }], true, true)
+  gs('guardarContactosCompania', c.aseguradoraId, { email: 'facturas@cia.com' })
+  const uno = 'https://drive.google.com/file/d/3AbCdEfGhIjKlMnOpQrStUvWxYz012345/view'
+  gs('aplicarCambios', [{ id: c.id, documentos: [{ tipo: 'factura', estado: 'ok', url: uno }], campos: { pasos: null } }])
+  const r = gs('presentarPorMail', [c.id], '2026-12-09', true)
+  esperar(r.resultados[0].ok, JSON.stringify(r.resultados))
+  let ahora = gs('obtenerDatos').datos.comprobantes.find((x) => x.id === c.id)
+  esperar(ahora.estado !== 'presentada' && !ahora.fechaPresentacion && ahora.pasos && ahora.pasos.mail === '2026-12-09', JSON.stringify({ e: ahora.estado, p: ahora.pasos }))
+  esperar(ahora.eventos.at(-1).interno && /Falta subirla/.test(ahora.eventos.at(-1).texto), ahora.eventos.at(-1).texto)
+  // ya estaba subida: con el mail queda presentada
+  gs('aplicarCambios', [{ id: c.id, campos: { pasos: { plataforma: '2026-12-09' } } }])
+  gs('presentarPorMail', [c.id], '2026-12-09', true)
+  ahora = gs('obtenerDatos').datos.comprobantes.find((x) => x.id === c.id)
+  esperar(ahora.estado === 'presentada' && ahora.fechaPresentacion === '2026-12-09' && !ahora.pasos, JSON.stringify({ e: ahora.estado, p: ahora.pasos }))
+})
 prueba('ingresos: un extracto subido dos veces no se repite; al asignar la compañía aprende cómo figura en el banco', () => {
   como('auditoria@svaauto.com.ar')
   const d = gs('obtenerDatos').datos

@@ -254,6 +254,8 @@ export interface Comprobante {
   fechaPago?: string | null
   /** en pausa por un problema que resuelve Cobranzas (null = no está en pausa) */
   pausa?: Pausa | null
+  /** mail y plataforma: los pasos ya hechos, con su fecha (null = ninguno; al hacer los dos queda presentada) */
+  pasos?: { mail?: string; plataforma?: string } | null
   /** lo que restan las notas de crédito parciales vinculadas */
   acreditado?: number | null
   /** monto aprobado de la orden del siniestro (lo carga Cobranzas en la primera factura del siniestro) */

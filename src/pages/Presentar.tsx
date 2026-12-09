@@ -103,11 +103,37 @@ export default function Presentar() {
         estado: 'presentada',
         reenviar: null,
         atendiendo: null,
+        pasos: null,
       })
       registrarEvento(c.id, 'presentacion', `${c.reenviar ? 'Documentación reenviada' : 'Presentado'} a ${a?.nombre ?? 'la compañía'} ${plataforma ? `por ${plataforma.nombre}` : porDonde[via]} (con ${lista.length} facturas)`)
     }
     elegirTodas(lista, false)
     setMensaje({ texto: `Listo: ${lista.length} ${lista.length === 1 ? 'factura quedó presentada' : 'facturas quedaron presentadas'} a ${a?.nombre ?? 'la compañía'} el ${formatoFecha(fecha)}.` })
+  }
+
+  // Mail y plataforma: cada paso por separado; con los dos hechos, queda presentada (y se va de la lista)
+  function marcarPaso(a: Aseguradora | undefined, lista: Comprobante[], paso: 'mail' | 'plataforma', plataforma?: Aseguradora) {
+    const completas: Comprobante[] = []
+    for (const c of lista) {
+      const pasos = { ...(c.pasos ?? {}), [paso]: fecha }
+      if (pasos.mail && pasos.plataforma) {
+        completas.push(c)
+        continue
+      }
+      actualizarComprobante(c.id, { pasos, atendiendo: null })
+      registrarEvento(c.id, 'aviso', paso === 'mail' ? 'Mail enviado. Falta subirla a la plataforma.' : 'Subida a la plataforma. Falta mandar el mail.', false, true)
+    }
+    if (completas.length) marcarPresentadas(a, 'ambas', completas, plataforma)
+    const faltan = lista.length - completas.length
+    elegirTodas(lista, false)
+    setMensaje({
+      texto: [
+        completas.length ? `${completas.length} ${completas.length === 1 ? 'quedó presentada' : 'quedaron presentadas'} el ${formatoFecha(fecha)}` : '',
+        faltan ? `${faltan} con el ${paso === 'mail' ? 'mail' : 'paso de la plataforma'} marcado: ${faltan === 1 ? 'falta' : 'les falta'} ${paso === 'mail' ? 'subirlas a la plataforma' : 'el mail'}` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ') + '.',
+    })
   }
 
   // Un mail por factura, cada uno con el detalle de su factura y siniestro
@@ -400,14 +426,37 @@ export default function Presentar() {
                       </button>
                     )}
                     <input type="date" value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value || hoy)} className={claseSelect} aria-label="Fecha de presentación" />
-                    <button
-                      type="button"
-                      disabled={!elegidasAca.length}
-                      onClick={() => marcarPresentadas(a, via, elegidasAca, plataforma)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-marca px-3 py-1.5 text-sm font-semibold text-white hover:bg-marca-oscuro disabled:opacity-50"
-                    >
-                      <CalendarCheck className="h-4 w-4" /> Marcar como presentadas
-                    </button>
+                    {via === 'ambas' ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={!elegidasAca.length}
+                          onClick={() => marcarPaso(a, elegidasAca, 'mail', plataforma)}
+                          title="Primer paso: el mail ya salió. Queda presentada cuando también se marque la plataforma"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-marca px-3 py-1.5 text-sm font-semibold text-white hover:bg-marca-oscuro disabled:opacity-50"
+                        >
+                          <Mail className="h-4 w-4" /> Mail enviado
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!elegidasAca.length}
+                          onClick={() => marcarPaso(a, elegidasAca, 'plataforma', plataforma)}
+                          title="Segundo paso: ya está subida. Queda presentada cuando también se marque el mail"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-marca px-3 py-1.5 text-sm font-semibold text-white hover:bg-marca-oscuro disabled:opacity-50"
+                        >
+                          <MonitorUp className="h-4 w-4" /> Subida a la plataforma
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!elegidasAca.length}
+                        onClick={() => marcarPresentadas(a, via, elegidasAca, plataforma)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-marca px-3 py-1.5 text-sm font-semibold text-white hover:bg-marca-oscuro disabled:opacity-50"
+                      >
+                        <CalendarCheck className="h-4 w-4" /> Marcar como presentadas
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -447,6 +496,12 @@ export default function Presentar() {
                                   </span>
                                 )}
                                 {c.reenviar && <span className="ml-1.5 rounded bg-sem-rojo/10 px-1 text-[11px] font-bold text-red-800">Reenvío</span>}
+                                {via === 'ambas' && c.pasos?.mail && !c.pasos.plataforma && (
+                                  <span className="ml-1.5 rounded bg-orange-500/10 px-1 text-[11px] font-semibold text-orange-800">Mail enviado · falta la plataforma</span>
+                                )}
+                                {via === 'ambas' && c.pasos?.plataforma && !c.pasos.mail && (
+                                  <span className="ml-1.5 rounded bg-orange-500/10 px-1 text-[11px] font-semibold text-orange-800">Subida · falta el mail</span>
+                                )}
                                 {otra && <span className="ml-1.5 rounded bg-sky-500/10 px-1 text-[11px] font-semibold text-sky-800">La está presentando {otra}</span>}
                                 {/* en el celular, la sucursal va debajo del número */}
                                 <span className="block text-xs font-normal text-slate-500 sm:hidden">
@@ -541,6 +596,7 @@ function IconoVia({ via }: { via: Via }) {
 function EnviarPorMail({
   a,
   plataforma,
+  via,
   lista,
   fecha,
   onCerrar,
@@ -556,6 +612,8 @@ function EnviarPorMail({
 }) {
   const { fuente, refrescarComprobantes, datos } = useApp()
   const siniestro = modo === 'siniestro'
+  // Mail y plataforma: el mail es solo el primer paso
+  const dosPasos = !siniestro && via === 'ambas'
   const para = separarLista(siniestro ? (plataforma ?? a)?.mailSiniestros : (plataforma ?? a)?.email)
   const [enviando, setEnviando] = useState(false)
   const [resultados, setResultados] = useState<Map<string, { ok: boolean; error?: string }> | null>(null)
@@ -580,6 +638,7 @@ function EnviarPorMail({
         : await presentarPorMailEnGoogle(
             lista.map((c) => c.id),
             fecha,
+            dosPasos,
           )
       refrescarComprobantes(r.comprobantes)
       setResultados(new Map(r.resultados.map((x) => [x.id, x])))
@@ -602,7 +661,9 @@ function EnviarPorMail({
             <p className="mt-0.5 text-sm text-slate-600">
               {siniestro
                 ? 'Un mail por factura, desde la cuenta de Cobranzas, para que habiliten el siniestro en la plataforma. Las facturas quedan en pausa: cuando lo habiliten, se reanudan desde Seguimiento → En pausa y vuelven a Presentar.'
-                : `Un mail por factura, desde la cuenta de Cobranzas, con sus PDF adjuntos. Quedan presentadas el ${formatoFecha(fecha)}.`}
+                : dosPasos
+                  ? 'Un mail por factura, desde la cuenta de Cobranzas, con sus PDF adjuntos. Queda marcado el mail: se dan por presentadas cuando también se marquen subidas a la plataforma.'
+                  : `Un mail por factura, desde la cuenta de Cobranzas, con sus PDF adjuntos. Quedan presentadas el ${formatoFecha(fecha)}.`}
             </p>
             <p className="mt-1 text-sm">
               Para:{' '}
@@ -635,7 +696,7 @@ function EnviarPorMail({
                   </div>
                   <div className="shrink-0 text-right text-xs">
                     {r ? (
-                      r.ok ? <span className="font-semibold text-teal-700">{siniestro ? 'Enviado · en pausa' : 'Enviada'}</span> : <span className="font-semibold text-red-800">{r.error}</span>
+                      r.ok ? <span className="font-semibold text-teal-700">{siniestro ? 'Enviado · en pausa' : dosPasos ? 'Mail enviado' : 'Enviada'}</span> : <span className="font-semibold text-red-800">{r.error}</span>
                     ) : siniestro ? (
                       !c.siniestro && <span className="font-semibold text-amber-700">Sin siniestro</span>
                     ) : sinPdf(c) ? (

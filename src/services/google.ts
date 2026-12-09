@@ -275,8 +275,9 @@ export async function avisarSiniestroEnGoogle(ids: string[]): Promise<{ resultad
 export async function presentarPorMailEnGoogle(
   ids: string[],
   fecha: string,
+  dosPasos = false,
 ): Promise<{ resultados: { id: string; ok: boolean; error?: string; para?: string }[]; comprobantes: Comprobante[] }> {
-  const r = await llamar<{ resultados: { id: string; ok: boolean; error?: string; para?: string }[]; comprobantes: Comprobante[] }>('presentarPorMail', ids, fecha)
+  const r = await llamar<{ resultados: { id: string; ok: boolean; error?: string; para?: string }[]; comprobantes: Comprobante[] }>('presentarPorMail', ids, fecha, dosPasos)
   return { ...r, comprobantes: r.comprobantes.map(completarComprobante) }
 }
 

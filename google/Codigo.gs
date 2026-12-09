@@ -28,7 +28,7 @@ var HOJAS = {
   sucursales: { nombre: 'Sucursales', columnas: ['nombre', 'puntosVenta', 'gerente', 'correoGerente'] },
   aseguradoras: {
     nombre: 'Aseguradoras',
-    columnas: ['id', 'nombre', 'razonSocial', 'cuit', 'email', 'emailReclamos', 'plazoPagoDias', 'recibeFce', 'canal', 'portalUrl', 'toleranciaReclamo', 'pausada', 'siniestrosPorMail', 'siniestrosPorPlataforma', 'usuarioPlataforma', 'clavePlataforma', 'otrasPlataformas', 'presentaSucursal', 'nombresBanco', 'largoSiniestro'],
+    columnas: ['id', 'nombre', 'razonSocial', 'cuit', 'email', 'emailReclamos', 'plazoPagoDias', 'recibeFce', 'canal', 'portalUrl', 'toleranciaReclamo', 'pausada', 'siniestrosPorMail', 'siniestrosPorPlataforma', 'usuarioPlataforma', 'clavePlataforma', 'otrasPlataformas', 'presentaSucursal', 'nombresBanco', 'largoSiniestro', 'mailSiniestros'],
   },
   comprobantes: {
     nombre: 'Comprobantes',
@@ -318,11 +318,11 @@ function guardarContactosCompania(id, campos) {
     var fila = buscarFila_(hoja, id);
     if (!fila) throw new Error('No encuentro la compañía.');
     var a = filaAObjeto_(HOJAS.aseguradoras, hoja.getRange(fila, 1, 1, HOJAS.aseguradoras.columnas.length).getValues()[0]);
-    ['email', 'emailReclamos', 'portalUrl'].forEach(function (k) {
+    ['email', 'emailReclamos', 'portalUrl', 'mailSiniestros'].forEach(function (k) {
       if (campos && k in campos) a[k] = String(campos[k] || '').trim();
     });
     escribirFila_(hoja, HOJAS.aseguradoras, fila, a);
-    return { email: a.email || '', emailReclamos: a.emailReclamos || '', portalUrl: a.portalUrl || '' };
+    return { email: a.email || '', emailReclamos: a.emailReclamos || '', portalUrl: a.portalUrl || '', mailSiniestros: a.mailSiniestros || '' };
   });
 }
 
@@ -358,6 +358,7 @@ function obtenerDatosSinControl_(usuarioYa, sinComprobantes) {
         textos: { apoyo: String(config_('textoAvisoApoyo') || ''), critica: String(config_('textoAvisoCritica') || '') },
         avisos: usuario.rol === 'auditoria' ? { porMail: config_('avisosPorMail') === 'SI', hora: Number(config_('avisosHora')) || 17, correosGerencia: String(config_('correosGerencia') || ''), correoSoporte: String(config_('correoSoporte') || ''), nombreSoporte: String(config_('nombreSoporte') || '') } : undefined,
         plantillaPresentacion: usuario.rol === 'auditoria' ? { asunto: String(config_('mailPresentacionAsunto') || ''), texto: String(config_('mailPresentacionTexto') || '') } : undefined,
+        plantillaSiniestro: usuario.rol === 'auditoria' ? { asunto: String(config_('mailSiniestroAsunto') || ''), texto: String(config_('mailSiniestroTexto') || '') } : undefined,
         informe: usuario.administradora ? { activo: config_('informeActivo') === 'SI', correos: String(config_('informeCorreos') || ''), hora: Number(config_('informeHora')) || 17, asunto: String(config_('informeAsunto') || ''), texto: String(config_('informeTexto') || ''), cobradoAnioAnterior: Number(config_('cobradoAnioAnterior')) || 0 } : undefined,
         // A quién le llegan los avisos de Soporte técnico (solo el nombre; el correo no se muestra)
         soporte: { nombre: String(config_('nombreSoporte') || '') },
@@ -837,7 +838,7 @@ function guardarAseguradoras(lista, completarExistentes, exacto) {
       if (completarExistentes) {
         ['razonSocial', 'cuit', 'email', 'emailReclamos', 'plazoPagoDias'].forEach(function (k) { if (a[k]) actual[k] = a[k]; });
         // Cómo presenta y cuánta tolerancia tiene: se cambian desde la pantalla Compañías (también vacíos)
-        ['canal', 'portalUrl', 'toleranciaReclamo', 'siniestrosPorMail', 'siniestrosPorPlataforma', 'otrasPlataformas', 'largoSiniestro'].forEach(function (k) { if (k in a) actual[k] = a[k] === null || a[k] === undefined ? '' : a[k]; });
+        ['canal', 'portalUrl', 'toleranciaReclamo', 'siniestrosPorMail', 'siniestrosPorPlataforma', 'otrasPlataformas', 'largoSiniestro', 'mailSiniestros'].forEach(function (k) { if (k in a) actual[k] = a[k] === null || a[k] === undefined ? '' : a[k]; });
         escribirFila_(hoja, HOJAS.aseguradoras, buscarFila_(hoja, a.id), actual);
       }
     });
@@ -1559,6 +1560,29 @@ var TEXTO_PRESENTACION_ = 'Buenos días:\n\n{envio} la siguiente factura, con la
  * Un dato vacío saca su parte del asunto y su renglón del texto (igual que src/domain/mailPresentacion.ts).
  */
 function mailDePresentacion_(c, compania) {
+  return armarMailCompania_(c, compania, String(config_('mailPresentacionAsunto') || '').trim() || ASUNTO_PRESENTACION_, String(config_('mailPresentacionTexto') || '').trim() || TEXTO_PRESENTACION_, true);
+}
+
+var ASUNTO_SINIESTRO_ = 'Siniestro {siniestro} no habilitado en la plataforma';
+var TEXTO_SINIESTRO_ = 'Buenos días,\n\nMe comunico por la falta del siniestro {siniestro} en su plataforma. Por favor, informarnos cómo proceder.\n\nSaludos,\nCobranzas Seguros';
+
+/** El siniestro para el mail: si la compañía tiene un largo cargado, los últimos dígitos (como src/domain/canal.ts). */
+function siniestroCorto_(compania, siniestro) {
+  var s = String(siniestro || '').trim();
+  var largo = Number(compania && compania.largoSiniestro) || 0;
+  if (!largo) return s;
+  var d = s.replace(/\D/g, '');
+  return d.length > largo ? d.slice(-largo) : d;
+}
+
+/** El mail que avisa que el siniestro no está habilitado en la plataforma (asunto y texto de Ajustes → Correos). */
+function mailDeSiniestro_(c, compania) {
+  var c2 = {}; for (var k in c) c2[k] = c[k];
+  c2.siniestro = siniestroCorto_(compania, c.siniestro);
+  return armarMailCompania_(c2, compania, String(config_('mailSiniestroAsunto') || '').trim() || ASUNTO_SINIESTRO_, String(config_('mailSiniestroTexto') || '').trim() || TEXTO_SINIESTRO_, false);
+}
+
+function armarMailCompania_(c, compania, plantillaAsunto, plantillaTexto, esPresentacion) {
   var valores = {
     '{factura}': c.tipo + ' E ' + Number(c.puntoVenta) + '-' + Number(c.numero),
     '{siniestro}': c.siniestro || '',
@@ -1570,9 +1594,53 @@ function mailDePresentacion_(c, compania) {
   var claves = Object.keys(valores);
   var vacio = function (t) { return claves.some(function (k) { return !valores[k] && t.indexOf(k) >= 0; }); };
   var poner = function (t) { return claves.reduce(function (r, k) { return r.split(k).join(valores[k]); }, t); };
-  var asunto = (String(config_('mailPresentacionAsunto') || '').trim() || ASUNTO_PRESENTACION_).split(' · ').filter(function (x) { return !vacio(x); }).map(poner).join(' · ');
-  var texto = (String(config_('mailPresentacionTexto') || '').trim() || TEXTO_PRESENTACION_).split('\n').filter(function (x) { return !vacio(x); }).map(poner).join('\n');
-  return { asunto: (c.reenviar ? 'Reenvío de documentación · ' : '') + asunto, texto: texto };
+  var asunto = plantillaAsunto.split(' · ').filter(function (x) { return !vacio(x); }).map(poner).join(' · ');
+  var texto = plantillaTexto.split('\n').filter(function (x) { return !vacio(x); }).map(poner).join('\n');
+  return { asunto: (esPresentacion && c.reenviar ? 'Reenvío de documentación · ' : '') + asunto, texto: texto };
+}
+
+/**
+ * El siniestro no está habilitado en la plataforma de la compañía (por ejemplo, Zurich en Grant): un mail
+ * por factura a quien lo habilita (Compañías → "Si el siniestro no está habilitado, avisar a"), y la
+ * factura queda en pausa hasta que lo habiliten. Al reanudarla vuelve a Presentar.
+ */
+function avisarSiniestroNoHabilitado(ids) {
+  var usuario = usuarioActual_();
+  if (usuario.rol !== 'auditoria') throw new Error('Solo Cobranzas presenta.');
+  var cias = indexar_(leerHoja_(HOJAS.aseguradoras), 'id');
+  var hoja = hoja_(HOJAS.comprobantes);
+  var resultados = [];
+  var actualizadas = [];
+  (ids || []).slice(0, 50).forEach(function (id) {
+    var fila = buscarFila_(hoja, id);
+    if (!fila) { resultados.push({ id: id, ok: false, error: 'No se encontró la factura.' }); return; }
+    var c = leerFila_(hoja, fila);
+    var compania = cias[c.aseguradoraId];
+    var otras = String((compania && compania.otrasPlataformas) || '').split(/\s*,\s*/);
+    var destino = c.presentarEn && otras.indexOf(c.presentarEn) >= 0 && cias[c.presentarEn] ? cias[c.presentarEn] : compania;
+    var para = String((destino && destino.mailSiniestros) || '').split(/[\s,;]+/).filter(function (m) { return /@/.test(m); }).join(',');
+    if (!para) { resultados.push({ id: id, ok: false, error: 'Falta a quién avisar (Compañías → si el siniestro no está habilitado).' }); return; }
+    if (!c.siniestro) { resultados.push({ id: id, ok: false, error: 'La factura no tiene siniestro.' }); return; }
+    var m = mailDeSiniestro_(c, compania);
+    try {
+      MailApp.sendEmail({ to: para, subject: m.asunto, body: m.texto, name: 'Cobranzas Seguros' });
+    } catch (e) {
+      resultados.push({ id: id, ok: false, error: 'No salió el mail: ' + e.message });
+      return;
+    }
+    conBloqueo_(function () {
+      var f = buscarFila_(hoja, id);
+      var actual = leerFila_(hoja, f);
+      var hoy = hoy_();
+      var aviso = 'Se pidió por mail a ' + para.split(',').join(', ') + ' que lo habiliten en la plataforma.';
+      actual.pausa = { motivo: 'Siniestro inhabilitado', comentario: aviso, fecha: hoy, autor: usuario.nombre };
+      (actual.eventos = actual.eventos || []).push({ fecha: hoy, autor: usuario.nombre, area: usuario.rol, tipo: 'mensaje', interno: true, texto: 'En pausa: siniestro ' + siniestroCorto_(compania, c.siniestro) + ' no habilitado en la plataforma. ' + aviso });
+      escribirFila_(hoja, HOJAS.comprobantes, f, actual);
+      actualizadas.push(actual);
+    });
+    resultados.push({ id: id, ok: true, para: para });
+  });
+  return { resultados: resultados, comprobantes: actualizadas };
 }
 
 /**
@@ -2179,6 +2247,10 @@ function guardarAjustes(a) {
       textoAvisoCritica: a.textos ? String(a.textos.critica || '') : String(config_('textoAvisoCritica') || ''),
     };
     // El mail con el que se presenta cada factura a la compañía
+    if (a.plantillaSiniestro) {
+      valores.mailSiniestroAsunto = String(a.plantillaSiniestro.asunto || '');
+      valores.mailSiniestroTexto = String(a.plantillaSiniestro.texto || '');
+    }
     if (a.plantillaPresentacion) {
       valores.mailPresentacionAsunto = String(a.plantillaPresentacion.asunto || '');
       valores.mailPresentacionTexto = String(a.plantillaPresentacion.texto || '');

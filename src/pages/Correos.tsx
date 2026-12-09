@@ -1,20 +1,20 @@
 import { useState, type ReactNode } from 'react'
-import { BellRing, FileText, LifeBuoy, Mail, RotateCcw, Send } from 'lucide-react'
+import { BellRing, CirclePause, FileText, LifeBuoy, Mail, RotateCcw, Send } from 'lucide-react'
 import { Card, CardTitulo, EncabezadoPagina } from '../components/ui/Card'
 import { claseSelect } from '../components/ui/Estados'
 import { bajarInformeEnGoogle, informeDePruebaEnGoogle } from '../services/google'
-import { armarMailPresentacion, ASUNTO_PRESENTACION, DATOS_MAIL_PRESENTACION, TEXTO_PRESENTACION } from '../domain/mailPresentacion'
+import { armarMailPresentacion, armarMailSiniestro, ASUNTO_PRESENTACION, ASUNTO_SINIESTRO, DATOS_MAIL_PRESENTACION, DATOS_MAIL_SINIESTRO, TEXTO_PRESENTACION, TEXTO_SINIESTRO } from '../domain/mailPresentacion'
 import type { Comprobante } from '../domain/tipos'
 import { armarTexto, DATOS_DE_TEXTO, TEXTOS_INICIALES } from '../domain/textos'
 import { formatoPesos } from '../lib/formato'
 import { INFORME_INICIAL } from '../domain/plazos'
 import { useAjustes } from './ajustes/useAjustes'
 
-type Correo = 'presentacion' | 'avisos' | 'informe' | 'soporte'
+type Correo = 'presentacion' | 'siniestro' | 'avisos' | 'informe' | 'soporte'
 
 /** Ajustes → Correos: cada mail que manda CobroSync, uno por vez. Se guardan con la barra de abajo. */
 export default function Correos() {
-  const { plazos, avisos, setAvisos, textos, setTextos, informe, setInforme, plantilla, setPlantilla, conGoogle, barra } = useAjustes()
+  const { plazos, avisos, setAvisos, textos, setTextos, informe, setInforme, plantilla, setPlantilla, plantillaSiniestro, setPlantillaSiniestro, conGoogle, barra } = useAjustes()
   const [elegido, setElegido] = useState<Correo>('presentacion')
   const [informeEstado, setInformeEstado] = useState<string | null>(null)
   // Para ver cómo queda: una factura de ejemplo
@@ -23,9 +23,15 @@ export default function Correos() {
     { tipo: 'FC', puntoVenta: 21, numero: 20834, siniestro: '104-4-137055', patente: 'AB123CD', total: 1234567.89, reenviar: null } as unknown as Comprobante,
     { id: 'x', nombre: 'Compañía', razonSocial: 'COMPAÑÍA DE SEGUROS S.A.', email: '', plazoPagoDias: 30 },
   )
+  const ejemploSiniestro = armarMailSiniestro(
+    plantillaSiniestro,
+    { tipo: 'FC', puntoVenta: 21, numero: 20834, siniestro: '588743', patente: 'AB123CD', total: 1234567.89, reenviar: null } as unknown as Comprobante,
+    { id: 'x', nombre: 'Compañía', razonSocial: 'COMPAÑÍA DE SEGUROS S.A.', email: '', plazoPagoDias: 30 },
+  )
 
   const opciones: { id: Correo; icono: ReactNode; titulo: string; detalle: string; estado?: { texto: string; activo: boolean } }[] = [
     { id: 'presentacion', icono: <Send className="h-5 w-5" />, titulo: 'Presentación a las compañías', detalle: 'El que sale desde Presentar, uno por factura' },
+    { id: 'siniestro', icono: <CirclePause className="h-5 w-5" />, titulo: 'Siniestro no habilitado', detalle: 'Para que lo habiliten en la plataforma' },
     {
       id: 'avisos',
       icono: <BellRing className="h-5 w-5" />,
@@ -46,7 +52,7 @@ export default function Correos() {
   return (
     <>
       <EncabezadoPagina titulo="Correos" subtitulo="Los mails que manda CobroSync. Elegí cuál querés cambiar." />
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {opciones.map((o) => (
           <button
             key={o.id}
@@ -110,6 +116,50 @@ export default function Correos() {
               <div className="mb-1 font-semibold text-slate-500">Así queda (factura de ejemplo)</div>
               <div className="font-semibold">{ejemplo.asunto}</div>
               <div className="mt-2 whitespace-pre-wrap">{ejemplo.texto}</div>
+            </div>
+          </div>
+                  </Card>
+        )}
+        {elegido === 'siniestro' && (
+        <Card>
+          <CardTitulo>
+            <span className="inline-flex items-center gap-2">
+              <CirclePause className="h-4 w-4 text-marca" /> Siniestro no habilitado en la plataforma
+            </span>
+          </CardTitulo>
+          <p className="-mt-2 mb-3 text-xs text-slate-600">
+            El que sale desde Presentar → Siniestro no habilitado, uno por factura, a quien lo habilita en la plataforma (se carga en Compañías).
+            La factura queda en pausa hasta que lo habiliten. Los datos van entre llaves.
+          </p>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="space-y-3">
+              <label className="block text-xs font-semibold text-slate-500">
+                Asunto
+                <input value={plantillaSiniestro.asunto} onChange={(e) => setPlantillaSiniestro({ ...plantillaSiniestro, asunto: e.target.value })} className={`${claseSelect} mt-1 block w-full`} />
+              </label>
+              <label className="block text-xs font-semibold text-slate-500">
+                Texto
+                <textarea rows={12} value={plantillaSiniestro.texto} onChange={(e) => setPlantillaSiniestro({ ...plantillaSiniestro, texto: e.target.value })} className={`${claseSelect} mt-1 block w-full font-normal`} />
+              </label>
+              <div className="flex flex-wrap gap-1.5 text-[11px] text-slate-500">
+                {DATOS_MAIL_SINIESTRO.map(([dato, ayuda]) => (
+                  <span key={dato} title={ayuda} className="rounded bg-fondo px-1.5 py-0.5 font-mono">
+                    {dato}
+                  </span>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setPlantillaSiniestro({ asunto: ASUNTO_SINIESTRO, texto: TEXTO_SINIESTRO })}
+                  className="ml-auto font-semibold text-marca hover:underline"
+                >
+                  Volver al de siempre
+                </button>
+              </div>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-fondo p-3 text-xs">
+              <div className="mb-1 font-semibold text-slate-500">Así queda (factura de ejemplo)</div>
+              <div className="font-semibold">{ejemploSiniestro.asunto}</div>
+              <div className="mt-2 whitespace-pre-wrap">{ejemploSiniestro.texto}</div>
             </div>
           </div>
                   </Card>

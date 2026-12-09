@@ -451,6 +451,16 @@ function FichaCompania({
             onCambiar={(v) => onCambiar({ portalUrl: v })}
           />
           )}
+          {ver('enlaces') && a.canal && a.canal !== 'mail' && (
+          <ListaEditable
+            titulo="Si el siniestro no está habilitado en la plataforma, avisar a"
+            valor={a.mailSiniestros}
+            tipo="mail"
+            ejemplo="facturacion@plataforma.com"
+            ayuda="Desde Presentar → Siniestro no habilitado: les sale el mail y la factura queda en pausa."
+            onCambiar={(v) => onCambiar({ mailSiniestros: v })}
+          />
+          )}
           {ver('email') && (
           <ListaEditable titulo="Mails para presentar" valor={a.email} tipo="mail" ejemplo="facturacion@compania.com" onCambiar={(v) => onCambiar({ email: v })} />
           )}

@@ -201,7 +201,7 @@ export interface ResultadoComparacion {
   ahora: string
 }
 /** Usuario y contraseña de la plataforma de una compañía (Presentar; solo Cobranzas). */
-export function guardarContactosEnGoogle(id: string, campos: { email?: string; emailReclamos?: string; portalUrl?: string }): Promise<{ email: string; emailReclamos: string; portalUrl: string }> {
+export function guardarContactosEnGoogle(id: string, campos: { email?: string; emailReclamos?: string; portalUrl?: string; mailSiniestros?: string }): Promise<{ email: string; emailReclamos: string; portalUrl: string; mailSiniestros: string }> {
   return llamar('guardarContactosCompania', id, campos)
 }
 
@@ -254,6 +254,11 @@ export function descargarDocumentosDeGoogle(ids: string[], nombre: string): Prom
 }
 
 /** Presentar por mail desde la cuenta de CobroSync: un mail por factura con sus PDF; la que sale queda presentada. */
+/** Siniestro no habilitado en la plataforma: un mail por factura a quien lo habilita; quedan en pausa. */
+export function avisarSiniestroEnGoogle(ids: string[]): Promise<{ resultados: { id: string; ok: boolean; error?: string; para?: string }[]; comprobantes: Comprobante[] }> {
+  return llamar('avisarSiniestroNoHabilitado', ids)
+}
+
 export async function presentarPorMailEnGoogle(
   ids: string[],
   fecha: string,

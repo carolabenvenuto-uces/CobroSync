@@ -12,7 +12,7 @@ import { comprimirPdf } from '../lib/comprimirPdf'
 import { unirPdf } from '../lib/unirPdf'
 import { avisarSiniestroEnGoogle, bajarDocumentoDeGoogle, listarDocumentosDeGoogle, presentarPorMailEnGoogle } from '../services/google'
 import { armarMailPresentacion, armarMailSiniestro } from '../domain/mailPresentacion'
-import { NOMBRE_VIA, plataformaDe, viaDe, type Via } from '../domain/canal'
+import { NOMBRE_VIA, otrasPlataformas, plataformaDe, viaDe, type Via } from '../domain/canal'
 import { diffDias, sumarDias } from '../lib/fechas'
 import { enlacesDe, separarLista } from '../lib/listas'
 import { descargarExcel, fechaExcel } from '../lib/exportar'
@@ -109,6 +109,16 @@ export default function Presentar() {
     }
     elegirTodas(lista, false)
     setMensaje({ texto: `Listo: ${lista.length} ${lista.length === 1 ? 'factura quedó presentada' : 'facturas quedaron presentadas'} a ${a?.nombre ?? 'la compañía'} el ${formatoFecha(fecha)}.` })
+  }
+
+  // Compañías con otra plataforma (Allianz y Utrace): a cuál se presenta y se reclama; cambia de fila acá
+  function pasarA(a: Aseguradora | undefined, lista: Comprobante[], destino: Aseguradora | null) {
+    for (const c of lista) {
+      actualizarComprobante(c.id, { presentarEn: destino?.id ?? null })
+      registrarEvento(c.id, 'mensaje', `Se presenta y se reclama a ${destino?.nombre ?? a?.nombre ?? 'la compañía'}`)
+    }
+    elegirTodas(lista, false)
+    setMensaje({ texto: `${lista.length} ${lista.length === 1 ? 'pasó' : 'pasaron'} a ${destino?.nombre ?? a?.nombre ?? 'la compañía'}: se presentan y se reclaman ahí.` })
   }
 
   // Mail y plataforma: cada paso por separado; con los dos hechos, queda presentada (y se va de la lista)
@@ -403,6 +413,19 @@ export default function Presentar() {
                     >
                       <Files className="h-4 w-4 text-marca" /> En un solo PDF
                     </button>
+                    {a &&
+                      [...(plataforma ? [null] : []), ...otrasPlataformas(a, aseguradoras).filter((p) => p.id !== plataforma?.id)].map((p) => (
+                        <button
+                          key={p?.id ?? 'compania'}
+                          type="button"
+                          disabled={!elegidasAca.length}
+                          onClick={() => pasarA(a, elegidasAca, p)}
+                          title={`Se presentan y se reclaman a ${p?.nombre ?? a.nombre}`}
+                          className={boton}
+                        >
+                          <ChevronRight className="h-4 w-4 text-marca" /> Pasar a {p?.nombre ?? a.nombre}
+                        </button>
+                      ))}
                     {via !== 'mail' && (
                       <button
                         type="button"

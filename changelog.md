@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.33.2] - 2026-12-09
+- Presentar: en las compañías con otra plataforma (Allianz y Utrace), botón "Pasar a Utrace" (o "Pasar a Allianz") para las elegidas. Pasan a su fila y se presentan y se reclaman ahí.
+
 ## [0.33.1] - 2026-12-09
 - Presentar → Enviar por mail: si los PDF de una factura pasan los 20 MB que acepta el mail, CobroSync los achica (las imágenes escaneadas) y la manda igual. En Drive quedan los originales.
 

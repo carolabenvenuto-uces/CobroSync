@@ -162,11 +162,37 @@ export default function Presentar() {
         return chico
       }
       const numero = (t: (typeof r.archivos)[number]) => t.juntos.replace(/ FC OR\.pdf$/, '')
+      // Varias a la vez (de a una tardaba mucho): se piden 4 juntas y se guardan en orden a medida que llegan
+      const usados = new Set<string>()
+      const sinRepetir = (nombre: string) => {
+        const base = /\.pdf$/i.test(nombre) ? nombre : `${nombre}.pdf`
+        let n = base
+        for (let k = 2; usados.has(n.toLowerCase()); k++) n = base.replace(/\.pdf$/i, ` (${k}).pdf`)
+        usados.add(n.toLowerCase())
+        return n
+      }
+      let noBajaron = 0
+      const pedir = (tanda: typeof r.archivos) =>
+        Promise.all(
+          tanda.map(async (x) => {
+            try {
+              const d = await bajarDocumentoDeGoogle(x.id)
+              return { x: { ...x, nombre: d.nombre || x.nombre }, bytes: aBytes(d.base64) }
+            } catch {
+              noBajaron++
+              return null
+            }
+          }),
+        ).then((l) => l.filter((p): p is { x: (typeof r.archivos)[number]; bytes: Uint8Array } => p !== null))
+      const A_LA_VEZ = 4
+      const pedidos = tandas.slice(0, A_LA_VEZ).map(pedir)
       for (const [n, tanda] of tandas.entries()) {
         setMensaje({ texto: `Bajando ${n + 1} de ${tandas.length}…` })
-        const partes = await Promise.all(tanda.map(async (x) => ({ x, bytes: aBytes(await bajarDocumentoDeGoogle(x.id)) })))
+        const partes = (await pedidos[n]).map((p) => ({ ...p, x: { ...p.x, nombre: sinRepetir(p.x.nombre) } }))
+        if (tandas[n + A_LA_VEZ]) pedidos.push(pedir(tandas[n + A_LA_VEZ]))
+        if (!partes.length) continue
         let unido: Uint8Array | null = null
-        if (tanda.length > 1) {
+        if (partes.length > 1) {
           try {
             unido = await unirPdf(partes.map((p) => p.bytes))
           } catch {
@@ -196,11 +222,11 @@ export default function Presentar() {
           }
         }
         // una pausa corta: el navegador no corta las descargas seguidas
-        await new Promise((listo) => setTimeout(listo, 300))
+        await new Promise((listo) => setTimeout(listo, 150))
       }
       setMensaje({
-        texto: `Descargado: ${bajados} PDF${juntos ? ' (factura y orden juntas)' : ''}${r.faltan ? ` · ${r.faltan} sin archivo` : ''}${noSeUnieron ? ` · ${noSeUnieron} no se pudieron unir y bajaron por separado` : ''}${achicados ? ` · ${achicados} ${achicados === 1 ? 'se achicó' : 'se achicaron'} para que pesen menos de 10 MB` : ''}${muyGrandes.length ? ` · ${muyGrandes.join(', ')}: aun achicado pasa los 10 MB que acepta la plataforma` : ''}.`,
-        error: r.faltan > 0 || noSeUnieron > 0 || muyGrandes.length > 0,
+        texto: `Descargado: ${bajados} PDF${juntos ? ' (factura y orden juntas)' : ''}${r.faltan ? ` · ${r.faltan} sin archivo` : ''}${noBajaron ? ` · ${noBajaron} no se encontraron en Drive` : ''}${noSeUnieron ? ` · ${noSeUnieron} no se pudieron unir y bajaron por separado` : ''}${achicados ? ` · ${achicados} ${achicados === 1 ? 'se achicó' : 'se achicaron'} para que pesen menos de 10 MB` : ''}${muyGrandes.length ? ` · ${muyGrandes.join(', ')}: aun achicado pasa los 10 MB que acepta la plataforma` : ''}.`,
+        error: r.faltan > 0 || noBajaron > 0 || noSeUnieron > 0 || muyGrandes.length > 0,
       })
     } catch (e) {
       setMensaje({ texto: e instanceof Error ? e.message : 'No se pudieron descargar los documentos.', error: true })

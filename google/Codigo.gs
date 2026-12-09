@@ -1528,7 +1528,6 @@ function listarDocumentosParaBajar(ids) {
   var hoja = hoja_(HOJAS.comprobantes);
   var archivos = [];
   var faltan = 0;
-  var nombres = {};
   (ids || []).slice(0, 200).forEach(function (id) {
     var fila = buscarFila_(hoja, id);
     if (!fila) return;
@@ -1543,14 +1542,10 @@ function listarDocumentosParaBajar(ids) {
         if (!m) { faltan++; return; }
         if (vistos[m[0]]) return;
         vistos[m[0]] = true;
+        // Sin abrir cada archivo en Drive (es lo lento): el nombre definitivo llega con el PDF
         var base = String(a.archivo || '').trim() || (Number(c.puntoVenta) + '-' + Number(c.numero));
-        try { base = DriveApp.getFileById(m[0]).getName() || base; } catch (e) { faltan++; return; }
         if (!/\.pdf$/i.test(base)) base += '.pdf';
-        // dos archivos con el mismo nombre se pisarían en Descargas
-        var n = base, k = 2;
-        while (nombres[n]) n = base.replace(/\.pdf$/i, ' (' + (k++) + ').pdf');
-        nombres[n] = true;
-        archivos.push({ id: m[0], nombre: n, comprobante: id, juntos: Number(c.puntoVenta) + '-' + Number(c.numero) + ' FC OR.pdf' });
+        archivos.push({ id: m[0], nombre: base, comprobante: id, juntos: Number(c.puntoVenta) + '-' + Number(c.numero) + ' FC OR.pdf' });
       });
     });
   });
@@ -1561,7 +1556,8 @@ function listarDocumentosParaBajar(ids) {
 /** Un PDF de la lista de arriba (solo Cobranzas). */
 function bajarDocumento(id) {
   if (usuarioActual_().rol !== 'auditoria') throw new Error('Solo Cobranzas puede descargar los documentos.');
-  return Utilities.base64Encode(DriveApp.getFileById(String(id)).getBlob().getBytes());
+  var archivo = DriveApp.getFileById(String(id));
+  return { nombre: archivo.getName(), base64: Utilities.base64Encode(archivo.getBlob().getBytes()) };
 }
 
 function descargarDocumentos(ids, nombre) {

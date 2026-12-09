@@ -255,8 +255,10 @@ export function listarDocumentosDeGoogle(ids: string[]): Promise<{ archivos: { i
   return llamar('listarDocumentosParaBajar', ids)
 }
 
-export function bajarDocumentoDeGoogle(id: string): Promise<string> {
-  return llamar('bajarDocumento', id)
+export async function bajarDocumentoDeGoogle(id: string): Promise<{ nombre?: string; base64: string }> {
+  const r = await llamar<string | { nombre: string; base64: string }>('bajarDocumento', id)
+  // (el Código.gs anterior devolvía solo el contenido)
+  return typeof r === 'string' ? { base64: r } : r
 }
 
 export function descargarDocumentosDeGoogle(ids: string[], nombre: string): Promise<{ archivos: { nombre: string; base64: string; comprobante: string; juntos: string }[]; cantidad: number; faltan: number }> {

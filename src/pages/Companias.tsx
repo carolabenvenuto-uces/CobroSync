@@ -415,6 +415,28 @@ function FichaCompania({
               </p>
               <ComienzoSiniestro key={`${a.id}-mail`} titulo="Van por mail los siniestros que empiezan con" valor={a.siniestrosPorMail} onCambiar={(v) => onCambiar({ siniestrosPorMail: v })} />
               <ComienzoSiniestro key={`${a.id}-portal`} titulo="Van por plataforma los que empiezan con" valor={a.siniestrosPorPlataforma} onCambiar={(v) => onCambiar({ siniestrosPorPlataforma: v })} />
+              <label className="block text-xs font-semibold text-slate-600">
+                Si el número viene más largo, el siniestro son los últimos
+                <span className="mt-1 flex items-center gap-2">
+                  <input
+                    key={`${a.id}-largo`}
+                    type="number"
+                    min={0}
+                    max={20}
+                    defaultValue={a.largoSiniestro || ''}
+                    placeholder="—"
+                    onBlur={(e) => {
+                      const v = Number(e.target.value) || null
+                      if (v !== (Number(a.largoSiniestro) || null)) onCambiar({ largoSiniestro: v })
+                    }}
+                    className="w-20 rounded-lg border border-slate-200 px-3 py-2 text-right text-sm tabular-nums"
+                  />
+                  <span className="font-normal text-slate-500">dígitos</span>
+                </span>
+                <span className="mt-1 block font-normal text-slate-500">
+                  Por ejemplo, La Segunda: 0101 2026 000 <b>2950082</b> son 7 dígitos. Vacío: se mira el número tal como está.
+                </span>
+              </label>
             </div>
           )}
           </>

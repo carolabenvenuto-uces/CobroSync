@@ -118,7 +118,7 @@ export default function Presentar() {
 
   // Todos los PDF de las facturas elegidas, cada uno por separado, con el número de factura en cada nombre
   // juntos: la factura y la orden de cada factura en un solo PDF (opcional)
-  async function descargar(id: string, lista: Comprobante[], juntos = false) {
+  async function descargar(id: string, lista: Comprobante[], juntos = false, pesoMaximoMb = 10) {
     tomarlas(lista)
     if (fuente.tipo !== 'google') {
       setMensaje({ texto: 'La descarga de los documentos funciona en la versión conectada a la cuenta de la empresa.', error: true })
@@ -150,9 +150,10 @@ export default function Presentar() {
         : r.archivos.map((x) => [x])
       let bajados = 0
       let noSeUnieron = 0
-      // Las plataformas no aceptan un PDF de más de 10 MB: si pasa, se achica (las imágenes de los
-      // escaneos con menos resolución); si aun así pasa, se baja por separado y se avisa
-      const MAXIMO = 10 * 1024 * 1024
+      // Cada plataforma acepta hasta cierto peso por PDF (10 MB, o lo que diga la compañía: San Cristóbal 5):
+      // si pasa, se achica (las imágenes de los escaneos con menos resolución); si aun así pasa, se avisa
+      const MB = pesoMaximoMb > 0 ? pesoMaximoMb : 10
+      const MAXIMO = MB * 1024 * 1024
       const muyGrandes: string[] = []
       let achicados = 0
       const aMedida = async (bytes: Uint8Array) => {
@@ -201,7 +202,7 @@ export default function Presentar() {
           }
         }
         if (unido) {
-          if (unido.length > MAXIMO) setMensaje({ texto: `Bajando ${n + 1} de ${tandas.length}… (achicando ${numero(tanda[0])}, pesa más de 10 MB)` })
+          if (unido.length > MAXIMO) setMensaje({ texto: `Bajando ${n + 1} de ${tandas.length}… (achicando ${numero(tanda[0])}, pesa más de ${MB} MB)` })
           const listo = await aMedida(unido)
           if (listo.length <= MAXIMO) {
             bajar(tanda[0].juntos, listo)
@@ -225,7 +226,7 @@ export default function Presentar() {
         await new Promise((listo) => setTimeout(listo, 150))
       }
       setMensaje({
-        texto: `Descargado: ${bajados} PDF${juntos ? ' (factura y orden juntas)' : ''}${r.faltan ? ` · ${r.faltan} sin archivo` : ''}${noBajaron ? ` · ${noBajaron} no se encontraron en Drive` : ''}${noSeUnieron ? ` · ${noSeUnieron} no se pudieron unir y bajaron por separado` : ''}${achicados ? ` · ${achicados} ${achicados === 1 ? 'se achicó' : 'se achicaron'} para que pesen menos de 10 MB` : ''}${muyGrandes.length ? ` · ${muyGrandes.join(', ')}: aun achicado pasa los 10 MB que acepta la plataforma` : ''}.`,
+        texto: `Descargado: ${bajados} PDF${juntos ? ' (factura y orden juntas)' : ''}${r.faltan ? ` · ${r.faltan} sin archivo` : ''}${noBajaron ? ` · ${noBajaron} no se encontraron en Drive` : ''}${noSeUnieron ? ` · ${noSeUnieron} no se pudieron unir y bajaron por separado` : ''}${achicados ? ` · ${achicados} ${achicados === 1 ? 'se achicó' : 'se achicaron'} para que pesen menos de ${MB} MB` : ''}${muyGrandes.length ? ` · ${muyGrandes.join(', ')}: aun achicado pasa los ${MB} MB que acepta la plataforma` : ''}.`,
         error: r.faltan > 0 || noBajaron > 0 || noSeUnieron > 0 || muyGrandes.length > 0,
       })
     } catch (e) {
@@ -370,13 +371,13 @@ export default function Presentar() {
                     )}
                   </span>
                   <div className="ml-auto flex flex-wrap items-center gap-2">
-                    <button type="button" disabled={!elegidasAca.length || descargando === id} onClick={() => descargar(id, elegidasAca)} className={boton}>
+                    <button type="button" disabled={!elegidasAca.length || descargando === id} onClick={() => descargar(id, elegidasAca, false, Number((plataforma ?? a)?.pesoMaximoMb) || 10)} className={boton}>
                       <Download className="h-4 w-4 text-marca" /> {descargando === id ? 'Preparando…' : 'Descargar documentos'}
                     </button>
                     <button
                       type="button"
                       disabled={!elegidasAca.length || descargando === id}
-                      onClick={() => descargar(id, elegidasAca, true)}
+                      onClick={() => descargar(id, elegidasAca, true, Number((plataforma ?? a)?.pesoMaximoMb) || 10)}
                       title="Un PDF por factura, con la factura y la orden juntas"
                       className={boton}
                     >

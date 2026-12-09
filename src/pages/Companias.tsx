@@ -439,6 +439,28 @@ function FichaCompania({
               </label>
             </div>
           )}
+          {a.canal !== 'mail' && (
+            <label className="block text-xs font-semibold text-slate-600">
+              La plataforma acepta PDF de hasta
+              <span className="mt-1 flex items-center gap-2">
+                <input
+                  key={`${a.id}-peso`}
+                  type="number"
+                  min={1}
+                  max={50}
+                  defaultValue={a.pesoMaximoMb || ''}
+                  placeholder="10"
+                  onBlur={(e) => {
+                    const v = Number(e.target.value) || null
+                    if (v !== (Number(a.pesoMaximoMb) || null)) onCambiar({ pesoMaximoMb: v })
+                  }}
+                  className="w-20 rounded-lg border border-slate-200 px-3 py-2 text-right text-sm tabular-nums"
+                />
+                <span className="font-normal text-slate-500">MB</span>
+              </span>
+              <span className="mt-1 block font-normal text-slate-500">Al descargar desde Presentar, los PDF más pesados se achican. Vacío: 10 MB.</span>
+            </label>
+          )}
           </>
           )}
           {ver('enlaces') && (

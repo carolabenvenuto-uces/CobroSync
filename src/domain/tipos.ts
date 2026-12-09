@@ -89,6 +89,8 @@ export interface Aseguradora {
   siniestrosPorPlataforma?: string
   /** el siniestro son los últimos N dígitos del número completo (La Segunda: 0101 2026 000 2950082 → 2950082) */
   largoSiniestro?: number | null
+  /** lo más que acepta la plataforma por PDF, en MB (vacío: 10; San Cristóbal: 5) */
+  pesoMaximoMb?: number | null
   /** a quién se le avisa cuando el siniestro no está habilitado en la plataforma (mails, separados por coma) */
   mailSiniestros?: string
   /** cuenta que comparte el sector para entrar a la plataforma (solo le llega a Cobranzas) */

@@ -276,8 +276,9 @@ export async function presentarPorMailEnGoogle(
   ids: string[],
   fecha: string,
   dosPasos = false,
-): Promise<{ resultados: { id: string; ok: boolean; error?: string; para?: string }[]; comprobantes: Comprobante[] }> {
-  const r = await llamar<{ resultados: { id: string; ok: boolean; error?: string; para?: string }[]; comprobantes: Comprobante[] }>('presentarPorMail', ids, fecha, dosPasos)
+  achicados?: Record<string, { nombre: string; base64: string }[]>,
+): Promise<{ resultados: { id: string; ok: boolean; error?: string; para?: string; pesado?: boolean }[]; comprobantes: Comprobante[] }> {
+  const r = await llamar<{ resultados: { id: string; ok: boolean; error?: string; para?: string; pesado?: boolean }[]; comprobantes: Comprobante[] }>('presentarPorMail', ids, fecha, dosPasos, achicados ?? null)
   return { ...r, comprobantes: r.comprobantes.map(completarComprobante) }
 }
 

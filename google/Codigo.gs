@@ -1691,7 +1691,7 @@ function avisarSiniestroNoHabilitado(ids) {
  * la compañía (o de la otra plataforma elegida), con sus PDF adjuntos. La que sale queda presentada
  * con esa fecha. Devuelve cómo le fue a cada una y las facturas como quedaron.
  */
-function presentarPorMail(ids, fecha, dosPasos) {
+function presentarPorMail(ids, fecha, dosPasos, achicados) {
   var usuario = usuarioActual_();
   if (usuario.rol !== 'auditoria') throw new Error('Solo Cobranzas presenta.');
   fecha = /^\d{4}-\d{2}-\d{2}$/.test(String(fecha || '')) ? String(fecha) : hoy_();
@@ -1708,10 +1708,14 @@ function presentarPorMail(ids, fecha, dosPasos) {
     var destino = c.presentarEn && otras.indexOf(c.presentarEn) >= 0 && cias[c.presentarEn] ? cias[c.presentarEn] : compania;
     var para = String((destino && destino.email) || '').split(/[\s,;]+/).filter(function (m) { return /@/.test(m); }).join(',');
     if (!para) { resultados.push({ id: id, ok: false, error: 'La compañía no tiene mails para presentar (Compañías).' }); return; }
-    var r = archivosDeComprobante_(c);
+    // Los PDF ya achicados en el navegador (cuando los de Drive pasan los 20 MB); los de Drive quedan como están
+    var propios = achicados && achicados[id];
+    var r = propios && propios.length
+      ? { blobs: propios.map(function (x) { return Utilities.newBlob(Utilities.base64Decode(x.base64), 'application/pdf', String(x.nombre || 'documento.pdf')); }) }
+      : archivosDeComprobante_(c);
     if (!r.blobs.length) { resultados.push({ id: id, ok: false, error: 'No tiene PDF para adjuntar.' }); return; }
     var peso = r.blobs.reduce(function (t, b) { return t + b.getBytes().length; }, 0);
-    if (peso > 20 * 1024 * 1024) { resultados.push({ id: id, ok: false, error: 'Los PDF pesan más de 20 MB: hay que mandarla a mano.' }); return; }
+    if (peso > 20 * 1024 * 1024) { resultados.push({ id: id, ok: false, pesado: true, error: propios ? 'Aun achicados, los PDF pesan más de 20 MB: hay que mandarla a mano.' : 'Los PDF pesan más de 20 MB.' }); return; }
     var m = mailDePresentacion_(c, compania);
     try {
       MailApp.sendEmail({ to: para, subject: m.asunto, body: m.texto, attachments: r.blobs, name: 'Cobranzas Seguros' });

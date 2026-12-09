@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, CalendarCheck, Check, ChevronRight, CirclePause, Copy, Download, ExternalLink, Files, Mail, MonitorUp, Search, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ArrowLeft, CalendarCheck, Check, ChevronDown, ChevronRight, Copy, Download, ExternalLink, Mail, MonitorUp, Search, X } from 'lucide-react'
 import { EtiquetaMipyme } from '../components/ui/Badges'
 import { EncabezadoPagina } from '../components/ui/Card'
 import { claseSelect } from '../components/ui/Estados'
@@ -401,69 +401,56 @@ export default function Presentar() {
                     )}
                   </span>
                   <div className="ml-auto flex flex-wrap items-center gap-2">
-                    <button type="button" disabled={!elegidasAca.length || descargando === id} onClick={() => descargar(id, elegidasAca, false, Number((plataforma ?? a)?.pesoMaximoMb) || 10)} className={boton}>
-                      <Download className="h-4 w-4 text-marca" /> {descargando === id ? 'Preparando…' : 'Descargar documentos'}
-                    </button>
-                    <button
-                      type="button"
+                    <Desplegable
                       disabled={!elegidasAca.length || descargando === id}
-                      onClick={() => descargar(id, elegidasAca, true, Number((plataforma ?? a)?.pesoMaximoMb) || 10)}
-                      title="Un PDF por factura, con la factura y la orden juntas"
-                      className={boton}
-                    >
-                      <Files className="h-4 w-4 text-marca" /> En un solo PDF
-                    </button>
-                    {a &&
-                      [...(plataforma ? [null] : []), ...otrasPlataformas(a, aseguradoras).filter((p) => p.id !== plataforma?.id)].map((p) => (
-                        <button
-                          key={p?.id ?? 'compania'}
-                          type="button"
-                          disabled={!elegidasAca.length}
-                          onClick={() => pasarA(a, elegidasAca, p)}
-                          title={`Se presentan y se reclaman a ${p?.nombre ?? a.nombre}`}
-                          className={boton}
-                        >
-                          <ChevronRight className="h-4 w-4 text-marca" /> Pasar a {p?.nombre ?? a.nombre}
-                        </button>
-                      ))}
-                    {via !== 'mail' && (
-                      <button
-                        type="button"
-                        disabled={!elegidasAca.length}
-                        onClick={() => armarMails(a, via, elegidasAca, plataforma, 'siniestro')}
-                        title="Avisar por mail que el siniestro no está habilitado en la plataforma; la factura queda en pausa"
-                        className={boton}
-                      >
-                        <CirclePause className="h-4 w-4 text-marca" /> Siniestro no habilitado
-                      </button>
-                    )}
+                      clase={boton}
+                      etiqueta={
+                        <>
+                          <Download className="h-4 w-4 text-marca" /> {descargando === id ? 'Preparando…' : 'Descargar'}
+                        </>
+                      }
+                      opciones={[
+                        { texto: 'Cada PDF por separado', onElegir: () => descargar(id, elegidasAca, false, Number((plataforma ?? a)?.pesoMaximoMb) || 10) },
+                        { texto: 'Factura y orden en un solo PDF', onElegir: () => descargar(id, elegidasAca, true, Number((plataforma ?? a)?.pesoMaximoMb) || 10) },
+                      ]}
+                    />
                     {via !== 'portal' && (
                       <button type="button" disabled={!elegidasAca.length} onClick={() => armarMails(a, via, elegidasAca, plataforma)} className={boton}>
                         <Mail className="h-4 w-4 text-marca" /> Enviar por mail
                       </button>
                     )}
+                    {(() => {
+                      const pasar = a ? [...(plataforma ? [null] : []), ...otrasPlataformas(a, aseguradoras).filter((p) => p.id !== plataforma?.id)] : []
+                      const mas = [
+                        ...(via !== 'mail' ? [{ texto: 'Siniestro no habilitado', onElegir: () => armarMails(a, via, elegidasAca, plataforma, 'siniestro') }] : []),
+                        ...pasar.map((p) => ({ texto: `Pasar a ${p?.nombre ?? a?.nombre}`, onElegir: () => pasarA(a, elegidasAca, p) })),
+                      ]
+                      return mas.length ? <Desplegable disabled={!elegidasAca.length} clase={boton} etiqueta={<>Más</>} opciones={mas} /> : null
+                    })()}
+                    <span className="mx-1 hidden h-6 w-px bg-slate-200 sm:block" aria-hidden="true" />
                     <input type="date" value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value || hoy)} className={claseSelect} aria-label="Fecha de presentación" />
                     {via === 'ambas' ? (
-                      <>
+                      <div className="inline-flex items-center overflow-hidden rounded-lg bg-marca text-sm font-semibold text-white" role="group" aria-label="Marcar como hecho">
+                        <span className="px-2.5 text-xs font-semibold text-white/80">Marcar:</span>
                         <button
                           type="button"
                           disabled={!elegidasAca.length}
                           onClick={() => marcarPaso(a, elegidasAca, 'mail', plataforma)}
-                          title="Primer paso: el mail ya salió. Queda presentada cuando también se marque la plataforma"
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-marca px-3 py-1.5 text-sm font-semibold text-white hover:bg-marca-oscuro disabled:opacity-50"
+                          title="El mail ya salió. Queda presentada cuando también esté marcada la plataforma"
+                          className="inline-flex items-center gap-1.5 border-l border-white/20 px-3 py-1.5 hover:bg-marca-oscuro disabled:opacity-50"
                         >
-                          <Mail className="h-4 w-4" /> Mail enviado
+                          <Mail className="h-4 w-4" /> Mail
                         </button>
                         <button
                           type="button"
                           disabled={!elegidasAca.length}
                           onClick={() => marcarPaso(a, elegidasAca, 'plataforma', plataforma)}
-                          title="Segundo paso: ya está subida. Queda presentada cuando también se marque el mail"
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-marca px-3 py-1.5 text-sm font-semibold text-white hover:bg-marca-oscuro disabled:opacity-50"
+                          title="Ya está subida. Queda presentada cuando también esté marcado el mail"
+                          className="inline-flex items-center gap-1.5 border-l border-white/20 px-3 py-1.5 hover:bg-marca-oscuro disabled:opacity-50"
                         >
-                          <MonitorUp className="h-4 w-4" /> Subida a la plataforma
+                          <MonitorUp className="h-4 w-4" /> Plataforma
                         </button>
-                      </>
+                      </div>
                     ) : (
                       <button
                         type="button"
@@ -605,6 +592,44 @@ const aBase64 = (bytes: Uint8Array) => {
   let bin = ''
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
   return btoa(bin)
+}
+
+/** Un botón que abre una lista corta de opciones (se cierra al elegir o al tocar afuera). */
+function Desplegable({ etiqueta, opciones, disabled, clase }: { etiqueta: ReactNode; opciones: { texto: string; onElegir: () => void }[]; disabled?: boolean; clase: string }) {
+  const [abierto, setAbierto] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!abierto) return
+    const cerrar = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setAbierto(false)
+    }
+    document.addEventListener('mousedown', cerrar)
+    return () => document.removeEventListener('mousedown', cerrar)
+  }, [abierto])
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" disabled={disabled} onClick={() => setAbierto(!abierto)} aria-expanded={abierto} className={clase}>
+        {etiqueta} <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+      </button>
+      {abierto && !disabled && (
+        <div className="absolute right-0 z-20 mt-1 min-w-full whitespace-nowrap rounded-lg border border-slate-200 bg-white py-1 text-sm shadow-lg">
+          {opciones.map((o) => (
+            <button
+              key={o.texto}
+              type="button"
+              onClick={() => {
+                setAbierto(false)
+                o.onElegir()
+              }}
+              className="block w-full px-3 py-1.5 text-left hover:bg-fondo"
+            >
+              {o.texto}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
 }
 
 function IconoVia({ via }: { via: Via }) {

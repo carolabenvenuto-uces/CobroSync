@@ -12,6 +12,7 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
 ## [0.32.1] - 2026-12-09
+- Presentar → En un solo PDF: si la factura y la orden juntas pasan los 10 MB (lo máximo que aceptan las plataformas), se bajan por separado y se avisa cuáles.
 - Presentar → Descargar documentos: con muchas facturas la pantalla se trababa (se pedían todos los PDF juntos). Ahora se baja de a uno, con "Bajando 3 de 12…", y la pantalla sigue andando.
 
 ## [0.32.0] - 2026-12-09

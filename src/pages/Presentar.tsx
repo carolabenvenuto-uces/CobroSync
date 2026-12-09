@@ -149,16 +149,29 @@ export default function Presentar() {
         : r.archivos.map((x) => [x])
       let bajados = 0
       let noSeUnieron = 0
+      // Las plataformas no aceptan un PDF de más de 10 MB: si unidos pasan, se bajan por separado
+      const MAXIMO_UNIDO = 10 * 1024 * 1024
+      const muyGrandes: string[] = []
       for (const [n, tanda] of tandas.entries()) {
         setMensaje({ texto: `Bajando ${n + 1} de ${tandas.length}…` })
         const partes = await Promise.all(tanda.map(async (x) => ({ x, bytes: aBytes(await bajarDocumentoDeGoogle(x.id)) })))
-        if (tanda.length > 1) {
-          try {
-            bajar(tanda[0].juntos, await unirPdf(partes.map((p) => p.bytes)))
+        const juntoPesa = partes.reduce((t, p) => t + p.bytes.length, 0)
+        if (tanda.length > 1 && juntoPesa > MAXIMO_UNIDO) {
+          muyGrandes.push(tanda[0].juntos.replace(/ FC OR\.pdf$/, ''))
+          for (const p of partes) {
+            bajar(p.x.nombre, p.bytes)
             bajados++
-          } catch {
-            // un PDF que no se puede abrir (por ejemplo, protegido): se bajan por separado
-            noSeUnieron++
+          }
+        } else if (tanda.length > 1) {
+          try {
+            const unido = await unirPdf(partes.map((p) => p.bytes))
+            if (unido.length > MAXIMO_UNIDO) throw new Error('muy grande')
+            bajar(tanda[0].juntos, unido)
+            bajados++
+          } catch (e) {
+            // muy grande, o un PDF que no se puede abrir (por ejemplo, protegido): se bajan por separado
+            if (e instanceof Error && e.message === 'muy grande') muyGrandes.push(tanda[0].juntos.replace(/ FC OR\.pdf$/, ''))
+            else noSeUnieron++
             for (const p of partes) {
               bajar(p.x.nombre, p.bytes)
               bajados++
@@ -172,8 +185,8 @@ export default function Presentar() {
         await new Promise((listo) => setTimeout(listo, 300))
       }
       setMensaje({
-        texto: `Descargado: ${bajados} PDF${juntos ? ' (factura y orden juntas)' : ''}${r.faltan ? ` · ${r.faltan} sin archivo` : ''}${noSeUnieron ? ` · ${noSeUnieron} no se pudieron unir y bajaron por separado` : ''}.`,
-        error: r.faltan > 0 || noSeUnieron > 0,
+        texto: `Descargado: ${bajados} PDF${juntos ? ' (factura y orden juntas)' : ''}${r.faltan ? ` · ${r.faltan} sin archivo` : ''}${noSeUnieron ? ` · ${noSeUnieron} no se pudieron unir y bajaron por separado` : ''}${muyGrandes.length ? ` · ${muyGrandes.join(', ')}: juntas pasan los 10 MB que acepta la plataforma, bajaron por separado` : ''}.`,
+        error: r.faltan > 0 || noSeUnieron > 0 || muyGrandes.length > 0,
       })
     } catch (e) {
       setMensaje({ texto: e instanceof Error ? e.message : 'No se pudieron descargar los documentos.', error: true })

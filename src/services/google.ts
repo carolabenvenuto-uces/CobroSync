@@ -40,7 +40,7 @@ export const conectadoAGoogle = (): boolean => corredor() !== null
 
 /** Llama a una función de google/Codigo.gs y espera la respuesta. */
 /** Lo que se puede pedir al servidor mientras la administradora mira como otro usuario (nada que guarde). */
-const SOLO_LECTURA = new Set(['listarInformesEnviados', 'bajarInformeEnviado', 'obtenerIngresos', 'obtenerDatosRapidos', 'compararConPlanilla', 'obtenerDatos', 'obtenerDatosComprimidos', 'obtenerCambios', 'descargarDocumentos', 'reportarProblema', 'bajarInformeSemanal'])
+const SOLO_LECTURA = new Set(['listarDocumentosParaBajar', 'bajarDocumento', 'listarInformesEnviados', 'bajarInformeEnviado', 'obtenerIngresos', 'obtenerDatosRapidos', 'compararConPlanilla', 'obtenerDatos', 'obtenerDatosComprimidos', 'obtenerCambios', 'descargarDocumentos', 'reportarProblema', 'bajarInformeSemanal'])
 let textoSoloMirar: string | null = null
 /** Con un texto, el servidor solo se consulta: todo lo que guarda se rechaza con ese texto. */
 export function fijarSoloMirar(texto: string | null) {
@@ -249,6 +249,15 @@ export function actualizarPlanillaEnGoogle(): Promise<{ completadas: number; aho
 
 /** Guarda los ajustes en la pestaña Config (plazos y avisos) y en Aseguradoras (recibe FCE). Solo Cobranzas. */
 /** Los documentos de varias facturas en un .zip (para presentarlas a la compañía). */
+/** Presentar: la lista de PDF para bajar (sin el contenido) y después cada uno por separado. */
+export function listarDocumentosDeGoogle(ids: string[]): Promise<{ archivos: { id: string; nombre: string; comprobante: string; juntos: string }[]; faltan: number }> {
+  return llamar('listarDocumentosParaBajar', ids)
+}
+
+export function bajarDocumentoDeGoogle(id: string): Promise<string> {
+  return llamar('bajarDocumento', id)
+}
+
 export function descargarDocumentosDeGoogle(ids: string[], nombre: string): Promise<{ archivos: { nombre: string; base64: string; comprobante: string; juntos: string }[]; cantidad: number; faltan: number }> {
   return llamar('descargarDocumentos', ids, nombre)
 }

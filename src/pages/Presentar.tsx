@@ -8,8 +8,9 @@ import { atendidaPorOtra } from '../domain/pedidos'
 import { esMipyme } from '../domain/plazos'
 import { calcularSemaforo } from '../domain/semaforo'
 import type { Aseguradora, Comprobante } from '../domain/tipos'
+import { comprimirPdf } from '../lib/comprimirPdf'
 import { unirPdf } from '../lib/unirPdf'
-import { avisarSiniestroEnGoogle, descargarDocumentosDeGoogle, presentarPorMailEnGoogle } from '../services/google'
+import { avisarSiniestroEnGoogle, bajarDocumentoDeGoogle, listarDocumentosDeGoogle, presentarPorMailEnGoogle } from '../services/google'
 import { armarMailPresentacion, armarMailSiniestro } from '../domain/mailPresentacion'
 import { NOMBRE_VIA, plataformaDe, viaDe, type Via } from '../domain/canal'
 import { diffDias, sumarDias } from '../lib/fechas'
@@ -117,7 +118,7 @@ export default function Presentar() {
 
   // Todos los PDF de las facturas elegidas, cada uno por separado, con el número de factura en cada nombre
   // juntos: la factura y la orden de cada factura en un solo PDF (opcional)
-  async function descargar(id: string, a: Aseguradora | undefined, via: Via, lista: Comprobante[], plataforma?: Aseguradora, juntos = false) {
+  async function descargar(id: string, lista: Comprobante[], juntos = false) {
     tomarlas(lista)
     if (fuente.tipo !== 'google') {
       setMensaje({ texto: 'La descarga de los documentos funciona en la versión conectada a la cuenta de la empresa.', error: true })
@@ -125,43 +126,81 @@ export default function Presentar() {
     }
     setDescargando(id)
     try {
-      const r = await descargarDocumentosDeGoogle(lista.map((c) => c.id), `${a?.nombre ?? 'compania'}${plataforma ? ` ${plataforma.nombre}` : a?.canal === 'ambas' ? ` ${{ mail: 'mail', portal: 'plataforma', ambas: 'mail y plataforma' }[via]}` : ''} ${hoy}`)
-      const aBytes = (b64: string) => Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0))
-      let paraBajar: { nombre: string; bytes: Uint8Array }[] = r.archivos.map((x) => ({ nombre: x.nombre, bytes: aBytes(x.base64) }))
-      let noSeUnieron = 0
-      if (juntos) {
-        paraBajar = []
-        const porFactura = new Map<string, typeof r.archivos>()
-        for (const x of r.archivos) porFactura.set(x.comprobante, [...(porFactura.get(x.comprobante) ?? []), x])
-        for (const grupo of porFactura.values()) {
-          if (grupo.length === 1) {
-            paraBajar.push({ nombre: grupo[0].nombre, bytes: aBytes(grupo[0].base64) })
-            continue
-          }
-          try {
-            paraBajar.push({ nombre: grupo[0].juntos, bytes: await unirPdf(grupo.map((x) => aBytes(x.base64))) })
-          } catch {
-            // un PDF que no se puede abrir (por ejemplo, protegido): se bajan por separado
-            noSeUnieron++
-            for (const x of grupo) paraBajar.push({ nombre: x.nombre, bytes: aBytes(x.base64) })
-          }
-        }
+      // Primero la lista (rápido) y después cada PDF por separado, a medida que llega: así la pantalla no se traba
+      const r = await listarDocumentosDeGoogle(lista.map((c) => c.id))
+      const aBytes = (b64: string) => {
+        const bin = atob(b64)
+        const bytes = new Uint8Array(bin.length)
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+        return bytes
       }
-      for (const [i, archivo] of paraBajar.entries()) {
-        // de a uno, con una pausa: el navegador no corta las descargas seguidas
-        if (i > 0) await new Promise((listo) => setTimeout(listo, 400))
-        const url = URL.createObjectURL(new Blob([archivo.bytes as BlobPart], { type: 'application/pdf' }))
+      const bajar = (nombre: string, bytes: Uint8Array) => {
+        const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }))
         const enlace = document.createElement('a')
         enlace.href = url
-        enlace.download = archivo.nombre
+        enlace.download = nombre
         document.body.appendChild(enlace)
         enlace.click()
         enlace.remove()
-        setTimeout(() => URL.revokeObjectURL(url), 5000)
+        setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      }
+      // De a una factura (juntos) o de a un archivo
+      const tandas = juntos
+        ? [...r.archivos.reduce((m, x) => m.set(x.comprobante, [...(m.get(x.comprobante) ?? []), x]), new Map<string, typeof r.archivos>()).values()]
+        : r.archivos.map((x) => [x])
+      let bajados = 0
+      let noSeUnieron = 0
+      // Las plataformas no aceptan un PDF de más de 10 MB: si pasa, se achica (las imágenes de los
+      // escaneos con menos resolución); si aun así pasa, se baja por separado y se avisa
+      const MAXIMO = 10 * 1024 * 1024
+      const muyGrandes: string[] = []
+      let achicados = 0
+      const aMedida = async (bytes: Uint8Array) => {
+        if (bytes.length <= MAXIMO) return bytes
+        const chico = await comprimirPdf(bytes, MAXIMO).catch(() => bytes)
+        if (chico.length < bytes.length) achicados++
+        return chico
+      }
+      const numero = (t: (typeof r.archivos)[number]) => t.juntos.replace(/ FC OR\.pdf$/, '')
+      for (const [n, tanda] of tandas.entries()) {
+        setMensaje({ texto: `Bajando ${n + 1} de ${tandas.length}…` })
+        const partes = await Promise.all(tanda.map(async (x) => ({ x, bytes: aBytes(await bajarDocumentoDeGoogle(x.id)) })))
+        let unido: Uint8Array | null = null
+        if (tanda.length > 1) {
+          try {
+            unido = await unirPdf(partes.map((p) => p.bytes))
+          } catch {
+            // un PDF que no se puede abrir (por ejemplo, protegido): se bajan por separado
+            noSeUnieron++
+          }
+        }
+        if (unido) {
+          if (unido.length > MAXIMO) setMensaje({ texto: `Bajando ${n + 1} de ${tandas.length}… (achicando ${numero(tanda[0])}, pesa más de 10 MB)` })
+          const listo = await aMedida(unido)
+          if (listo.length <= MAXIMO) {
+            bajar(tanda[0].juntos, listo)
+            bajados++
+          } else {
+            muyGrandes.push(numero(tanda[0]))
+            for (const p of partes) {
+              bajar(p.x.nombre, await aMedida(p.bytes))
+              bajados++
+            }
+          }
+        } else {
+          for (const p of partes) {
+            const listo = await aMedida(p.bytes)
+            if (listo.length > MAXIMO) muyGrandes.push(p.x.nombre)
+            bajar(p.x.nombre, listo)
+            bajados++
+          }
+        }
+        // una pausa corta: el navegador no corta las descargas seguidas
+        await new Promise((listo) => setTimeout(listo, 300))
       }
       setMensaje({
-        texto: `Descargado: ${paraBajar.length} ${paraBajar.length === 1 ? 'PDF' : 'PDF'}${juntos ? ' (factura y orden juntas)' : ''}${r.faltan ? ` · ${r.faltan} sin archivo` : ''}${noSeUnieron ? ` · ${noSeUnieron} no se pudieron unir y bajaron por separado` : ''}.`,
-        error: r.faltan > 0 || noSeUnieron > 0,
+        texto: `Descargado: ${bajados} PDF${juntos ? ' (factura y orden juntas)' : ''}${r.faltan ? ` · ${r.faltan} sin archivo` : ''}${noSeUnieron ? ` · ${noSeUnieron} no se pudieron unir y bajaron por separado` : ''}${achicados ? ` · ${achicados} ${achicados === 1 ? 'se achicó' : 'se achicaron'} para que pesen menos de 10 MB` : ''}${muyGrandes.length ? ` · ${muyGrandes.join(', ')}: aun achicado pasa los 10 MB que acepta la plataforma` : ''}.`,
+        error: r.faltan > 0 || noSeUnieron > 0 || muyGrandes.length > 0,
       })
     } catch (e) {
       setMensaje({ texto: e instanceof Error ? e.message : 'No se pudieron descargar los documentos.', error: true })
@@ -305,13 +344,13 @@ export default function Presentar() {
                     )}
                   </span>
                   <div className="ml-auto flex flex-wrap items-center gap-2">
-                    <button type="button" disabled={!elegidasAca.length || descargando === id} onClick={() => descargar(id, a, via, elegidasAca, plataforma)} className={boton}>
+                    <button type="button" disabled={!elegidasAca.length || descargando === id} onClick={() => descargar(id, elegidasAca)} className={boton}>
                       <Download className="h-4 w-4 text-marca" /> {descargando === id ? 'Preparando…' : 'Descargar documentos'}
                     </button>
                     <button
                       type="button"
                       disabled={!elegidasAca.length || descargando === id}
-                      onClick={() => descargar(id, a, via, elegidasAca, plataforma, true)}
+                      onClick={() => descargar(id, elegidasAca, true)}
                       title="Un PDF por factura, con la factura y la orden juntas"
                       className={boton}
                     >

@@ -11,6 +11,10 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.32.1] - 2026-12-09
+- Presentar → descargar: si un PDF (o la factura y la orden juntas) pasa los 10 MB que aceptan las plataformas, CobroSync lo **achica** bajando la resolución de las imágenes escaneadas; el texto de la factura queda igual. Si aun así pasa, se avisa cuál (y la factura y la orden bajan por separado).
+- Presentar → Descargar documentos: con muchas facturas la pantalla se trababa (se pedían todos los PDF juntos). Ahora se baja de a uno, con "Bajando 3 de 12…", y la pantalla sigue andando.
+
 ## [0.32.0] - 2026-12-09
 - Presentar → **Siniestro no habilitado** (compañías que van por plataforma, como Zurich en Grant): sale un mail por factura a quien habilita los siniestros, con el texto de Ajustes → Correos → "Siniestro no habilitado", y la factura queda **en pausa**. Cuando lo habilitan, se reanuda desde Seguimiento → En pausa y vuelve a Presentar para subirla a la plataforma.
 - Compañías: dato nuevo "Si el siniestro no está habilitado en la plataforma, avisar a" (lo cargan Cobranzas y la administradora).

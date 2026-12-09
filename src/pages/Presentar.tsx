@@ -181,7 +181,12 @@ export default function Presentar() {
   }
 
   const boton = 'inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold hover:bg-fondo disabled:opacity-50'
-  const [abierta, setAbierta] = useState<string | null>(null)
+  const [abierta, setAbiertaSola] = useState<string | null>(null)
+  // Al abrir o cerrar una compañía, el aviso de lo último que se hizo (de otra compañía) se va
+  const setAbierta = (id: string | null) => {
+    setAbiertaSola(id)
+    setMensaje(null)
+  }
   const grupo = grupos.find((g) => g.id === abierta) ?? null
   useEffect(() => {
     if (!abierta) return

@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.33.3] - 2026-12-09
+- Presentar: menos botones. "Descargar" abre las dos opciones (cada PDF por separado o factura y orden juntas); "Más" tiene "Siniestro no habilitado" y "Pasar a …"; en mail y plataforma, "Marcar: Mail | Plataforma".
+
 ## [0.33.2] - 2026-12-09
 - Presentar: en las compañías con otra plataforma (Allianz y Utrace), botón "Pasar a Utrace" (o "Pasar a Allianz") para las elegidas. Pasan a su fila y se presentan y se reclaman ahí.
 

@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.32.3] - 2026-12-09
+- Presentar → descargar más rápido: se piden 4 PDF a la vez (antes de a uno) y la lista sale sin abrir cada archivo en Drive. Si alguno ya no está en Drive, se avisa al final.
+
 ## [0.32.2] - 2026-12-09
 - Presentar: al descargar, la factura tildada ya no desaparece de la lista un momento (lo que volvía de Google llegaba incompleto).
 

@@ -1519,6 +1519,51 @@ function archivosDeComprobante_(c) {
  * Presentar: los PDF de las facturas elegidas. Si es uno solo, el PDF; si son varios, un .zip.
  * Cada archivo va una sola vez (FC OR no se repite). Solo Cobranzas.
  */
+/**
+ * Presentar → descargar: primero la lista de PDF (sin el contenido, rápido) y después se baja cada uno
+ * por separado (bajarDocumento). Así la pantalla no se traba con muchas facturas.
+ */
+function listarDocumentosParaBajar(ids) {
+  if (usuarioActual_().rol !== 'auditoria') throw new Error('Solo Cobranzas puede descargar los documentos.');
+  var hoja = hoja_(HOJAS.comprobantes);
+  var archivos = [];
+  var faltan = 0;
+  var nombres = {};
+  (ids || []).slice(0, 200).forEach(function (id) {
+    var fila = buscarFila_(hoja, id);
+    if (!fila) return;
+    var c = leerFila_(hoja, fila);
+    var vistos = {};
+    (c.documentos || []).forEach(function (d) {
+      if (!d || d.estado === 'faltante') return;
+      var enlaces = (d.adjuntos && d.adjuntos.length) ? d.adjuntos : (d.url ? [{ url: d.url, archivo: d.archivo }] : []);
+      if (!enlaces.length) { faltan++; return; }
+      enlaces.forEach(function (a) {
+        var m = String(a.url || '').match(/[-\w]{25,}/);
+        if (!m) { faltan++; return; }
+        if (vistos[m[0]]) return;
+        vistos[m[0]] = true;
+        var base = String(a.archivo || '').trim() || (Number(c.puntoVenta) + '-' + Number(c.numero));
+        try { base = DriveApp.getFileById(m[0]).getName() || base; } catch (e) { faltan++; return; }
+        if (!/\.pdf$/i.test(base)) base += '.pdf';
+        // dos archivos con el mismo nombre se pisarían en Descargas
+        var n = base, k = 2;
+        while (nombres[n]) n = base.replace(/\.pdf$/i, ' (' + (k++) + ').pdf');
+        nombres[n] = true;
+        archivos.push({ id: m[0], nombre: n, comprobante: id, juntos: Number(c.puntoVenta) + '-' + Number(c.numero) + ' FC OR.pdf' });
+      });
+    });
+  });
+  if (!archivos.length) throw new Error('Las facturas elegidas no tienen documentos para descargar.');
+  return { archivos: archivos, faltan: faltan };
+}
+
+/** Un PDF de la lista de arriba (solo Cobranzas). */
+function bajarDocumento(id) {
+  if (usuarioActual_().rol !== 'auditoria') throw new Error('Solo Cobranzas puede descargar los documentos.');
+  return Utilities.base64Encode(DriveApp.getFileById(String(id)).getBlob().getBytes());
+}
+
 function descargarDocumentos(ids, nombre) {
   if (usuarioActual_().rol !== 'auditoria') throw new Error('Solo Cobranzas puede descargar los documentos.');
   var hoja = hoja_(HOJAS.comprobantes);

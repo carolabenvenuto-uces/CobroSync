@@ -549,6 +549,10 @@ prueba('descargar: un PDF solo si es uno (FC OR no se repite); varios, en un .zi
   gs('aplicarCambios', [{ id: otra.id, documentos: [{ tipo: 'factura', estado: 'ok', url: dos }] }])
   const r = gs('descargarDocumentos', [c.id], 'Sancor 2026-11-04')
   esperar(r.cantidad === 1 && r.archivos.length === 1 && /\.pdf$/.test(r.archivos[0].nombre), JSON.stringify(r.archivos.map((a) => a.nombre)))
+  // La pantalla baja primero la lista y después cada PDF
+  const l = gs('listarDocumentosParaBajar', [c.id, otra.id])
+  esperar(l.archivos.length === 2 && l.archivos.every((x) => x.id && /\.pdf$/.test(x.nombre)) && new Set(l.archivos.map((x) => x.nombre)).size === 2, JSON.stringify(l.archivos))
+  esperar(typeof gs('bajarDocumento', l.archivos[0].id) === 'string', 'no bajó el PDF')
   const z = gs('descargarDocumentos', [c.id, otra.id], 'Sancor 2026-11-04')
   const nombres = z.archivos.map((a) => a.nombre)
   esperar(z.cantidad === 2 && nombres.length === 2 && nombres.every((n) => /\.pdf$/.test(n)) && new Set(nombres).size === 2, JSON.stringify(nombres))

@@ -849,7 +849,17 @@ function guardarAseguradoras(lista, completarExistentes, exacto) {
  * Guarda un PDF o una foto en Drive: carpeta de la sucursal → mes → factura.
  * Devuelve el nombre y el link del archivo.
  */
+/** Más de 5 MB no entra en el mail a la compañía (Gmail: 25 MB por mail con todo). La pantalla ya avisa. */
+var MAXIMO_PDF_MB_ = 5;
+function exigirPesoPdf_(nombre, base64) {
+  var bytes = Math.floor(String(base64 || '').length * 3 / 4);
+  if (bytes > MAXIMO_PDF_MB_ * 1024 * 1024) {
+    throw new Error('"' + nombre + '" pesa ' + (bytes / 1024 / 1024).toFixed(1).replace('.', ',') + ' MB (el máximo es ' + MAXIMO_PDF_MB_ + ' MB): así no entra en el mail a la compañía. Escanealo de nuevo en blanco y negro y a 200 ppp, o comprimilo antes de subirlo.');
+  }
+}
+
 function subirArchivo(comprobanteId, tipoDocumento, nombre, mime, base64, siniestro) {
+  exigirPesoPdf_(nombre, base64);
   var usuario = usuarioActual_();
   if (usuario.rol === 'gerencia') throw new Error('Gerencia solo puede consultar.');
   // Solo la fila de esta factura (leer toda la hoja tardaba segundos por cada PDF)
@@ -964,6 +974,7 @@ function compartirEnLaEmpresa_(archivo) {
  * El punto de venta tiene que ser de la sucursal: así un número mal tipeado de otra sucursal no entra.
  */
 function subirEnEspera(puntoVenta, numero, tipo, siniestro, nombre, mime, base64) {
+  exigirPesoPdf_(nombre, base64);
   var usuario = usuarioActual_();
   if (usuario.rol !== 'sucursal' && !usuario.sucursalPropia) throw new Error('Solo las sucursales suben documentos de facturas de hoy.');
   var deQuien = usuario.rol === 'sucursal' ? usuario.sucursal : usuario.sucursalPropia;

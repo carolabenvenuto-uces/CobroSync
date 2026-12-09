@@ -6,7 +6,7 @@ import { facturasParaCargar, LARGO_MAXIMO_NOMBRE, patenteDelNombre, revisarNombr
 import { facturaDeHoy, numerosDelNombre, puntosDeVenta } from '../domain/espera'
 import { DOCUMENTOS_REQUERIDOS, NOMBRE_DOCUMENTO } from '../domain/semaforo'
 import type { Documento, TipoDocumento } from '../domain/tipos'
-import { esPdf, prepararArchivo } from '../lib/imagenes'
+import { esPdf, muyPesado, prepararArchivo, textoMuyPesado } from '../lib/imagenes'
 import { formatoComprobante } from '../lib/formato'
 import { claseSelect } from './ui/Estados'
 
@@ -95,6 +95,8 @@ export function CargaMasiva({ onCerrar, iniciales }: { onCerrar: () => void; /**
     setFilas((actuales) => [
       ...actuales,
       ...nuevos.map((archivo): Fila => {
+        // Muy pesado: no entra en el mail a la compañía; se avisa antes de intentar subirlo
+        if (esPdf(archivo) && muyPesado(archivo)) return { archivo, facturaId: '', tipo: 'documentacion', error: textoMuyPesado(archivo), siniestro: '' }
         const r = revisarNombre(archivo.name, facturas, esPdf(archivo), true, formatos)
         if (!r.ok) {
           // ¿Factura de hoy? El número es de un punto de venta de la sucursal pero todavía no está en Quiter

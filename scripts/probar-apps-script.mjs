@@ -609,6 +609,21 @@ prueba('en pausa: se guarda con su motivo, la nota interna queda marcada y no cu
   gs('aplicarCambios', [{ id: c.id, campos: { pausa: null } }])
   esperar(gs('obtenerDatos').datos.comprobantes.find((x) => x.id === c.id).pausa === null, 'no se reanudó')
 })
+prueba('siniestro no habilitado: sale el mail a quien lo habilita y la factura queda en pausa', () => {
+  como('auditoria@svaauto.com.ar')
+  const d = gs('obtenerDatos').datos
+  const c = d.comprobantes.find((x) => x.tipo === 'FC' && x.siniestro && x.estado !== 'cobrada' && x.estado !== 'anulada' && !x.pausa)
+  falla(() => gs('avisarSiniestroNoHabilitado', [c.id]).resultados[0].ok || (() => { throw new Error('a quién avisar') })(), 'a quién avisar')
+  gs('guardarContactosCompania', c.aseguradoraId, { mailSiniestros: 'habilita@plataforma.example' })
+  mails.length = 0
+  const r = gs('avisarSiniestroNoHabilitado', [c.id])
+  esperar(r.resultados[0].ok && mails.length === 1 && mails[0].to === 'habilita@plataforma.example', JSON.stringify(r.resultados))
+  esperar(mails[0].subject.includes(String(c.siniestro).trim()) && mails[0].body.includes('Por favor, informarnos cómo proceder'), mails[0].subject)
+  const ahora = gs('obtenerDatos').datos.comprobantes.find((x) => x.id === c.id)
+  esperar(ahora.pausa && ahora.pausa.motivo === 'Siniestro inhabilitado' && ahora.eventos.at(-1).interno === true, JSON.stringify(ahora.pausa))
+  // Una vez habilitado, se reanuda y vuelve a Presentar
+  gs('aplicarCambios', [{ id: c.id, campos: { pausa: null } }])
+})
 prueba('un reporte técnico le llega solo a la desarrolladora', () => {
   como('rocamora@svaauto.com.ar')
   falla(() => gs('reportarProblema', 'No carga', {}), 'correo de soporte')

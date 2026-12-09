@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { RotateCcw, Save } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import { AVISOS_INICIALES, INFORME_INICIAL, PLAZOS_INICIALES, type Ajustes as AjustesGuardados, type AjustesInforme, type Plazos } from '../../domain/plazos'
-import { ASUNTO_PRESENTACION, TEXTO_PRESENTACION } from '../../domain/mailPresentacion'
+import { ASUNTO_PRESENTACION, ASUNTO_SINIESTRO, TEXTO_PRESENTACION, TEXTO_SINIESTRO } from '../../domain/mailPresentacion'
 import { TEXTOS_INICIALES, type TextosAvisos } from '../../domain/textos'
 import type { Aseguradora, MetaDemo } from '../../domain/tipos'
 
@@ -14,6 +14,7 @@ interface Valores {
   textos: TextosAvisos
   informe: AjustesInforme
   plantilla: { asunto: string; texto: string }
+  plantillaSiniestro: { asunto: string; texto: string }
 }
 
 function desdeLoGuardado(meta: MetaDemo, aseguradoras: Aseguradora[]): Valores {
@@ -26,6 +27,7 @@ function desdeLoGuardado(meta: MetaDemo, aseguradoras: Aseguradora[]): Valores {
     textos: { ...TEXTOS_INICIALES, ...(meta.textos ?? {}) },
     informe: { ...INFORME_INICIAL, ...(meta.informe ?? {}), texto: meta.informe?.texto || INFORME_INICIAL.texto, asunto: meta.informe?.asunto || INFORME_INICIAL.asunto },
     plantilla: { asunto: meta.plantillaPresentacion?.asunto || ASUNTO_PRESENTACION, texto: meta.plantillaPresentacion?.texto || TEXTO_PRESENTACION },
+    plantillaSiniestro: { asunto: meta.plantillaSiniestro?.asunto || ASUNTO_SINIESTRO, texto: meta.plantillaSiniestro?.texto || TEXTO_SINIESTRO },
   }
 }
 
@@ -64,7 +66,7 @@ export function useAjustes() {
     }
     try {
       setEstado({ texto: 'Guardando…' })
-      await guardarAjustes({ plazos: plazosAGuardar, companiasSinFce: [...v.sinFce], avisos: v.avisos, textos: v.textos, informe: v.informe, plantillaPresentacion: v.plantilla })
+      await guardarAjustes({ plazos: plazosAGuardar, companiasSinFce: [...v.sinFce], avisos: v.avisos, textos: v.textos, informe: v.informe, plantillaPresentacion: v.plantilla, plantillaSiniestro: v.plantillaSiniestro })
       borrador = null
       setEstado({ texto: conGoogle ? 'Guardado. Ya rige para todos.' : 'Guardado.' })
     } catch (e) {
@@ -86,6 +88,7 @@ export function useAjustes() {
     setTextos: campo('textos'),
     setInforme: campo('informe'),
     setPlantilla: campo('plantilla'),
+    setPlantillaSiniestro: campo('plantillaSiniestro'),
     plazosAGuardar,
     conGoogle,
     barra: <BarraGuardar hayCambios={hayCambios} estado={estado} onGuardar={() => void guardar()} onDescartar={descartar} />,

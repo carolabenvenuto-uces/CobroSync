@@ -1,5 +1,6 @@
 import { formatoComprobante, formatoPesos } from '../lib/formato'
 import type { Aseguradora, Comprobante } from './tipos'
+import { siniestroCorto } from './canal'
 
 /**
  * El mail con el que se presenta cada factura a la compañía. El asunto y el texto se cambian en
@@ -45,4 +46,15 @@ export function armarMailPresentacion(
     .map(poner)
     .join('\n')
   return { asunto: `${c.reenviar ? 'Reenvío de documentación · ' : ''}${asunto}`, texto }
+}
+
+/** Mail cuando el siniestro no está habilitado en la plataforma (Zurich en Grant, por ejemplo). */
+export const DATOS_MAIL_SINIESTRO = DATOS_MAIL_PRESENTACION.filter(([k]) => k !== '{envio}')
+export const ASUNTO_SINIESTRO = 'Siniestro {siniestro} no habilitado en la plataforma'
+export const TEXTO_SINIESTRO = 'Buenos días,\n\nMe comunico por la falta del siniestro {siniestro} en su plataforma. Por favor, informarnos cómo proceder.\n\nSaludos,\nCobranzas Seguros'
+
+export function armarMailSiniestro(plantilla: { asunto?: string; texto?: string } | undefined, c: Comprobante, compania: Aseguradora | undefined) {
+  // El siniestro como lo conoce la compañía (sin el prefijo largo, si tiene un largo cargado)
+  const conCorto = { ...c, siniestro: siniestroCorto(compania, c.siniestro), reenviar: null } as Comprobante
+  return armarMailPresentacion({ asunto: plantilla?.asunto?.trim() || ASUNTO_SINIESTRO, texto: plantilla?.texto?.trim() || TEXTO_SINIESTRO }, conCorto, compania)
 }

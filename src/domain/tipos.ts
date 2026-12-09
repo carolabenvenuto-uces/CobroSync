@@ -89,6 +89,8 @@ export interface Aseguradora {
   siniestrosPorPlataforma?: string
   /** el siniestro son los últimos N dígitos del número completo (La Segunda: 0101 2026 000 2950082 → 2950082) */
   largoSiniestro?: number | null
+  /** a quién se le avisa cuando el siniestro no está habilitado en la plataforma (mails, separados por coma) */
+  mailSiniestros?: string
   /** cuenta que comparte el sector para entrar a la plataforma (solo le llega a Cobranzas) */
   usuarioPlataforma?: string
   clavePlataforma?: string
@@ -291,6 +293,8 @@ export interface MetaDemo {
   avisos?: { porMail: boolean; correosGerencia: string; correoSoporte?: string; nombreSoporte?: string }
   /** Cobranzas: el asunto y el texto del mail de presentación (vacío = el de siempre) */
   plantillaPresentacion?: { asunto: string; texto: string }
+  /** mail de siniestro no habilitado en la plataforma (Ajustes → Correos) */
+  plantillaSiniestro?: { asunto: string; texto: string }
   /** solo la administradora: el informe semanal (ver AjustesInforme) */
   informe?: { activo: boolean; correos: string; hora: number; asunto: string; texto: string; cobradoAnioAnterior: number }
   /** quién da soporte a la plataforma (lo ven todos los sectores) */

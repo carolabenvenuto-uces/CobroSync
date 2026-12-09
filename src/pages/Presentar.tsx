@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, CalendarCheck, Check, ChevronRight, Copy, Download, ExternalLink, Files, Mail, MonitorUp, Search, X } from 'lucide-react'
+import { ArrowLeft, CalendarCheck, Check, ChevronRight, CirclePause, Copy, Download, ExternalLink, Files, Mail, MonitorUp, Search, X } from 'lucide-react'
 import { EtiquetaMipyme } from '../components/ui/Badges'
 import { EncabezadoPagina } from '../components/ui/Card'
 import { claseSelect } from '../components/ui/Estados'
@@ -9,8 +9,8 @@ import { esMipyme } from '../domain/plazos'
 import { calcularSemaforo } from '../domain/semaforo'
 import type { Aseguradora, Comprobante } from '../domain/tipos'
 import { unirPdf } from '../lib/unirPdf'
-import { descargarDocumentosDeGoogle, presentarPorMailEnGoogle } from '../services/google'
-import { armarMailPresentacion } from '../domain/mailPresentacion'
+import { avisarSiniestroEnGoogle, descargarDocumentosDeGoogle, presentarPorMailEnGoogle } from '../services/google'
+import { armarMailPresentacion, armarMailSiniestro } from '../domain/mailPresentacion'
 import { NOMBRE_VIA, plataformaDe, viaDe, type Via } from '../domain/canal'
 import { diffDias, sumarDias } from '../lib/fechas'
 import { enlacesDe, separarLista } from '../lib/listas'
@@ -34,7 +34,8 @@ export default function Presentar() {
   const [elegidas, setElegidas] = useState<Set<string>>(new Set())
   const [fecha, setFecha] = useState(hoy)
   const [buscar, setBuscar] = useState('')
-  const [mails, setMails] = useState<{ a: Aseguradora | undefined; via: Via; lista: Comprobante[]; plataforma?: Aseguradora } | null>(null)
+  // modo: presentar (con los PDF) o avisar que el siniestro no está habilitado en la plataforma
+  const [mails, setMails] = useState<{ a: Aseguradora | undefined; via: Via; lista: Comprobante[]; plataforma?: Aseguradora; modo?: 'presentar' | 'siniestro' } | null>(null)
   const [mensaje, setMensaje] = useState<{ texto: string; error?: boolean } | null>(null)
   const [descargando, setDescargando] = useState<string | null>(null)
 
@@ -109,9 +110,9 @@ export default function Presentar() {
   }
 
   // Un mail por factura, cada uno con el detalle de su factura y siniestro
-  function armarMails(a: Aseguradora | undefined, via: Via, lista: Comprobante[], plataforma?: Aseguradora) {
+  function armarMails(a: Aseguradora | undefined, via: Via, lista: Comprobante[], plataforma?: Aseguradora, modo: 'presentar' | 'siniestro' = 'presentar') {
     tomarlas(lista)
-    setMails({ a, via, lista, plataforma })
+    setMails({ a, via, lista, plataforma, modo })
   }
 
   // Todos los PDF de las facturas elegidas, cada uno por separado, con el número de factura en cada nombre
@@ -316,6 +317,17 @@ export default function Presentar() {
                     >
                       <Files className="h-4 w-4 text-marca" /> En un solo PDF
                     </button>
+                    {via !== 'mail' && (
+                      <button
+                        type="button"
+                        disabled={!elegidasAca.length}
+                        onClick={() => armarMails(a, via, elegidasAca, plataforma, 'siniestro')}
+                        title="Avisar por mail que el siniestro no está habilitado en la plataforma; la factura queda en pausa"
+                        className={boton}
+                      >
+                        <CirclePause className="h-4 w-4 text-marca" /> Siniestro no habilitado
+                      </button>
+                    )}
                     {via !== 'portal' && (
                       <button type="button" disabled={!elegidasAca.length} onClick={() => armarMails(a, via, elegidasAca, plataforma)} className={boton}>
                         <Mail className="h-4 w-4 text-marca" /> Enviar por mail
@@ -466,6 +478,7 @@ function EnviarPorMail({
   lista,
   fecha,
   onCerrar,
+  modo = 'presentar',
 }: {
   a: Aseguradora | undefined
   plataforma?: Aseguradora
@@ -473,9 +486,11 @@ function EnviarPorMail({
   lista: Comprobante[]
   fecha: string
   onCerrar: () => void
+  modo?: 'presentar' | 'siniestro'
 }) {
   const { fuente, refrescarComprobantes, datos } = useApp()
-  const para = separarLista((plataforma ?? a)?.email)
+  const siniestro = modo === 'siniestro'
+  const para = separarLista(siniestro ? (plataforma ?? a)?.mailSiniestros : (plataforma ?? a)?.email)
   const [enviando, setEnviando] = useState(false)
   const [resultados, setResultados] = useState<Map<string, { ok: boolean; error?: string }> | null>(null)
   const sinPdf = (c: Comprobante) => !c.documentos.some((d) => d.url || d.adjuntos?.some((x) => x.url))
@@ -494,10 +509,12 @@ function EnviarPorMail({
   async function enviar() {
     setEnviando(true)
     try {
-      const r = await presentarPorMailEnGoogle(
-        lista.map((c) => c.id),
-        fecha,
-      )
+      const r = siniestro
+        ? await avisarSiniestroEnGoogle(lista.map((c) => c.id))
+        : await presentarPorMailEnGoogle(
+            lista.map((c) => c.id),
+            fecha,
+          )
       refrescarComprobantes(r.comprobantes)
       setResultados(new Map(r.resultados.map((x) => [x.id, x])))
     } catch (e) {
@@ -510,16 +527,26 @@ function EnviarPorMail({
   return (
     <>
       <div className="fixed inset-0 z-50 bg-noche/40" onClick={() => !enviando && onCerrar()} aria-hidden="true" />
-      <div className="fixed inset-x-0 top-6 z-50 mx-auto flex max-h-[90vh] w-[min(46rem,95vw)] flex-col rounded-xl bg-white shadow-2xl" role="dialog" aria-label="Enviar por mail">
+      <div className="fixed inset-x-0 top-6 z-50 mx-auto flex max-h-[90vh] w-[min(46rem,95vw)] flex-col rounded-xl bg-white shadow-2xl" role="dialog" aria-label={siniestro ? 'Siniestro no habilitado' : 'Enviar por mail'}>
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 p-5">
           <div>
-            <h2 className="text-lg font-extrabold">Enviar por mail · {(plataforma ?? a)?.nombre ?? 'la compañía'}</h2>
+            <h2 className="text-lg font-extrabold">
+              {siniestro ? 'Siniestro no habilitado' : 'Enviar por mail'} · {(plataforma ?? a)?.nombre ?? 'la compañía'}
+            </h2>
             <p className="mt-0.5 text-sm text-slate-600">
-              Un mail por factura, desde la cuenta de Cobranzas, con sus PDF adjuntos. Quedan presentadas el {formatoFecha(fecha)}.
+              {siniestro
+                ? 'Un mail por factura, desde la cuenta de Cobranzas, para que habiliten el siniestro en la plataforma. Las facturas quedan en pausa: cuando lo habiliten, se reanudan desde Seguimiento → En pausa y vuelven a Presentar.'
+                : `Un mail por factura, desde la cuenta de Cobranzas, con sus PDF adjuntos. Quedan presentadas el ${formatoFecha(fecha)}.`}
             </p>
             <p className="mt-1 text-sm">
               Para:{' '}
-              {para.length ? <strong>{para.join(', ')}</strong> : <span className="font-semibold text-amber-700">la compañía no tiene mails para presentar (Compañías)</span>}
+              {para.length ? (
+                <strong>{para.join(', ')}</strong>
+              ) : (
+                <span className="font-semibold text-amber-700">
+                  {siniestro ? 'falta a quién avisar (Compañías → "Si el siniestro no está habilitado, avisar a")' : 'la compañía no tiene mails para presentar (Compañías)'}
+                </span>
+              )}
             </p>
           </div>
           <button type="button" disabled={enviando} onClick={onCerrar} className="rounded-lg p-1.5 text-slate-400 hover:bg-fondo hover:text-noche" aria-label="Cerrar">
@@ -529,7 +556,7 @@ function EnviarPorMail({
         <ul className="flex-1 divide-y divide-slate-100 overflow-y-auto px-5">
           {lista.map((c) => {
             const r = resultados?.get(c.id)
-            const mail = armarMailPresentacion(datos?.meta.plantillaPresentacion, c, a)
+            const mail = siniestro ? armarMailSiniestro(datos?.meta.plantillaSiniestro, c, a) : armarMailPresentacion(datos?.meta.plantillaPresentacion, c, a)
             const abierta = abierto === c.id
             return (
               <li key={c.id} className="py-2.5 text-sm">
@@ -542,7 +569,9 @@ function EnviarPorMail({
                   </div>
                   <div className="shrink-0 text-right text-xs">
                     {r ? (
-                      r.ok ? <span className="font-semibold text-teal-700">Enviada</span> : <span className="font-semibold text-red-800">{r.error}</span>
+                      r.ok ? <span className="font-semibold text-teal-700">{siniestro ? 'Enviado · en pausa' : 'Enviada'}</span> : <span className="font-semibold text-red-800">{r.error}</span>
+                    ) : siniestro ? (
+                      !c.siniestro && <span className="font-semibold text-amber-700">Sin siniestro</span>
                     ) : sinPdf(c) ? (
                       <span className="font-semibold text-amber-700">Sin PDF</span>
                     ) : null}
@@ -558,7 +587,7 @@ function EnviarPorMail({
                       <dt className="w-16 shrink-0 font-semibold text-slate-500">Asunto</dt>
                       <dd className="font-semibold">{mail.asunto}</dd>
                     </div>
-                    <div className="flex gap-2">
+                    {!siniestro && <div className="flex gap-2">
                       <dt className="w-16 shrink-0 font-semibold text-slate-500">Adjuntos</dt>
                       <dd>
                         {adjuntos(c).length
@@ -569,7 +598,7 @@ function EnviarPorMail({
                             ))
                           : '—'}
                       </dd>
-                    </div>
+                    </div>}
                     <div className="flex gap-2">
                       <dt className="w-16 shrink-0 font-semibold text-slate-500">Texto</dt>
                       <dd className="whitespace-pre-wrap">{mail.texto}</dd>
@@ -584,7 +613,7 @@ function EnviarPorMail({
           {resultados ? (
             <>
               <span className="mr-auto text-sm text-slate-600">
-                {salieron} de {lista.length} {lista.length === 1 ? 'enviada' : 'enviadas'}
+                {salieron} de {lista.length} {siniestro ? (lista.length === 1 ? 'avisada' : 'avisadas') : lista.length === 1 ? 'enviada' : 'enviadas'}
               </span>
               <button type="button" onClick={onCerrar} className="rounded-lg bg-marca px-3 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro">
                 Listo

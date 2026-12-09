@@ -124,7 +124,7 @@ function FichaCompania({
   const { fuente, cambiarAseguradora } = useApp()
   const [error, setError] = useState('')
 
-  async function guardar(campos: { email?: string; emailReclamos?: string; portalUrl?: string }) {
+  async function guardar(campos: { email?: string; emailReclamos?: string; portalUrl?: string; mailSiniestros?: string }) {
     setError('')
     // Se ve enseguida; el guardado sale después, en orden, sin pisar lo que se cargó mientras tanto
     cambiarAseguradora(a.id, campos)
@@ -195,6 +195,16 @@ function FichaCompania({
               ayuda="Si no hay ninguno, el reclamo va a los de presentar."
               onCambiar={(v) => void guardar({ emailReclamos: v })}
             />
+            )}
+            {ver('email') && a.canal && a.canal !== 'mail' && (
+              <ListaEditable
+                titulo="Si el siniestro no está habilitado en la plataforma, avisar a"
+                valor={a.mailSiniestros}
+                tipo="mail"
+                ejemplo="facturacion@plataforma.com"
+                ayuda="Desde Presentar → Siniestro no habilitado: les sale el mail y la factura queda en pausa."
+                onCambiar={(v) => void guardar({ mailSiniestros: v })}
+              />
             )}
           </section>
           )}

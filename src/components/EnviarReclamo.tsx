@@ -1,10 +1,11 @@
-import { useState } from 'react'
-import { Download, FileSpreadsheet, FileText, Send, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Download, FileSpreadsheet, FileText, Paperclip, Send, Upload, X } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { armarMailReclamo, excelReclamo, ordenarPorFecha } from '../domain/mailReclamo'
 import type { Aseguradora, Comprobante } from '../domain/tipos'
 import { comprimirPdf } from '../lib/comprimirPdf'
 import { separarLista, unirLista } from '../lib/listas'
+import { formatoComprobante, formatoPesos } from '../lib/formato'
 import { unirPdf } from '../lib/unirPdf'
 import { bajarDocumentoDeGoogle, enviarReclamoEnGoogle, listarDocumentosDeGoogle, verExcelReclamoEnGoogle } from '../services/google'
 import { ListaEditable } from './ListaEditable'
@@ -38,6 +39,20 @@ const aBase64 = (bytes: Uint8Array) => {
 }
 
 /**
+ * Reconoce a qué factura es un PDF por el nombre del archivo: el punto de venta y el número
+ * ("21-16166", "21 - 00016166 FC.pdf", "0021-00016166") o el siniestro.
+ */
+export function facturaDelArchivo(nombre: string, facturas: Comprobante[]): Comprobante | undefined {
+  const grupos = (nombre.match(/\d+/g) ?? []).map(Number)
+  const digitos = nombre.replace(/\D/g, '')
+  return facturas.find((c) => {
+    for (let i = 0; i < grupos.length - 1; i++) if (grupos[i] === c.puntoVenta && grupos[i + 1] === c.numero) return true
+    const s = (c.siniestro ?? '').replace(/\D/g, '')
+    return s.length >= 6 && digitos.includes(s)
+  })
+}
+
+/**
  * Reclamo de pago por mail a una compañía (o a su otra plataforma): el texto de Correos, un Excel con
  * las facturas para que la compañía comente cada una y el PDF de cada factura con su orden. Si los PDF
  * no entran en un mail, siguen en otros (solo con los PDF). Al mandarlo, queda el reclamo en cada factura.
@@ -68,6 +83,36 @@ export function EnviarReclamo({
   const [enviando, setEnviando] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [bajandoExcel, setBajandoExcel] = useState(false)
+  // Cuáles tienen documentos en CobroSync; a las otras se les pueden soltar PDF acá (solo van en este mail)
+  const [conDocs, setConDocs] = useState<Set<string> | null>(null)
+  const [sueltos, setSueltos] = useState<Map<string, File[]>>(new Map())
+  const [sinReconocer, setSinReconocer] = useState<File[]>([])
+  const [arrastrando, setArrastrando] = useState(false)
+  useEffect(() => {
+    if (fuente.tipo !== 'google') return
+    listarDocumentosDeGoogle(facturas.map((c) => c.id))
+      .then((r) => setConDocs(new Set(r.archivos.map((a) => a.comprobante))))
+      .catch(() => setConDocs(new Set()))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const faltan = conDocs ? ordenarPorFecha(facturas.filter((c) => !conDocs.has(c.id))) : []
+  function agregar(archivos: File[], a?: string) {
+    const pdf = archivos.filter((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf')
+    const nuevos = new Map(sueltos)
+    const otros: File[] = []
+    for (const f of pdf) {
+      const id = a ?? facturaDelArchivo(f.name, faltan)?.id
+      if (id) nuevos.set(id, [...(nuevos.get(id) ?? []).filter((x) => x.name !== f.name), f])
+      else otros.push(f)
+    }
+    setSueltos(nuevos)
+    setSinReconocer((x) => [...x.filter((f) => !pdf.includes(f)), ...otros])
+  }
+  function quitar(id: string, f: File) {
+    const nuevos = new Map(sueltos)
+    nuevos.set(id, (nuevos.get(id) ?? []).filter((x) => x !== f))
+    setSueltos(nuevos)
+  }
   const mail = armarMailReclamo(plantilla, facturas, compania, contacto, plataforma, conPdf)
   const conGoogle = fuente.tipo === 'google'
   const nombreExcel = `Reclamo ${compania?.nombre ?? ''}${plataformaOtra ? ` ${plataformaOtra.nombre}` : ''} ${hoy.split('-').reverse().join('-')}`
@@ -99,6 +144,20 @@ export function EnviarReclamo({
         for (let id = cola.shift(); id; id = cola.shift()) await una(id)
       }),
     )
+    // Los que se soltaron acá, para las que no tienen documentos en CobroSync
+    for (const [id, archivos] of sueltos) {
+      if (!archivos.length || porFactura.has(id)) continue
+      const c = facturas.find((x) => x.id === id)
+      if (!c) continue
+      try {
+        const partes = await Promise.all(archivos.map(async (f) => new Uint8Array(await f.arrayBuffer())))
+        let bytes = partes.length > 1 ? await unirPdf(partes) : partes[0]
+        if (bytes.length > MAXIMO_POR_FACTURA) bytes = await comprimirPdf(bytes, MAXIMO_POR_FACTURA).catch(() => bytes)
+        if (bytes.length <= MAXIMO_POR_MAIL) listos.push({ id, nombre: `${c.puntoVenta}-${c.numero} FC OR.pdf`, bytes })
+      } catch {
+        /* ese archivo no se pudo leer: va sin PDF */
+      }
+    }
     // en el orden de la tabla (de la más vieja a la más nueva)
     const orden = ordenarPorFecha(facturas).map((c) => c.id)
     return listos.sort((a, b) => orden.indexOf(a.id) - orden.indexOf(b.id))
@@ -145,7 +204,7 @@ export function EnviarReclamo({
       const sinPdf = conPdf ? facturas.length - conPdfIds.size : 0
       onListo(
         `Reclamo enviado a ${r.para}${total > 1 ? ` en ${total} mails` : ''}, con ${facturas.length} ${facturas.length === 1 ? 'factura' : 'facturas'}` +
-          `${sinPdf ? ` (${sinPdf} sin PDF: no tienen documentos en CobroSync)` : ''}. Quedó registrado en cada una.`,
+          `${sinPdf ? ` (${sinPdf} sin PDF)` : ''}. Quedó registrado en cada una.`,
       )
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -214,6 +273,78 @@ export function EnviarReclamo({
             </div>
           </div>
         </div>
+        {conPdf && faltan.length > 0 && (
+          <div
+            onDragOver={(e) => {
+              e.preventDefault()
+              setArrastrando(true)
+            }}
+            onDragLeave={() => setArrastrando(false)}
+            onDrop={(e) => {
+              e.preventDefault()
+              setArrastrando(false)
+              agregar([...e.dataTransfer.files])
+            }}
+            className={`max-h-64 overflow-y-auto border-t px-5 py-3 ${arrastrando ? 'border-marca bg-marca/5' : 'border-slate-200 bg-fondo/60'}`}
+          >
+            <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+              <span className="font-semibold">
+                {faltan.length} sin PDF en CobroSync · {faltan.filter((c) => sueltos.get(c.id)?.length).length} con PDF agregado
+              </span>
+              <span className="text-xs text-slate-500">Soltá acá los PDF (se reconocen por el número de factura o el siniestro en el nombre) o elegilos en cada una. Solo van en este mail.</span>
+              <label className="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-fondo">
+                <Upload className="h-3.5 w-3.5 text-marca" /> Elegir varios
+                <input type="file" accept="application/pdf,.pdf" multiple className="hidden" onChange={(e) => (agregar([...(e.target.files ?? [])]), (e.target.value = ''))} />
+              </label>
+            </div>
+            {sinReconocer.length > 0 && (
+              <div className="mb-2 rounded-lg border border-orange-300 bg-orange-50 px-3 py-2 text-xs text-orange-950">
+                No se reconoció de qué factura {sinReconocer.length === 1 ? 'es' : 'son'}:{' '}
+                {sinReconocer.map((f) => (
+                  <span key={f.name} className="mr-2 inline-flex items-center gap-1">
+                    <strong>{f.name}</strong>
+                    <select
+                      defaultValue=""
+                      onChange={(e) => e.target.value && agregar([f], e.target.value)}
+                      className="rounded border border-orange-300 bg-white px-1 py-0.5"
+                      aria-label={`Factura de ${f.name}`}
+                    >
+                      <option value="">¿Cuál?</option>
+                      {faltan.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {formatoComprobante(c)}
+                        </option>
+                      ))}
+                    </select>
+                  </span>
+                ))}
+              </div>
+            )}
+            <ul className="divide-y divide-slate-200 text-xs">
+              {faltan.map((c) => (
+                <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
+                  <span className="w-28 font-semibold">{formatoComprobante(c)}</span>
+                  <span className="w-28 text-slate-500">{c.siniestro || c.patente}</span>
+                  <span className="w-28 text-right tabular-nums">{formatoPesos(c.total)}</span>
+                  <span className="flex flex-1 flex-wrap gap-1">
+                    {(sueltos.get(c.id) ?? []).map((f) => (
+                      <span key={f.name} className="inline-flex items-center gap-1 rounded bg-white px-1.5 py-0.5 ring-1 ring-slate-200">
+                        <Paperclip className="h-3 w-3 text-slate-400" /> {f.name}
+                        <button type="button" onClick={() => quitar(c.id, f)} className="text-slate-400 hover:text-red-700" aria-label={`Sacar ${f.name}`}>
+                          <X className="h-3 w-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </span>
+                  <label className="cursor-pointer font-semibold text-marca hover:underline">
+                    + PDF
+                    <input type="file" accept="application/pdf,.pdf" multiple className="hidden" onChange={(e) => (agregar([...(e.target.files ?? [])], c.id), (e.target.value = ''))} />
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 px-5 py-3">
           {error && <span className="mr-auto text-sm text-red-800">{error}</span>}
           {enviando && !error && <span className="mr-auto text-sm text-slate-600">{enviando}</span>}

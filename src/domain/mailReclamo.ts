@@ -19,6 +19,17 @@ export const INICIO_RECLAMO =
 export const CIERRE_RECLAMO =
   'De no haber observaciones, solicitamos la pronta cancelación de las facturas adeudadas.\n\nQuedamos a la espera de sus comentarios.\n\nSaludos cordiales,\nCobranzas Seguros'
 
+/** El texto completo del mail (en Correos es un solo recuadro; se guarda en "inicio") */
+export const TEXTO_RECLAMO = `${INICIO_RECLAMO}\n\n${CIERRE_RECLAMO}`
+
+/** Lo guardado antes en dos partes (inicio y cierre) se junta en un solo texto */
+export function textoDeReclamo(plantilla: Partial<PlantillaReclamo> | undefined): string {
+  const inicio = plantilla?.inicio?.trim() ?? ''
+  const cierre = plantilla?.cierre?.trim() ?? ''
+  if (!inicio && !cierre) return TEXTO_RECLAMO
+  return [inicio, cierre].filter(Boolean).join('\n\n')
+}
+
 export const DATOS_MAIL_RECLAMO: [string, string][] = [
   ['{compania}', 'La compañía, en mayúsculas (ALLIANZ)'],
   ['{plataforma}', 'La plataforma que se escribe al mandar (ORION, UTRACE)'],
@@ -117,7 +128,7 @@ export function armarMailReclamo(
     .trim()
   // Sin PDF adjuntos, se saca la viñeta que habla de ellos
   const sinVinetaPdf = (t: string) => (conPdf ? t : t.split('\n').filter((l) => !(/^\s*[•\-*]/.test(l) && /PDF/i.test(l))).join('\n'))
-  const texto = sinVinetaPdf(`${completar(plantilla?.inicio?.trim() || INICIO_RECLAMO)}\n\n${completar(plantilla?.cierre?.trim() || CIERRE_RECLAMO)}`)
+  const texto = sinVinetaPdf(completar(textoDeReclamo(plantilla)))
   const html =
     `<div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#000">` +
     texto

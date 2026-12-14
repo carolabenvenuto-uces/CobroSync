@@ -46,6 +46,10 @@ describe('mail de reclamo', () => {
     expect(viaDeReclamo({ ...allianz, canal: 'portal' }, 'utrace')).toBe('a través de la plataforma UTRACE')
   })
   it('escapa lo que va en el HTML', () => {
-    expect(armarMailReclamo({ cierre: '<b>x</b>' }, [fc({})], allianz, allianz, '').html).not.toContain('<b>x</b>')
+    expect(armarMailReclamo({ inicio: '<b>x</b>' }, [fc({})], allianz, allianz, '').html).not.toContain('<b>x</b>')
+  })
+  it('lo guardado en dos partes se junta en un solo texto', () => {
+    expect(armarMailReclamo({ inicio: 'Hola', cierre: 'Chau' }, [fc({})], allianz, allianz, '').texto).toBe('Hola\n\nChau')
+    expect(armarMailReclamo({ inicio: 'Solo esto', cierre: '' }, [fc({})], allianz, allianz, '').texto).toBe('Solo esto')
   })
 })

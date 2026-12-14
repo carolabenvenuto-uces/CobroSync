@@ -4,7 +4,7 @@ import { useApp } from '../../context/AppContext'
 import { AVISOS_INICIALES, INFORME_INICIAL, PLAZOS_INICIALES, type Ajustes as AjustesGuardados, type AjustesInforme, type Plazos } from '../../domain/plazos'
 import { ASUNTO_PRESENTACION, ASUNTO_SINIESTRO, TEXTO_PRESENTACION, TEXTO_SINIESTRO } from '../../domain/mailPresentacion'
 import { TEXTOS_INICIALES, type TextosAvisos } from '../../domain/textos'
-import { ASUNTO_RECLAMO, CIERRE_RECLAMO, INICIO_RECLAMO, type PlantillaReclamo } from '../../domain/mailReclamo'
+import { ASUNTO_RECLAMO, textoDeReclamo, type PlantillaReclamo } from '../../domain/mailReclamo'
 import type { Aseguradora, MetaDemo } from '../../domain/tipos'
 
 interface Valores {
@@ -30,7 +30,7 @@ function desdeLoGuardado(meta: MetaDemo, aseguradoras: Aseguradora[]): Valores {
     informe: { ...INFORME_INICIAL, ...(meta.informe ?? {}), texto: meta.informe?.texto || INFORME_INICIAL.texto, asunto: meta.informe?.asunto || INFORME_INICIAL.asunto },
     plantilla: { asunto: meta.plantillaPresentacion?.asunto || ASUNTO_PRESENTACION, texto: meta.plantillaPresentacion?.texto || TEXTO_PRESENTACION },
     plantillaSiniestro: { asunto: meta.plantillaSiniestro?.asunto || ASUNTO_SINIESTRO, texto: meta.plantillaSiniestro?.texto || TEXTO_SINIESTRO },
-    plantillaReclamo: { asunto: meta.plantillaReclamo?.asunto || ASUNTO_RECLAMO, inicio: meta.plantillaReclamo?.inicio || INICIO_RECLAMO, cierre: meta.plantillaReclamo?.cierre || CIERRE_RECLAMO, cc: meta.plantillaReclamo?.cc || '' },
+    plantillaReclamo: { asunto: meta.plantillaReclamo?.asunto || ASUNTO_RECLAMO, inicio: textoDeReclamo(meta.plantillaReclamo), cierre: '', cc: meta.plantillaReclamo?.cc || '' },
   }
 }
 

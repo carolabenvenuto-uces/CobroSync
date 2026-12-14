@@ -669,6 +669,7 @@ function EnviarPorMail({
   // Mail y plataforma: el mail es solo el primer paso
   const dosPasos = !siniestro && via === 'ambas'
   const para = separarLista(siniestro ? (plataforma ?? a)?.mailSiniestros : (plataforma ?? a)?.email)
+  const otrasDeLaCompania = otrasPlataformas(a, datos?.aseguradoras ?? [])
   const [enviando, setEnviando] = useState(false)
   const [resultados, setResultados] = useState<Map<string, { ok: boolean; error?: string }> | null>(null)
   const sinPdf = (c: Comprobante) => !c.documentos.some((d) => d.url || d.adjuntos?.some((x) => x.url))
@@ -757,6 +758,11 @@ function EnviarPorMail({
                 </span>
               )}
             </p>
+            {!siniestro && !plataforma && otrasDeLaCompania.length > 0 && (
+              <p className="mt-2 rounded-lg bg-orange-50 px-3 py-2 text-sm text-orange-950">
+                {a?.nombre} también se presenta por <strong>{otrasDeLaCompania.map((p) => p.nombre).join(', ')}</strong>. Si alguna va por ahí, cerrá y pasala antes con <strong>Más → Pasar a {otrasDeLaCompania[0].nombre}</strong>.
+              </p>
+            )}
           </div>
           <button type="button" disabled={enviando} onClick={onCerrar} className="rounded-lg p-1.5 text-slate-400 hover:bg-fondo hover:text-noche" aria-label="Cerrar">
             <X className="h-5 w-5" />

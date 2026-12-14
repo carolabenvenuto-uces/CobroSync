@@ -1,3 +1,4 @@
+import { otrasPlataformas } from '../domain/canal'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, ChevronRight, ExternalLink, FileText } from 'lucide-react'
@@ -165,6 +166,8 @@ export default function Revisar() {
   const [tipoObservado, setTipoObservado] = useState<TipoDocumento>('factura')
   const [editando, setEditando] = useState(false)
   const [pasando, setPasando] = useState<TipoDocumento | null>(null)
+  // Compañías con otra plataforma (Allianz y Utrace): hay que elegir a cuál va, según la orden, antes de aprobar
+  const [ordenElegida, setOrdenElegida] = useState(false)
 
   const enRevision = useMemo(
     () => (datos?.comprobantes ?? []).filter((c) => !c.pausa && calcularSemaforo(c, hoy).etapa === 'en_revision'),
@@ -229,13 +232,15 @@ export default function Revisar() {
     setComentario('')
     setEditando(false)
     setPasando(null)
+    setOrdenElegida(false)
   }, [c?.id])
 
   function siguiente(id: string) {
     setHechas((h) => [...h, id])
   }
+  const faltaPlataforma = !!c && c.tipo === 'FC' && !ordenElegida && otrasPlataformas(datos?.aseguradoras.find((a) => a.id === c.aseguradoraId), datos?.aseguradoras ?? []).length > 0
   function aprobarTodo() {
-    if (!c || !lista || !revisables.length) return
+    if (!c || !lista || !revisables.length || faltaPlataforma) return
     const r = aprobar(c, revisables, hoy)
     actualizarComprobante(c.id, r.campos)
     registrarEvento(c.id, r.evento.tipo, r.evento.texto)
@@ -382,7 +387,7 @@ export default function Revisar() {
               </dl>
               {editando && <EditarDatos c={c} onListo={() => setEditando(false)} />}
               <div className="mt-3">
-                <PresentarEn c={c} />
+                <PresentarEn c={c} alRevisar elegido={ordenElegida} onElegir={() => setOrdenElegida(true)} />
               </div>
             </div>
 
@@ -440,7 +445,8 @@ export default function Revisar() {
               </div>
             ) : (
               <div className="space-y-2">
-                <button type="button" disabled={!lista} onClick={aprobarTodo} className="flex w-full items-center justify-center gap-2 rounded-lg bg-esmeralda px-4 py-2.5 font-semibold text-white hover:bg-teal-600 disabled:opacity-50">
+                {faltaPlataforma && <p className="text-center text-xs font-semibold text-orange-700">Antes de aprobar, elegí a quién se presenta según la orden.</p>}
+                <button type="button" disabled={!lista || faltaPlataforma} onClick={aprobarTodo} className="flex w-full items-center justify-center gap-2 rounded-lg bg-esmeralda px-4 py-2.5 font-semibold text-white hover:bg-teal-600 disabled:opacity-50">
                   <Check className="h-4 w-4" /> {!lista ? 'Verificando…' : revisables.length > 1 ? 'Aprobar todo' : 'Aprobar'}
                 </button>
                 <div className="flex gap-2">

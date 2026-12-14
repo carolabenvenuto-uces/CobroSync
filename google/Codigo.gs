@@ -361,7 +361,7 @@ function obtenerDatosSinControl_(usuarioYa, sinComprobantes) {
         avisos: usuario.rol === 'auditoria' ? { porMail: config_('avisosPorMail') === 'SI', hora: Number(config_('avisosHora')) || 17, correosGerencia: String(config_('correosGerencia') || ''), correoSoporte: String(config_('correoSoporte') || ''), nombreSoporte: String(config_('nombreSoporte') || '') } : undefined,
         plantillaPresentacion: usuario.rol === 'auditoria' ? { asunto: String(config_('mailPresentacionAsunto') || ''), texto: String(config_('mailPresentacionTexto') || '') } : undefined,
         plantillaSiniestro: usuario.rol === 'auditoria' ? { asunto: String(config_('mailSiniestroAsunto') || ''), texto: String(config_('mailSiniestroTexto') || '') } : undefined,
-        plantillaReclamo: usuario.rol === 'auditoria' ? { asunto: String(config_('mailReclamoAsunto') || ''), inicio: String(config_('mailReclamoInicio') || ''), cierre: String(config_('mailReclamoCierre') || '') } : undefined,
+        plantillaReclamo: usuario.rol === 'auditoria' ? { asunto: String(config_('mailReclamoAsunto') || ''), inicio: String(config_('mailReclamoInicio') || ''), cierre: String(config_('mailReclamoCierre') || ''), cc: String(config_('mailReclamoCc') || '') } : undefined,
         informe: usuario.administradora ? { activo: config_('informeActivo') === 'SI', correos: String(config_('informeCorreos') || ''), hora: Number(config_('informeHora')) || 17, asunto: String(config_('informeAsunto') || ''), texto: String(config_('informeTexto') || ''), cobradoAnioAnterior: Number(config_('cobradoAnioAnterior')) || 0 } : undefined,
         // A quién le llegan los avisos de Soporte técnico (solo el nombre; el correo no se muestra)
         soporte: { nombre: String(config_('nombreSoporte') || '') },
@@ -1652,7 +1652,7 @@ function armarMailCompania_(c, compania, plantillaAsunto, plantillaTexto, esPres
  * Reclamo de pago por mail: un solo mail con la tabla de las facturas vencidas (lo arma la pantalla,
  * con el texto de Correos) a los contactos de reclamos, y el reclamo queda registrado en cada factura.
  */
-function enviarReclamo(ids, mail) {
+function enviarReclamo(ids, mail, extra) {
   var usuario = usuarioActual_();
   if (usuario.rol !== 'auditoria') throw new Error('Solo Cobranzas reclama.');
   mail = mail || {};
@@ -1662,10 +1662,28 @@ function enviarReclamo(ids, mail) {
   if (!String(mail.asunto || '').trim() || !String(mail.html || '').trim()) throw new Error('Falta el asunto o el texto.');
   ids = (ids || []).slice(0, 200);
   if (!ids.length) throw new Error('No hay facturas elegidas.');
+  extra = extra || {};
+  // El Excel para que la compañía comente cada factura (lo arma la pantalla) y el PDF de cada factura con su orden
+  var adjuntos = [];
+  if (extra.excel && extra.excel.filas && extra.excel.filas.length) {
+    var nombreExcel = String(extra.excel.nombre || 'Reclamo').replace(/[\\\/:*?"<>|]/g, ' ').slice(0, 80) + '.xlsx';
+    adjuntos.push(xlsx_([{ nombre: 'Facturas', filas: extra.excel.filas.slice(0, 501) }], nombreExcel));
+  }
+  (extra.adjuntos || []).slice(0, 100).forEach(function (x) {
+    adjuntos.push(Utilities.newBlob(Utilities.base64Decode(String(x.base64 || '')), 'application/pdf', String(x.nombre || 'factura.pdf')));
+  });
+  var peso = adjuntos.reduce(function (t, b) { return t + b.getBytes().length; }, 0);
+  if (peso > 22 * 1024 * 1024) throw new Error('Los adjuntos pasan lo que acepta un mail.');
+  var registrar = extra.registrar !== false;
   return conBloqueo_(function () {
     var hoja = hoja_(HOJAS.comprobantes);
     var filas = ids.map(function (id) { var f = buscarFila_(hoja, id); if (!f) throw new Error('No se encontró una de las facturas.'); return f; });
-    MailApp.sendEmail({ to: para.join(','), cc: cc.join(','), subject: String(mail.asunto).trim(), body: String(mail.texto || ''), htmlBody: String(mail.html), name: 'Cobranzas Seguros' });
+    var envio = { to: para.join(','), subject: String(mail.asunto).trim(), body: String(mail.texto || ''), htmlBody: String(mail.html), name: 'Cobranzas Seguros' };
+    if (cc.length) envio.cc = cc.join(',');
+    if (adjuntos.length) envio.attachments = adjuntos;
+    MailApp.sendEmail(envio);
+    // Los mails que siguen (solo con más PDF) no vuelven a registrar el reclamo
+    if (!registrar) return { para: para.join(', '), comprobantes: [] };
     var hoy = hoy_();
     var actualizadas = filas.map(function (f) {
       var c = leerFila_(hoja, f);
@@ -2344,6 +2362,7 @@ function guardarAjustes(a) {
       valores.mailReclamoAsunto = String(a.plantillaReclamo.asunto || '');
       valores.mailReclamoInicio = String(a.plantillaReclamo.inicio || '');
       valores.mailReclamoCierre = String(a.plantillaReclamo.cierre || '');
+      valores.mailReclamoCc = String(a.plantillaReclamo.cc || '');
     }
     if (a.plantillaSiniestro) {
       valores.mailSiniestroAsunto = String(a.plantillaSiniestro.asunto || '');

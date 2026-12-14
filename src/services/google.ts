@@ -270,8 +270,9 @@ export function descargarDocumentosDeGoogle(ids: string[], nombre: string): Prom
 export async function enviarReclamoEnGoogle(
   ids: string[],
   mail: { para: string; cc: string; asunto: string; texto: string; html: string },
+  extra?: { excel?: { nombre: string; filas: (string | number)[][] }; adjuntos?: { nombre: string; base64: string }[]; registrar?: boolean },
 ): Promise<{ para: string; comprobantes: Comprobante[] }> {
-  const r = await llamar<{ para: string; comprobantes: Comprobante[] }>('enviarReclamo', ids, mail)
+  const r = await llamar<{ para: string; comprobantes: Comprobante[] }>('enviarReclamo', ids, mail, extra ?? null)
   return { ...r, comprobantes: (r.comprobantes ?? []).map(completarComprobante) }
 }
 

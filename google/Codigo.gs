@@ -1652,6 +1652,14 @@ function armarMailCompania_(c, compania, plantillaAsunto, plantillaTexto, esPres
  * Reclamo de pago por mail: un solo mail con la tabla de las facturas vencidas (lo arma la pantalla,
  * con el texto de Correos) a los contactos de reclamos, y el reclamo queda registrado en cada factura.
  */
+/** Para revisar el Excel del reclamo antes de mandarlo: el mismo archivo que va adjunto. */
+function verExcelReclamo(excel) {
+  if (usuarioActual_().rol !== 'auditoria') throw new Error('Solo Cobranzas reclama.');
+  if (!excel || !excel.filas || !excel.filas.length) throw new Error('No hay facturas elegidas.');
+  var blob = xlsx_([{ nombre: 'Facturas', filas: excel.filas.slice(0, 501) }], String(excel.nombre || 'Reclamo').replace(/[\\\/:*?"<>|]/g, ' ').slice(0, 80) + '.xlsx');
+  return { nombre: blob.getName(), b64: Utilities.base64Encode(blob.getBytes()) };
+}
+
 function enviarReclamo(ids, mail, extra) {
   var usuario = usuarioActual_();
   if (usuario.rol !== 'auditoria') throw new Error('Solo Cobranzas reclama.');

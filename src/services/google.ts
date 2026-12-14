@@ -40,7 +40,7 @@ export const conectadoAGoogle = (): boolean => corredor() !== null
 
 /** Llama a una función de google/Codigo.gs y espera la respuesta. */
 /** Lo que se puede pedir al servidor mientras la administradora mira como otro usuario (nada que guarde). */
-const SOLO_LECTURA = new Set(['listarDocumentosParaBajar', 'bajarDocumento', 'listarInformesEnviados', 'bajarInformeEnviado', 'obtenerIngresos', 'obtenerDatosRapidos', 'compararConPlanilla', 'obtenerDatos', 'obtenerDatosComprimidos', 'obtenerCambios', 'descargarDocumentos', 'reportarProblema', 'bajarInformeSemanal'])
+const SOLO_LECTURA = new Set(['listarDocumentosParaBajar', 'bajarDocumento', 'listarInformesEnviados', 'bajarInformeEnviado', 'obtenerIngresos', 'obtenerDatosRapidos', 'compararConPlanilla', 'obtenerDatos', 'obtenerDatosComprimidos', 'obtenerCambios', 'descargarDocumentos', 'reportarProblema', 'bajarInformeSemanal', 'verExcelReclamo'])
 let textoSoloMirar: string | null = null
 /** Con un texto, el servidor solo se consulta: todo lo que guarda se rechaza con ese texto. */
 export function fijarSoloMirar(texto: string | null) {
@@ -267,6 +267,17 @@ export function descargarDocumentosDeGoogle(ids: string[], nombre: string): Prom
 
 /** Presentar por mail desde la cuenta de CobroSync: un mail por factura con sus PDF; la que sale queda presentada. */
 /** Siniestro no habilitado en la plataforma: un mail por factura a quien lo habilita; quedan en pausa. */
+export async function verExcelReclamoEnGoogle(excel: { nombre: string; filas: (string | number)[][] }): Promise<void> {
+  const r = await llamar<{ nombre: string; b64: string }>('verExcelReclamo', excel)
+  const bytes = Uint8Array.from(atob(r.b64), (ch) => ch.charCodeAt(0))
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = r.nombre
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
 export async function enviarReclamoEnGoogle(
   ids: string[],
   mail: { para: string; cc: string; asunto: string; texto: string; html: string },

@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { FileSpreadsheet, FileText, Send, X } from 'lucide-react'
+import { Download, FileSpreadsheet, FileText, Send, X } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { armarMailReclamo, excelReclamo, ordenarPorFecha } from '../domain/mailReclamo'
 import type { Aseguradora, Comprobante } from '../domain/tipos'
 import { comprimirPdf } from '../lib/comprimirPdf'
 import { separarLista, unirLista } from '../lib/listas'
 import { unirPdf } from '../lib/unirPdf'
-import { bajarDocumentoDeGoogle, enviarReclamoEnGoogle, listarDocumentosDeGoogle } from '../services/google'
+import { bajarDocumentoDeGoogle, enviarReclamoEnGoogle, listarDocumentosDeGoogle, verExcelReclamoEnGoogle } from '../services/google'
 import { ListaEditable } from './ListaEditable'
 import { claseSelect } from './ui/Estados'
 
@@ -67,6 +67,7 @@ export function EnviarReclamo({
   const [conPdf, setConPdf] = useState(true)
   const [enviando, setEnviando] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const [bajandoExcel, setBajandoExcel] = useState(false)
   const mail = armarMailReclamo(plantilla, facturas, compania, contacto, plataforma, conPdf)
   const conGoogle = fuente.tipo === 'google'
   const nombreExcel = `Reclamo ${compania?.nombre ?? ''}${plataformaOtra ? ` ${plataformaOtra.nombre}` : ''} ${hoy.split('-').reverse().join('-')}`
@@ -189,9 +190,22 @@ export function EnviarReclamo({
             {/* Todo lo que va en el mail ya viene escapado (armarMailReclamo) */}
             <div className="text-sm" dangerouslySetInnerHTML={{ __html: mail.html }} />
             <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-xs text-slate-600">
-              <span className="inline-flex items-center gap-1 rounded bg-fondo px-2 py-1">
-                <FileSpreadsheet className="h-3.5 w-3.5 text-teal-700" /> {nombreExcel}.xlsx
-              </span>
+              {/* Se baja el mismo Excel que va adjunto (la columna "PDF adjunto" se completa al mandarlo) */}
+              <button
+                type="button"
+                disabled={bajandoExcel || !conGoogle}
+                onClick={() => {
+                  setBajandoExcel(true)
+                  setError('')
+                  verExcelReclamoEnGoogle({ nombre: nombreExcel, filas: excelReclamo(facturas, hoy, new Set()).map((f) => f.map((v, i) => (i === 11 ? (conPdf ? 'Se completa al enviar' : 'No') : v))) })
+                    .catch((e: Error) => setError(e.message))
+                    .finally(() => setBajandoExcel(false))
+                }}
+                title="Bajar el Excel para revisarlo"
+                className="inline-flex items-center gap-1 rounded bg-fondo px-2 py-1 font-semibold text-marca hover:bg-marca/10 disabled:opacity-60"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5 text-teal-700" /> {bajandoExcel ? 'Bajando…' : `${nombreExcel}.xlsx`} <Download className="h-3.5 w-3.5" />
+              </button>
               {conPdf && (
                 <span className="inline-flex items-center gap-1 rounded bg-fondo px-2 py-1">
                   <FileText className="h-3.5 w-3.5 text-red-700" /> un PDF por factura

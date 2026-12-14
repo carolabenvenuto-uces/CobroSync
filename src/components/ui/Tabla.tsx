@@ -576,13 +576,16 @@ function FiltroDeColumna({
   alElegir: (valor: string) => void
 }) {
   const [abierto, setAbierto] = useState<{ x: number; y: number } | null>(null)
+  const [busca, setBusca] = useState('')
   const boton = useRef<HTMLButtonElement>(null)
   const caja = useRef<HTMLDivElement>(null)
   const puesto = valor !== TODOS
   useEffect(() => {
     if (!abierto) return
     const cerrar = (e: Event) => {
-      if (e.type === 'mousedown' && (caja.current?.contains(e.target as Node) || boton.current?.contains(e.target as Node))) return
+      // Ni un clic ni el desplazamiento dentro de la lista la cierran (antes, bajar con la rueda la cerraba)
+      if (caja.current?.contains(e.target as Node)) return
+      if (e.type === 'mousedown' && boton.current?.contains(e.target as Node)) return
       setAbierto(null)
     }
     const tecla = (e: KeyboardEvent) => e.key === 'Escape' && setAbierto(null)
@@ -608,6 +611,7 @@ function FiltroDeColumna({
         type="button"
         onClick={() => {
           const r = boton.current?.getBoundingClientRect()
+          setBusca('')
           setAbierto(abierto || !r ? null : { x: Math.min(r.left, window.innerWidth - 230), y: r.bottom + 4 })
         }}
         aria-label={`Filtrar ${titulo}`}
@@ -626,9 +630,22 @@ function FiltroDeColumna({
           ref={caja}
           role="listbox"
           style={{ left: abierto.x, top: abierto.y }}
-          className="fixed z-50 max-h-72 w-56 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 text-left text-sm font-normal normal-case tracking-normal text-noche shadow-lg"
+          className="fixed z-50 max-h-80 w-56 overflow-y-auto overscroll-contain rounded-lg border border-slate-200 bg-white py-1 text-left text-sm font-normal normal-case tracking-normal text-noche shadow-lg"
         >
-          {[{ valor: TODOS, cantidad: -1 }, ...opciones].map((o) => {
+          {/* Con muchas opciones (compañías), un buscador arriba */}
+          {opciones.length > 8 && (
+            <div className="sticky top-0 bg-white px-2 pb-1 pt-0.5">
+              <input
+                autoFocus
+                value={busca}
+                onChange={(e) => setBusca(e.target.value)}
+                placeholder="Buscar…"
+                className="w-full rounded-md border border-slate-200 px-2 py-1 text-sm"
+                aria-label={`Buscar en ${titulo}`}
+              />
+            </div>
+          )}
+          {[{ valor: TODOS, cantidad: -1 }, ...opciones.filter((o) => !busca.trim() || o.valor.toLowerCase().includes(busca.trim().toLowerCase()))].map((o) => {
             const elegida = o.valor === valor
             return (
               <button

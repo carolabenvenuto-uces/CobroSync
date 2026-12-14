@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.35.10] - 2026-12-14
+- Filtros de las columnas (Compañía y otras): la lista se puede bajar con la rueda o la barra sin que se cierre, y con muchas opciones tiene un buscador arriba.
+
 ## [0.35.9] - 2026-12-14
 - Correos → Reclamo de pago: el texto es un solo recuadro (ya no hay tabla en el medio). Lo que estaba guardado en inicio y cierre queda junto.
 

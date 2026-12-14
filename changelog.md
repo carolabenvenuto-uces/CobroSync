@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.34.0] - 2026-12-14
+- Compañías: la ficha es igual para todas, en cinco partes fijas: 1 Datos (CUIT, plazo, reclamar después de, quién presenta) · 2 Cómo se presenta · 3 Mails (presentar, reclamar, siniestro no habilitado) · 4 Plataforma (enlaces, usuario y contraseña, peso del PDF) · 5 La orden puede corresponder a (Utrace para Allianz). Textos más cortos; lo de separar por siniestro queda plegado.
+
 ## [0.33.4] - 2026-12-14
 - Allianz y Utrace: si una factura ya presentada se cambia de plataforma (en su panel, "Presentar y reclamar a"), pregunta si vuelve a Presentar (se mandó al lugar equivocado) o si solo cambia a quién se reclama.
 - Enviar por mail en una compañía con otra plataforma: aviso para pasar antes las que van por la otra.

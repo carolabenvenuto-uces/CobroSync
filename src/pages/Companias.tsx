@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { Info, Mail, MonitorUp, Pause, Play, Plus, Upload, X } from 'lucide-react'
+import { Info, Pause, Play, Plus, Upload, X } from 'lucide-react'
 import { ListaEditable } from '../components/ListaEditable'
 import { AccesoPlataforma } from './DatosCompanias'
 import { EncabezadoPagina } from '../components/ui/Card'
@@ -331,9 +331,11 @@ function FichaCompania({
           </button>
         </div>
 
-        <div className={`mt-5 grid items-start gap-4 ${solo ? 'grid-cols-1' : 'md:grid-cols-2'}`}>
-        {ver('cuit', 'plazo') && (
-        <section className="flex flex-wrap gap-4 rounded-xl border border-slate-200 p-4 md:col-span-2">
+        {/* La misma ficha para todas: cinco partes fijas, en el mismo orden */}
+        <div className="mt-5 space-y-4">
+        {ver('cuit', 'plazo', 'tolerancia', 'canal') && (
+        <Parte numero={1} titulo="Datos" solo={!!solo}>
+          <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4">
           {ver('cuit') && (
           <label className="block text-xs font-semibold text-slate-600">
             CUIT
@@ -345,212 +347,113 @@ function FichaCompania({
                 const v = e.target.value.replace(/\D/g, '')
                 if (v !== (a.cuit ?? '').replace(/\D/g, '')) onCambiar({ cuit: v })
               }}
-              className="mt-1 block w-44 rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal tabular-nums"
+              className="mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal tabular-nums"
             />
           </label>
           )}
           {ver('plazo') && (
-          <label className="block text-xs font-semibold text-slate-600">
-            Plazo de pago
-            <span className="mt-1 flex items-center gap-2">
-              <input
-                key={`${a.id}-plazo`}
-                type="number"
-                min={1}
-                max={180}
-                defaultValue={a.plazoPagoDias}
-                onBlur={(e) => {
-                  const v = Math.max(1, Number(e.target.value) || 0)
-                  if (v !== a.plazoPagoDias) onCambiar({ plazoPagoDias: v })
-                }}
-                className="w-20 rounded-lg border border-slate-200 px-3 py-2 text-right text-sm tabular-nums"
-              />
-              <span className="font-normal text-slate-500">días desde la presentación</span>
-            </span>
-          </label>
-          )}
-        </section>
-        )}
-        {ver('canal', 'enlaces', 'email') && (
-        <section className="space-y-3 rounded-xl border border-slate-200 p-4">
-          {!solo && <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Presentación</h3>}
-          {ver('canal') && (
-          <>
-          <label className="flex items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-0.5" checked={!!a.presentaSucursal} onChange={(e) => onCambiar({ presentaSucursal: e.target.checked })} />
-            <span>
-              <strong>La presenta la sucursal</strong>
-              <span className="block text-xs text-slate-500">
-                No se pide documentación ni pasa por Revisar y Presentar: la sucursal marca cuándo la presentó, con el número de OT. El cobro y los reclamos siguen en Cobranzas.
-              </span>
-            </span>
-          </label>
-          <div className="inline-flex flex-wrap gap-0.5 rounded-xl bg-slate-200/70 p-1 text-sm font-semibold" role="group" aria-label="Cómo se presenta">
-            {(
-              [
-                ['mail', 'Por mail'],
-                ['portal', 'Por plataforma'],
-                ['ambas', 'Por las dos'],
-              ] as const
-            ).map(([canal, titulo]) => {
-              const activo = (a.canal ?? 'mail') === canal
-              return (
-                <button
-                  key={canal}
-                  type="button"
-                  aria-pressed={activo}
-                  onClick={() => !activo && onCambiar({ canal })}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${activo ? 'bg-white text-noche shadow-sm' : 'text-slate-500 hover:text-noche'}`}
-                >
-                  {canal !== 'portal' && <Mail className="h-4 w-4" />}
-                  {canal !== 'mail' && <MonitorUp className="h-4 w-4" />} {titulo}
-                </button>
-              )
-            })}
-          </div>
-          {a.canal === 'ambas' && (
-            <div className="space-y-2 rounded-lg bg-fondo p-3">
-              <p className="text-xs text-slate-600">
-                Si se sabe por el siniestro, Presentar separa solas las facturas. Poné cómo empieza el número (si son varios, separalos con coma). Las que no coincidan aparecen con las dos opciones.
-              </p>
-              <ComienzoSiniestro key={`${a.id}-mail`} titulo="Van por mail los siniestros que empiezan con" valor={a.siniestrosPorMail} onCambiar={(v) => onCambiar({ siniestrosPorMail: v })} />
-              <ComienzoSiniestro key={`${a.id}-portal`} titulo="Van por plataforma los que empiezan con" valor={a.siniestrosPorPlataforma} onCambiar={(v) => onCambiar({ siniestrosPorPlataforma: v })} />
-              <label className="block text-xs font-semibold text-slate-600">
-                Si el número viene más largo, el siniestro son los últimos
-                <span className="mt-1 flex items-center gap-2">
-                  <input
-                    key={`${a.id}-largo`}
-                    type="number"
-                    min={0}
-                    max={20}
-                    defaultValue={a.largoSiniestro || ''}
-                    placeholder="—"
-                    onBlur={(e) => {
-                      const v = Number(e.target.value) || null
-                      if (v !== (Number(a.largoSiniestro) || null)) onCambiar({ largoSiniestro: v })
-                    }}
-                    className="w-20 rounded-lg border border-slate-200 px-3 py-2 text-right text-sm tabular-nums"
-                  />
-                  <span className="font-normal text-slate-500">dígitos</span>
-                </span>
-                <span className="mt-1 block font-normal text-slate-500">
-                  Por ejemplo, La Segunda: 0101 2026 000 <b>2950082</b> son 7 dígitos. Vacío: se mira el número tal como está.
-                </span>
-              </label>
-            </div>
-          )}
-          {a.canal !== 'mail' && (
-            <label className="block text-xs font-semibold text-slate-600">
-              La plataforma acepta PDF de hasta
-              <span className="mt-1 flex items-center gap-2">
-                <input
-                  key={`${a.id}-peso`}
-                  type="number"
-                  min={1}
-                  max={50}
-                  defaultValue={a.pesoMaximoMb || ''}
-                  placeholder="10"
-                  onBlur={(e) => {
-                    const v = Number(e.target.value) || null
-                    if (v !== (Number(a.pesoMaximoMb) || null)) onCambiar({ pesoMaximoMb: v })
-                  }}
-                  className="w-20 rounded-lg border border-slate-200 px-3 py-2 text-right text-sm tabular-nums"
-                />
-                <span className="font-normal text-slate-500">MB</span>
-              </span>
-              <span className="mt-1 block font-normal text-slate-500">Al descargar desde Presentar, los PDF más pesados se achican. Vacío: 10 MB.</span>
-            </label>
-          )}
-          </>
-          )}
-          {ver('enlaces') && (
-          <ListaEditable
-            titulo="Enlaces a la plataforma"
-            valor={a.portalUrl}
-            tipo="enlace"
-            ejemplo="https://portal.compania.com"
-            ayuda="Poné un nombre a cada uno (por ejemplo, Taller y Repuestos)."
-            onCambiar={(v) => onCambiar({ portalUrl: v })}
-          />
-          )}
-          {ver('enlaces') && a.canal && a.canal !== 'mail' && (
-          <ListaEditable
-            titulo="Si el siniestro no está habilitado en la plataforma, avisar a"
-            valor={a.mailSiniestros}
-            tipo="mail"
-            ejemplo="facturacion@plataforma.com"
-            ayuda="Desde Presentar → Siniestro no habilitado: les sale el mail y la factura queda en pausa."
-            onCambiar={(v) => onCambiar({ mailSiniestros: v })}
-          />
-          )}
-          {ver('email') && (
-          <ListaEditable titulo="Mails para presentar" valor={a.email} tipo="mail" ejemplo="facturacion@compania.com" onCambiar={(v) => onCambiar({ email: v })} />
-          )}
-          {!solo && (
-          <>
-          <OtrasPlataformas a={a} onCambiar={(v) => onCambiar({ otrasPlataformas: v })} />
-          </>
-          )}
-        </section>
-        )}
-
-        <div className="space-y-4">
-        {ver('acceso') && (
-        <section className="space-y-2 rounded-xl border border-slate-200 p-4 text-xs text-slate-500">
-          {!solo && <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Acceso a la plataforma</h3>}
-          <AccesoPlataforma a={a} copiar={copiar} copiado={copiado} />
-        </section>
-        )}
-        {ver('reclamos', 'tolerancia') && (
-        <section className="space-y-3 rounded-xl border border-slate-200 p-4">
-          {!solo && <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Reclamos</h3>}
-          {ver('reclamos') && (
-          <ListaEditable
-            titulo="Mails para reclamar"
-            valor={a.emailReclamos}
-            tipo="mail"
-            ejemplo="cobranzas@compania.com"
-            ayuda="Si no hay ninguno, el reclamo va a los de presentar."
-            onCambiar={(v) => onCambiar({ emailReclamos: v })}
-          />
+          <NumeroFicha key={`${a.id}-plazo`} titulo="Plazo de pago" unidad="días" valor={a.plazoPagoDias} minimo={1} ayuda="Desde la presentación." onCambiar={(v) => onCambiar({ plazoPagoDias: Math.max(1, v ?? 0) })} />
           )}
           {ver('tolerancia') && (
-          <label className="block text-xs font-semibold text-slate-600">
-            Tolerancia antes de reclamar
-            <span className="mt-1 flex items-center gap-2">
-              <input
-                key={`${a.id}-tolerancia`}
-                type="number"
-                min={0}
-                max={120}
-                defaultValue={a.toleranciaReclamo ?? 0}
-                onBlur={(e) => Number(e.target.value) !== (a.toleranciaReclamo ?? 0) && onCambiar({ toleranciaReclamo: Math.max(0, Number(e.target.value) || 0) })}
-                className="w-20 rounded-lg border border-slate-200 px-3 py-2 text-right text-sm tabular-nums"
-              />
-              <span className="font-normal text-slate-500">días después del vencimiento (para las que suelen pagar)</span>
-            </span>
-          </label>
+          <NumeroFicha key={`${a.id}-tolerancia`} titulo="Reclamar después de" unidad="días" valor={a.toleranciaReclamo ?? 0} minimo={0} ayuda="Del vencimiento (para las que suelen pagar)." onCambiar={(v) => onCambiar({ toleranciaReclamo: Math.max(0, v ?? 0) })} />
           )}
-        </section>
+          {ver('canal') && (
+          <div className="text-xs font-semibold text-slate-600">
+            Quién presenta
+            <Opciones
+              valor={a.presentaSucursal ? 'sucursal' : 'cobranzas'}
+              opciones={[
+                ['cobranzas', 'Cobranzas'],
+                ['sucursal', 'La sucursal'],
+              ]}
+              onElegir={(v) => onCambiar({ presentaSucursal: v === 'sucursal' })}
+            />
+            {a.presentaSucursal && <span className="mt-1 block font-normal text-slate-500">No pasa por Revisar ni Presentar. El cobro y los reclamos, en Cobranzas.</span>}
+          </div>
+          )}
+          </div>
+        </Parte>
         )}
+
+        {ver('canal') && (
+        <Parte numero={2} titulo="Cómo se presenta" solo={!!solo}>
+          <Opciones
+            valor={(a.canal ?? 'mail')}
+            opciones={[
+              ['mail', 'Mail'],
+              ['portal', 'Plataforma'],
+              ['ambas', 'Mail y plataforma'],
+            ]}
+            onElegir={(v) => onCambiar({ canal: v as Aseguradora['canal'] })}
+          />
+          <details className="mt-3 rounded-lg bg-fondo px-3 py-2" open={!!(a.siniestrosPorMail || a.siniestrosPorPlataforma || a.largoSiniestro)}>
+            <summary className="cursor-pointer text-xs font-semibold text-slate-600">Separar por número de siniestro</summary>
+            {(a.canal ?? 'mail') !== 'ambas' ? (
+              <p className="mt-2 text-xs text-slate-500">Solo para las que van por mail y plataforma.</p>
+            ) : (
+              <div className="mt-2 grid gap-3 md:grid-cols-3">
+                <ComienzoSiniestro key={`${a.id}-mail`} titulo="Por mail, los que empiezan con" valor={a.siniestrosPorMail} onCambiar={(v) => onCambiar({ siniestrosPorMail: v })} />
+                <ComienzoSiniestro key={`${a.id}-portal`} titulo="Por plataforma, los que empiezan con" valor={a.siniestrosPorPlataforma} onCambiar={(v) => onCambiar({ siniestrosPorPlataforma: v })} />
+                <NumeroFicha key={`${a.id}-largo`} titulo="Mirar los últimos" unidad="dígitos" valor={a.largoSiniestro || null} minimo={0} ayuda="Si el número viene más largo (La Segunda: 7)." onCambiar={(v) => onCambiar({ largoSiniestro: v || null })} />
+              </div>
+            )}
+          </details>
+        </Parte>
+        )}
+
+        {ver('email', 'reclamos') && (
+        <Parte numero={3} titulo="Mails" solo={!!solo}>
+          <div className="grid gap-4 md:grid-cols-3">
+            {ver('email') && <ListaEditable titulo="Para presentar" valor={a.email} tipo="mail" ejemplo="facturacion@compania.com" onCambiar={(v) => onCambiar({ email: v })} />}
+            {ver('reclamos') && (
+              <ListaEditable titulo="Para reclamar" valor={a.emailReclamos} tipo="mail" ejemplo="cobranzas@compania.com" ayuda="Vacío: van a los de presentar." onCambiar={(v) => onCambiar({ emailReclamos: v })} />
+            )}
+            {ver('email') && (
+              <ListaEditable titulo="Siniestro no habilitado" valor={a.mailSiniestros} tipo="mail" ejemplo="facturacion@plataforma.com" ayuda="Desde Presentar → Más." onCambiar={(v) => onCambiar({ mailSiniestros: v })} />
+            )}
+          </div>
+        </Parte>
+        )}
+
+        {ver('enlaces', 'acceso') && (
+        <Parte numero={4} titulo="Plataforma" nota={(a.canal ?? 'mail') === 'mail' ? 'Se presenta por mail' : undefined} solo={!!solo}>
+          <div className="grid gap-4 md:grid-cols-3">
+            {ver('enlaces') && (
+              <div className="md:col-span-1">
+                <ListaEditable titulo="Enlaces" valor={a.portalUrl} tipo="enlace" ejemplo="https://portal.compania.com" ayuda="Con un nombre cada uno (Taller, Repuestos)." onCambiar={(v) => onCambiar({ portalUrl: v })} />
+              </div>
+            )}
+            {ver('acceso') && (
+              <div className="text-xs text-slate-500">
+                <div className="mb-1 font-semibold text-slate-600">Usuario y contraseña</div>
+                <AccesoPlataforma a={a} copiar={copiar} copiado={copiado} />
+              </div>
+            )}
+            {ver('enlaces') && (
+              <NumeroFicha key={`${a.id}-peso`} titulo="Acepta PDF de hasta" unidad="MB" valor={a.pesoMaximoMb || null} minimo={1} placeholder="10" ayuda="Al descargar, los más pesados se achican." onCambiar={(v) => onCambiar({ pesoMaximoMb: v || null })} />
+            )}
+          </div>
+        </Parte>
+        )}
+
         {!solo && (
-        <section className="rounded-xl border border-slate-200 p-4">
-          <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">{a.pausada ? 'Compañía pausada' : 'Dejar de usar'}</h3>
-          <p className="mt-1 text-xs text-slate-600">
-            {a.pausada
-              ? 'No aparece entre las activas. Al reactivarla vuelve con todos sus datos.'
-              : 'Si ya no se trabaja con esta compañía, se pausa: no se borra nada y se puede reactivar cuando haga falta.'}
-          </p>
-          <button
-            type="button"
-            onClick={() => onCambiar({ pausada: !a.pausada })}
-            className={`mt-3 inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold ${a.pausada ? 'bg-marca text-white hover:bg-marca-oscuro' : 'border border-slate-300 bg-white text-slate-700 hover:bg-fondo'}`}
-          >
-            {a.pausada ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />} {a.pausada ? 'Reactivar' : 'Pausar compañía'}
-          </button>
-        </section>
+        <Parte numero={5} titulo="La orden puede corresponder a" solo={false}>
+          <OtrasPlataformas a={a} onCambiar={(v) => onCambiar({ otrasPlataformas: v })} />
+        </Parte>
         )}
-        </div>
+
+        {!solo && (
+          <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-3 text-xs text-slate-500">
+            <button
+              type="button"
+              onClick={() => onCambiar({ pausada: !a.pausada })}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold ${a.pausada ? 'bg-marca text-white hover:bg-marca-oscuro' : 'border border-slate-300 bg-white text-slate-700 hover:bg-fondo'}`}
+            >
+              {a.pausada ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />} {a.pausada ? 'Reactivar' : 'Pausar compañía'}
+            </button>
+            {a.pausada ? 'No aparece entre las activas; al reactivarla vuelve con todos sus datos.' : 'Si ya no se trabaja con ella. No se borra nada.'}
+          </div>
+        )}
         </div>
         <p className="mt-3 text-[11px] text-slate-500">Los cambios se guardan solos y valen para todo el sector.</p>
       </div>
@@ -635,6 +538,78 @@ function AltaCompania({
 }
 
 /** Cómo empiezan los siniestros de una vía (se guarda al salir del campo). */
+/** Una parte de la ficha, con su número y título (en una celda abierta sola no lleva título) */
+function Parte({ numero, titulo, nota, solo, children }: { numero: number; titulo: string; nota?: string; solo: boolean; children: ReactNode }) {
+  return (
+    <section className="rounded-xl border border-slate-200 p-4">
+      {!solo && (
+        <h3 className="mb-3 flex items-baseline gap-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+          <span className="text-marca">{numero}</span> {titulo}
+          {nota && <span className="font-normal normal-case tracking-normal text-slate-400">· {nota}</span>}
+        </h3>
+      )}
+      {children}
+    </section>
+  )
+}
+
+function Opciones({ valor, opciones, onElegir }: { valor: string; opciones: (readonly [string, string])[]; onElegir: (v: string) => void }) {
+  return (
+    <div className="mt-1 inline-flex flex-wrap gap-0.5 rounded-lg bg-slate-200/70 p-0.5 text-sm font-semibold" role="group">
+      {opciones.map(([v, t]) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={valor === v}
+          onClick={() => valor !== v && onElegir(v)}
+          className={`rounded-md px-3 py-1 ${valor === v ? 'bg-white text-noche shadow-sm' : 'text-slate-500 hover:text-noche'}`}
+        >
+          {t}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function NumeroFicha({
+  titulo,
+  unidad,
+  valor,
+  minimo,
+  placeholder,
+  ayuda,
+  onCambiar,
+}: {
+  titulo: string
+  unidad: string
+  valor: number | null | undefined
+  minimo: number
+  placeholder?: string
+  ayuda?: string
+  onCambiar: (v: number | null) => void
+}) {
+  return (
+    <label className="block text-xs font-semibold text-slate-600">
+      {titulo}
+      <span className="mt-1 flex items-center gap-2">
+        <input
+          type="number"
+          min={minimo}
+          defaultValue={valor ?? ''}
+          placeholder={placeholder ?? '—'}
+          onBlur={(e) => {
+            const v = e.target.value === '' ? null : Number(e.target.value)
+            if (v !== (valor ?? null)) onCambiar(v)
+          }}
+          className="w-20 rounded-lg border border-slate-200 px-3 py-2 text-right text-sm font-normal tabular-nums"
+        />
+        <span className="font-normal text-slate-500">{unidad}</span>
+      </span>
+      {ayuda && <span className="mt-1 block font-normal text-slate-500">{ayuda}</span>}
+    </label>
+  )
+}
+
 /**
  * Otras compañías (fichas de esta lista) por las que también se presenta y se reclama, por ejemplo
  * Iutrace para Allianz. Se elige en Revisar, factura por factura; los mails y el enlace salen de su ficha.
@@ -647,10 +622,9 @@ function OtrasPlataformas({ a, onCambiar }: { a: Aseguradora; onCambiar: (v: str
   const opciones = todas.filter((x) => x.id !== a.id && !x.pausada && !ids.includes(x.id)).sort((x, y) => x.nombre.localeCompare(y.nombre))
   return (
     <div className="text-xs font-semibold text-slate-600">
-      Otras plataformas
-      <p className="font-normal text-slate-500">Se elige en Revisar, factura por factura. Se presenta y se reclama con los datos de su ficha.</p>
+      <p className="font-normal text-slate-500">Puede estar facturada a {a.nombre} y la orden ser de otra (Allianz y Utrace). Se elige en Revisar mirando la orden; se presenta y se reclama con los datos de esa ficha.</p>
       {elegidas.length > 0 && (
-        <ul className="mt-1 space-y-1">
+        <ul className="mt-2 flex flex-wrap gap-2">
           {elegidas.map((x) => (
             <li key={x.id} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-fondo px-2.5 py-1.5 text-sm font-normal text-noche">
               <span className="min-w-0 flex-1 truncate">{x.nombre}</span>
@@ -669,8 +643,8 @@ function OtrasPlataformas({ a, onCambiar }: { a: Aseguradora; onCambiar: (v: str
       <select
         value=""
         onChange={(e) => e.target.value && onCambiar(unirLista([...ids, e.target.value]))}
-        className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-noche"
-        aria-label="Agregar otra plataforma"
+        className="mt-2 w-full max-w-xs rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-noche"
+        aria-label="Agregar otra compañía para la orden"
       >
         <option value="">Agregar…</option>
         {opciones.map((x) => (

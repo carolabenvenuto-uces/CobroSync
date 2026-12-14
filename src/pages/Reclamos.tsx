@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useMensajeTemporal } from '../lib/useMensajeTemporal'
 import { useSearchParams } from 'react-router-dom'
 import { Mail, Megaphone, Send } from 'lucide-react'
 import { claseSelect } from '../components/ui/Estados'
@@ -58,7 +59,7 @@ export default function Reclamos() {
   const [nota, setNota] = useState('')
   const [mail, setMail] = useState<{ asunto: string; texto: string; para?: string } | null>(null)
   const [enviarReclamo, setEnviarReclamo] = useState(false)
-  const [mensaje, setMensaje] = useState<string | null>(null)
+  const [mensaje, setMensaje] = useMensajeTemporal<string>()
   const [respuesta, setRespuesta] = useState<RespuestaReclamo | ''>('')
   // Con varias elegidas: qué se va a registrar (cada acción abre solo sus campos)
   const [registrando, setRegistrando] = useState<'reclamo' | 'respuesta' | null>(null)

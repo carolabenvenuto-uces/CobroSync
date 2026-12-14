@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useMensajeTemporal } from '../lib/useMensajeTemporal'
 import { ArrowLeft, CalendarCheck, Check, ChevronDown, ChevronRight, Copy, Download, ExternalLink, Mail, MonitorUp, Search, X } from 'lucide-react'
 import { EtiquetaMipyme } from '../components/ui/Badges'
 import { EncabezadoPagina } from '../components/ui/Card'
@@ -37,7 +38,7 @@ export default function Presentar() {
   const [buscar, setBuscar] = useState('')
   // modo: presentar (con los PDF) o avisar que el siniestro no está habilitado en la plataforma
   const [mails, setMails] = useState<{ a: Aseguradora | undefined; via: Via; lista: Comprobante[]; plataforma?: Aseguradora; modo?: 'presentar' | 'siniestro' } | null>(null)
-  const [mensaje, setMensaje] = useState<{ texto: string; error?: boolean } | null>(null)
+  const [mensaje, setMensaje] = useMensajeTemporal<{ texto: string; error?: boolean }>()
   const [descargando, setDescargando] = useState<string | null>(null)
 
   const filas = useMemo(

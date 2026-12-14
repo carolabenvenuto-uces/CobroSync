@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useMensajeTemporal } from '../lib/useMensajeTemporal'
 import { Info, Pause, Play, Plus, Upload, X } from 'lucide-react'
 import { ListaEditable } from '../components/ListaEditable'
 import { AccesoPlataforma } from './DatosCompanias'
@@ -29,7 +30,7 @@ export default function Companias() {
   const { datos, fuente, hoy, actualizarAseguradoras, cambiarAseguradora } = useApp()
   const { aseguradoras, comprobantes } = datos!
   const entrada = useRef<HTMLInputElement>(null)
-  const [mensaje, setMensaje] = useState<{ texto: string; error?: boolean } | null>(null)
+  const [mensaje, setMensaje] = useMensajeTemporal<{ texto: string; error?: boolean }>()
 
   // Facturas del año en curso: el período se aclara en el título de la columna y en la ficha
   const anio = hoy.slice(0, 4)

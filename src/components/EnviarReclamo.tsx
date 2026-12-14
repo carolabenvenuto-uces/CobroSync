@@ -330,6 +330,15 @@ export function EnviarReclamo({
             </div>
           </div>
         </div>
+        {conPdf && conGoogle && (
+          <div className="border-t border-slate-200 px-5 py-2 text-xs text-slate-500">
+            {conDocs === null
+              ? 'Buscando cuáles no tienen PDF en CobroSync…'
+              : faltan.length === 0
+                ? `Las ${facturas.length} tienen PDF en CobroSync: van todas con su PDF.`
+                : null}
+          </div>
+        )}
         {conPdf && faltan.length > 0 && (
           <div
             onDragOver={(e) => {

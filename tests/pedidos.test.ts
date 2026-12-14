@@ -71,3 +71,27 @@ describe('pedidos a sucursales', () => {
     expect(estadoReclamo(base(corregido.campos), CORTE)).toBe('volver')
   })
 })
+
+describe('un pedido a la sucursal frena la presentación', () => {
+  const lista = (extra: Partial<Comprobante>) =>
+    base({
+      fechaPresentacion: null,
+      vencimiento: null,
+      estado: 'en_gestion' as Comprobante['estado'],
+      documentos: [
+        { tipo: 'factura', estado: 'ok', url: 'u' },
+        { tipo: 'orden', estado: 'ok', url: 'u' },
+      ] as Comprobante['documentos'],
+      ...extra,
+    })
+  const pedido = { id: 'p1', fecha: '2026-10-01', tipo: 'error_factura' as const, detalle: 'patente mal', autor: 'A' }
+  it('sin pedido está para presentar; con pedido le toca a la sucursal; respondido, a Cobranzas', async () => {
+    const { calcularSemaforo } = await import('../src/domain/semaforo')
+    expect(calcularSemaforo(lista({}), CORTE).etapa).toBe('pres_pendiente')
+    const r = calcularSemaforo(lista({ pedidos: [pedido] }), CORTE)
+    expect([r.etapa, r.responsable]).toEqual(['doc_observada', 'sucursal'])
+    const resp = calcularSemaforo(lista({ pedidos: [{ ...pedido, respuesta: { fecha: CORTE, autor: 'S', texto: 'ok' } }] }), CORTE)
+    expect([resp.etapa, resp.responsable]).toEqual(['en_revision', 'auditoria'])
+    expect(calcularSemaforo(lista({ pedidos: [{ ...pedido, cerrado: { fecha: CORTE, autor: 'A' } }] }), CORTE).etapa).toBe('pres_pendiente')
+  })
+})

@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.35.7] - 2026-12-14
+- Una factura sin presentar con un pedido a la sucursal ("Hay un problema" → pedido) sale de Presentar: le toca a la sucursal (en rojo, con el pedido como motivo). Cuando responde, le toca a Cobranzas cerrarlo; cerrado, vuelve a Presentar.
+
 ## [0.35.6] - 2026-12-14
 - Enviar reclamo: el lugar para soltar los PDF que faltan aparece enseguida (ya no consulta Drive: las que faltan son las de la gestión anterior, sin archivo en CobroSync). La lista de cuáles faltan queda plegada.
 

@@ -36,7 +36,7 @@ describe('mail de reclamo', () => {
   it('asunto, cantidad, total, desde y por dónde se presentó', () => {
     const m = armarMailReclamo(undefined, [fc({}), fc({ fecha: '2026-01-16', numero: 16166, total: 1000 })], allianz, allianz, 'ORION')
     expect(m.asunto).toBe('DEUDA PENDIENTE CUENTA ALLIANZ (ORION)')
-    expect(m.texto).toContain('los 2 comprobantes pendientes de pago desde el 16/01/2026, por un total de $ 23.911,74')
+    expect(m.texto).toContain('los 2 comprobantes que figuran pendientes de pago, por un total de $ 23.911,74; el más antiguo es del 16/01/2026')
     expect(m.texto).toContain('a través de la plataforma ORION y por correo electrónico a proveedores@allianz.com.ar')
     expect(m.texto).toContain('un Excel con el detalle y el PDF de cada factura')
     expect(armarMailReclamo(undefined, [fc({})], allianz, allianz, 'ORION', false).texto).not.toContain('PDF')

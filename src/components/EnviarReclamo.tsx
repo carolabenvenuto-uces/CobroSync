@@ -308,7 +308,7 @@ export function EnviarReclamo({
                 onClick={() => {
                   setBajandoExcel(true)
                   setError('')
-                  verExcelReclamoEnGoogle({ nombre: nombreExcel, filas: excelReclamo(facturas, hoy, new Set()).map((f) => f.map((v, i) => (i === 11 ? (conPdf ? 'Se completa al enviar' : 'No') : v))) })
+                  verExcelReclamoEnGoogle({ nombre: nombreExcel, filas: excelReclamo(facturas, hoy, new Set()).map((f, n) => f.map((v, i) => (n > 0 && i === 11 ? (conPdf ? 'Se completa al enviar' : 'No') : v))) })
                     .catch((e: Error) => setError(e.message))
                     .finally(() => setBajandoExcel(false))
                 }}

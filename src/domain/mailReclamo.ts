@@ -15,9 +15,9 @@ export interface PlantillaReclamo {
 
 export const ASUNTO_RECLAMO = 'DEUDA PENDIENTE CUENTA {compania} ({plataforma})'
 export const INICIO_RECLAMO =
-  'Estimados,\n\nLes solicito la revisión urgente de los {cantidad} comprobantes pendientes de pago desde el {desde}, por un total de {total}. Los mismos fueron presentados en tiempo y forma {via}.\n\nLes adjunto {adjuntos}. Les pido que en la columna «Comentario de la compañía» nos indiquen el estado de cada una.'
+  'Estimados,\n\nLes escribimos por los {cantidad} comprobantes que figuran pendientes de pago, por un total de {total}; el más antiguo es del {desde}. Todos fueron presentados en tiempo y forma {via}.\n\nLes adjuntamos {adjuntos}:\n• El Excel tiene una fila por comprobante, con la fecha, el número, el siniestro, el importe, la fecha de presentación, el vencimiento, los días de atraso y los reclamos anteriores.\n• Cada PDF reúne la factura con su orden de reparación firmada, para que puedan verificarlas sin buscarlas en la plataforma.\n\nLes pedimos que en la última columna del Excel, «Comentario de la compañía», nos indiquen la situación de cada comprobante (por ejemplo: en proceso de pago y fecha estimada, u observado y el motivo) y nos lo devuelvan respondiendo este mail.'
 export const CIERRE_RECLAMO =
-  'Agradecería que me informen el motivo por el cual no han sido abonados hasta la fecha, con el fin de identificar si algún caso requiere una gestión particular. De no existir inconvenientes adicionales, solicito la pronta cancelación de las facturas adeudadas.\n\nQuedo a la espera de sus comentarios.\n\nAtentamente,\nCobranzas Seguros'
+  'De no haber observaciones, solicitamos la pronta cancelación de las facturas adeudadas.\n\nQuedamos a la espera de sus comentarios.\n\nSaludos cordiales,\nCobranzas Seguros'
 
 export const DATOS_MAIL_RECLAMO: [string, string][] = [
   ['{compania}', 'La compañía, en mayúsculas (ALLIANZ)'],
@@ -26,7 +26,7 @@ export const DATOS_MAIL_RECLAMO: [string, string][] = [
   ['{total}', 'La suma de esas facturas'],
   ['{desde}', 'La fecha de la factura más vieja'],
   ['{via}', 'Por dónde se presentaron: "a través de la plataforma ORION y por correo electrónico a …"'],
-  ['{adjuntos}', '"un Excel con el detalle y el PDF de cada factura con su orden" (o solo el Excel)'],
+  ['{adjuntos}', '"un Excel con el detalle y el PDF de cada factura junto a su orden" (o solo el Excel)'],
 ]
 
 /** Las columnas del Excel que va adjunto: la última la completa la compañía */
@@ -108,14 +108,16 @@ export function armarMailReclamo(
     '{total}': importe(facturas.reduce((t, c) => t + c.total, 0)),
     '{desde}': ddmmaaaa(ordenadas[0]?.fecha),
     '{via}': viaDeReclamo(contacto, plataforma),
-    '{adjuntos}': conPdf ? 'un Excel con el detalle y el PDF de cada factura con su orden' : 'un Excel con el detalle',
+    '{adjuntos}': conPdf ? 'un Excel con el detalle y el PDF de cada factura junto a su orden' : 'un Excel con el detalle',
   }
   const completar = (t: string) => t.replace(/\{[a-z]+\}/g, (k) => datos[k] ?? k)
   // Sin plataforma, el asunto no queda con "()" al final
   const asunto = completar(plantilla?.asunto?.trim() || ASUNTO_RECLAMO)
     .replace(/\s*\(\s*\)/g, '')
     .trim()
-  const texto = `${completar(plantilla?.inicio?.trim() || INICIO_RECLAMO)}\n\n${completar(plantilla?.cierre?.trim() || CIERRE_RECLAMO)}`
+  // Sin PDF adjuntos, se saca la viñeta que habla de ellos
+  const sinVinetaPdf = (t: string) => (conPdf ? t : t.split('\n').filter((l) => !(/^\s*[•\-*]/.test(l) && /PDF/i.test(l))).join('\n'))
+  const texto = sinVinetaPdf(`${completar(plantilla?.inicio?.trim() || INICIO_RECLAMO)}\n\n${completar(plantilla?.cierre?.trim() || CIERRE_RECLAMO)}`)
   const html =
     `<div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#000">` +
     texto

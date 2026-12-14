@@ -11,6 +11,10 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.35.8] - 2026-12-14
+- Excel del reclamo: "Días vencida" sin decimales; en la vista previa el título de la columna "PDF adjunto" ya no se pisa.
+- Texto del reclamo nuevo (Correos → Reclamo de pago → "Volver al de siempre"): explica qué tiene el Excel, que cada PDF reúne la factura con su orden y cómo responder. Sin PDF, se saca solo la viñeta de los PDF.
+
 ## [0.35.7] - 2026-12-14
 - Una factura sin presentar con un pedido a la sucursal ("Hay un problema" → pedido) sale de Presentar: le toca a la sucursal (en rojo, con el pedido como motivo). Cuando responde, le toca a Cobranzas cerrarlo; cerrado, vuelve a Presentar.
 

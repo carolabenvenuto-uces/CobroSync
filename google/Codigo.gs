@@ -1656,7 +1656,7 @@ function armarMailCompania_(c, compania, plantillaAsunto, plantillaTexto, esPres
 function verExcelReclamo(excel) {
   if (usuarioActual_().rol !== 'auditoria') throw new Error('Solo Cobranzas reclama.');
   if (!excel || !excel.filas || !excel.filas.length) throw new Error('No hay facturas elegidas.');
-  var blob = xlsx_([{ nombre: 'Facturas', filas: excel.filas.slice(0, 501) }], String(excel.nombre || 'Reclamo').replace(/[\\\/:*?"<>|]/g, ' ').slice(0, 80) + '.xlsx');
+  var blob = xlsx_([{ nombre: 'Facturas', filas: excel.filas.slice(0, 501), enteros: [9] }], String(excel.nombre || 'Reclamo').replace(/[\\\/:*?"<>|]/g, ' ').slice(0, 80) + '.xlsx');
   return { nombre: blob.getName(), b64: Utilities.base64Encode(blob.getBytes()) };
 }
 
@@ -1675,7 +1675,7 @@ function enviarReclamo(ids, mail, extra) {
   var adjuntos = [];
   if (extra.excel && extra.excel.filas && extra.excel.filas.length) {
     var nombreExcel = String(extra.excel.nombre || 'Reclamo').replace(/[\\\/:*?"<>|]/g, ' ').slice(0, 80) + '.xlsx';
-    adjuntos.push(xlsx_([{ nombre: 'Facturas', filas: extra.excel.filas.slice(0, 501) }], nombreExcel));
+    adjuntos.push(xlsx_([{ nombre: 'Facturas', filas: extra.excel.filas.slice(0, 501), enteros: [9] }], nombreExcel));
   }
   (extra.adjuntos || []).slice(0, 100).forEach(function (x) {
     adjuntos.push(Utilities.newBlob(Utilities.base64Decode(String(x.base64 || '')), 'application/pdf', String(x.nombre || 'factura.pdf')));
@@ -2183,7 +2183,8 @@ function xlsx_(hojas, nombreArchivo) {
       h.filas.map(function (f, i) {
         return '<row r="' + (i + 1) + '">' + f.map(function (v, j) {
           var ref = col(j) + (i + 1);
-          var estilo = i === 0 ? ' s="1"' : typeof v === 'number' ? ' s="2"' : '';
+          // Los enteros de las columnas marcadas (días, cantidades) sin decimales
+          var estilo = i === 0 ? ' s="1"' : typeof v === 'number' ? ((h.enteros || []).indexOf(j) >= 0 ? ' s="3"' : ' s="2"') : '';
           if (typeof v === 'number' && i > 0) return '<c r="' + ref + '"' + estilo + '><v>' + v + '</v></c>';
           return '<c r="' + ref + '"' + estilo + ' t="inlineStr"><is><t>' + esc(v === null || v === undefined ? '' : v) + '</t></is></c>';
         }).join('') + '</row>';
@@ -2198,11 +2199,11 @@ function xlsx_(hojas, nombreArchivo) {
     ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
       nombres.map(function (_, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') +
       '<Relationship Id="rId' + (nombres.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
-    ['xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts>' +
+    ['xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.00"/><numFmt numFmtId="165" formatCode="#,##0"/></numFmts>' +
       '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>' +
       '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF5B4FC7"/><bgColor indexed="64"/></patternFill></fill></fills>' +
       '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-      '<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
+      '<cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
   ].concat(hojas.map(function (h, i) { return ['xl/worksheets/sheet' + (i + 1) + '.xml', hoja(h)]; }));
   var blob = Utilities.zip(archivos.map(function (a) { return Utilities.newBlob(a[1], 'application/xml', a[0]); }), nombreArchivo);
   return blob.setContentType ? blob.setContentType('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') : blob;

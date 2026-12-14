@@ -119,6 +119,7 @@ export function Sidebar({ abierto, onCerrar }: { abierto: boolean; onCerrar: () 
   const comprobantes = useComprobantes()
 
   const { pathname } = useLocation()
+  const enElMenu = MENUS[rol].some((s) => s.items.some((it) => it.ruta === pathname))
   const [soporte, setSoporte] = useState(false)
 
   const contadores = useMemo(() => {
@@ -183,6 +184,8 @@ export function Sidebar({ abierto, onCerrar }: { abierto: boolean; onCerrar: () 
           <img src={logoSvaClaro} alt="Grupo SVA" className="h-8 w-auto shrink-0" />
         </div>
 
+        {/* Si la pantalla abierta tiene su propio renglón (Gerencia: Saldos, Impacto…), se marca solo ese;
+            si no (Cobranzas las ve como solapas de Resumen), se marca el renglón de su grupo */}
         <nav className="scroll-oscuro flex-1 space-y-3 overflow-y-auto px-3 py-2">
           {/* Notificaciones como un renglón más del menú, igual para todos */}
           <Campana onCerrar={onCerrar} />
@@ -209,7 +212,7 @@ export function Sidebar({ abierto, onCerrar }: { abierto: boolean; onCerrar: () 
                       className={({ isActive }) =>
                         `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                           // Pedidos es la otra pestaña de Pendientes de sucursales
-                          isActive || (ruta !== '/app' && (grupoDe(pathname) ?? []).includes(ruta)) ? 'bg-marca text-white' : 'hover:bg-white/5 hover:text-white'
+                          isActive || (ruta !== '/app' && !enElMenu && (grupoDe(pathname) ?? []).includes(ruta)) ? 'bg-marca text-white' : 'hover:bg-white/5 hover:text-white'
                         }`
                       }
                     >

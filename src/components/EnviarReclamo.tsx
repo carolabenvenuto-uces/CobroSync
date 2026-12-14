@@ -166,9 +166,13 @@ export function EnviarReclamo({
    */
   async function guardarEnLegajo(): Promise<number> {
     let fallaron = 0
-    for (const [id, archivos] of sueltos) {
+    const lista = [...sueltos].filter(([, archivos]) => archivos.length)
+    let hechas = 0
+    const aviso = () => setEnviando(`El mail ya salió. Guardando los PDF en cada factura: ${hechas} de ${lista.length}…`)
+    aviso()
+    const una = async (id: string, archivos: File[]) => {
       const c = facturas.find((x) => x.id === id)
-      if (!c || !archivos.length) continue
+      if (!c) return
       const porTipo = new Map<TipoDocumento, { archivo: string; url?: string }[]>()
       const nombres: string[] = []
       for (const f of archivos) {
@@ -187,7 +191,7 @@ export function EnviarReclamo({
           fallaron++
         }
       }
-      if (!porTipo.size) continue
+      if (!porTipo.size) return
       const actuales: Documento[] = c.documentos.length ? c.documentos : DOCUMENTOS_REQUERIDOS.map((t) => ({ tipo: t, estado: 'faltante' as const }))
       // Solo donde no había PDF: lo que ya estaba cargado no se toca
       const documentos = actuales.map((d): Documento => {
@@ -206,6 +210,17 @@ export function EnviarReclamo({
       actualizarComprobante(c.id, { documentos })
       registrarEvento(c.id, 'subida', `Subió los PDF de la gestión anterior al reclamar (${nombres.join(', ')})`)
     }
+    // de a 3 a la vez
+    const cola = [...lista]
+    await Promise.all(
+      [0, 1, 2].map(async () => {
+        for (let x = cola.shift(); x; x = cola.shift()) {
+          await una(x[0], x[1])
+          hechas++
+          aviso()
+        }
+      }),
+    )
     return fallaron
   }
 
@@ -244,7 +259,6 @@ export function EnviarReclamo({
       }
       let noGuardados = 0
       if (conPdf && [...sueltos.values()].some((l) => l.length)) {
-        setEnviando('Guardando los PDF en cada factura…')
         noGuardados = await guardarEnLegajo()
       }
       try {
@@ -403,7 +417,12 @@ export function EnviarReclamo({
         )}
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 px-5 py-3">
           {error && <span className="mr-auto text-sm text-red-800">{error}</span>}
-          {enviando && !error && <span className="mr-auto text-sm text-slate-600">{enviando}</span>}
+          {enviando && !error && (
+            <span className="mr-auto text-sm text-slate-600">
+              {enviando}
+              <span className="block text-xs text-slate-500">No cierres esta ventana hasta que termine.</span>
+            </span>
+          )}
           {!conGoogle && <span className="mr-auto text-sm text-slate-500">En la versión de prueba no se mandan mails.</span>}
           <button type="button" disabled={!!enviando} onClick={onCerrar} className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-fondo">
             Cancelar

@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.35.11] - 2026-12-14
+- Enviar reclamo: después de mandar el mail, dice cuántos PDF lleva guardados en las facturas ("5 de 14") y que no hay que cerrar la ventana; se guardan de a 3 a la vez (más rápido).
+
 ## [0.35.10] - 2026-12-14
 - Filtros de las columnas (Compañía y otras): la lista se puede bajar con la rueda o la barra sin que se cierre, y con muchas opciones tiene un buscador arriba.
 

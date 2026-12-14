@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Download, FileSpreadsheet, FileText, Paperclip, Send, Upload, X } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { armarMailReclamo, excelReclamo, ordenarPorFecha } from '../domain/mailReclamo'
@@ -84,19 +84,13 @@ export function EnviarReclamo({
   const [enviando, setEnviando] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [bajandoExcel, setBajandoExcel] = useState(false)
-  // Cuáles tienen documentos en CobroSync; a las otras se les pueden soltar PDF acá (solo van en este mail)
-  const [conDocs, setConDocs] = useState<Set<string> | null>(null)
+  // Las que no tienen PDF en CobroSync (gestión anterior: aprobadas en la planilla, sin archivo): se ve en
+  // la factura misma, sin consultar Drive
+  const tienePdf = (c: Comprobante) => c.documentos.some((d) => d.url || d.adjuntos?.some((a) => a.url))
   const [sueltos, setSueltos] = useState<Map<string, File[]>>(new Map())
   const [sinReconocer, setSinReconocer] = useState<File[]>([])
   const [arrastrando, setArrastrando] = useState(false)
-  useEffect(() => {
-    if (fuente.tipo !== 'google') return
-    listarDocumentosDeGoogle(facturas.map((c) => c.id))
-      .then((r) => setConDocs(new Set(r.archivos.map((a) => a.comprobante))))
-      .catch(() => setConDocs(new Set()))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-  const faltan = conDocs ? ordenarPorFecha(facturas.filter((c) => !conDocs.has(c.id))) : []
+  const faltan = ordenarPorFecha(facturas.filter((c) => !tienePdf(c)))
   function agregar(archivos: File[], a?: string) {
     const pdf = archivos.filter((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf')
     const nuevos = new Map(sueltos)
@@ -120,7 +114,8 @@ export function EnviarReclamo({
 
   // El PDF de cada factura: la factura y la orden en uno (las viejas pueden no tener documentos)
   async function prepararPdf(): Promise<{ id: string; nombre: string; bytes: Uint8Array }[]> {
-    const { archivos } = await listarDocumentosDeGoogle(facturas.map((c) => c.id))
+    const conArchivo = facturas.filter(tienePdf).map((c) => c.id)
+    const { archivos } = conArchivo.length ? await listarDocumentosDeGoogle(conArchivo) : { archivos: [] }
     const porFactura = new Map<string, typeof archivos>()
     for (const a of archivos) porFactura.set(a.comprobante, [...(porFactura.get(a.comprobante) ?? []), a])
     const ids = [...porFactura.keys()]
@@ -330,15 +325,6 @@ export function EnviarReclamo({
             </div>
           </div>
         </div>
-        {conPdf && conGoogle && (
-          <div className="border-t border-slate-200 px-5 py-2 text-xs text-slate-500">
-            {conDocs === null
-              ? 'Buscando cuáles no tienen PDF en CobroSync…'
-              : faltan.length === 0
-                ? `Las ${facturas.length} tienen PDF en CobroSync: van todas con su PDF.`
-                : null}
-          </div>
-        )}
         {conPdf && faltan.length > 0 && (
           <div
             onDragOver={(e) => {
@@ -351,13 +337,14 @@ export function EnviarReclamo({
               setArrastrando(false)
               agregar([...e.dataTransfer.files])
             }}
-            className={`max-h-64 overflow-y-auto border-t px-5 py-3 ${arrastrando ? 'border-marca bg-marca/5' : 'border-slate-200 bg-fondo/60'}`}
+            className={`max-h-64 overflow-y-auto border-2 border-dashed mx-5 mb-3 rounded-xl px-4 py-3 ${arrastrando ? 'border-marca bg-marca/5' : 'border-slate-300 bg-fondo/60'}`}
           >
             <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+              <Upload className="h-4 w-4 text-marca" />
               <span className="font-semibold">
-                {faltan.length} sin PDF en CobroSync · {faltan.filter((c) => sueltos.get(c.id)?.length).length} con PDF agregado
+                Soltá acá los PDF que faltan · {faltan.filter((c) => sueltos.get(c.id)?.length).length} de {faltan.length}
               </span>
-              <span className="text-xs text-slate-500">Soltá acá los PDF (se reconocen por el número de factura o el siniestro en el nombre) o elegilos en cada una. Van en el mail y quedan guardados en cada factura.</span>
+              <span className="text-xs text-slate-500">Se reconocen por el número de factura o el siniestro en el nombre. Van en el mail y quedan guardados en cada factura.</span>
               <label className="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-fondo">
                 <Upload className="h-3.5 w-3.5 text-marca" /> Elegir varios
                 <input type="file" accept="application/pdf,.pdf" multiple className="hidden" onChange={(e) => (agregar([...(e.target.files ?? [])]), (e.target.value = ''))} />
@@ -386,7 +373,9 @@ export function EnviarReclamo({
                 ))}
               </div>
             )}
-            <ul className="divide-y divide-slate-200 text-xs">
+            <details>
+            <summary className="cursor-pointer text-xs font-semibold text-marca">Ver cuáles faltan</summary>
+            <ul className="mt-1 divide-y divide-slate-200 text-xs">
               {faltan.map((c) => (
                 <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
                   <span className="w-28 font-semibold">{formatoComprobante(c)}</span>
@@ -409,6 +398,7 @@ export function EnviarReclamo({
                 </li>
               ))}
             </ul>
+            </details>
           </div>
         )}
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 px-5 py-3">

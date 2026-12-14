@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.35.6] - 2026-12-14
+- Enviar reclamo: el lugar para soltar los PDF que faltan aparece enseguida (ya no consulta Drive: las que faltan son las de la gestión anterior, sin archivo en CobroSync). La lista de cuáles faltan queda plegada.
+
 ## [0.35.5] - 2026-12-14
 - Reclamos: columna "Ref." (la referencia de Quiter).
 - Enviar reclamo: avisa mientras busca cuáles no tienen PDF, o que todas lo tienen.

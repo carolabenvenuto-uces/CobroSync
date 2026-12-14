@@ -576,6 +576,25 @@ prueba('presentar por mail: un mail por factura con sus PDF (sin repetir) y qued
   esperar(ahora.estado === 'presentada' && ahora.fechaPresentacion === '2026-12-03' && !!ahora.vencimiento, `${ahora.estado} ${ahora.fechaPresentacion}`)
   esperar(ahora.eventos.at(-1).texto.includes('por mail, desde CobroSync'), ahora.eventos.at(-1).texto)
 })
+prueba('reclamo por mail: un mail con la tabla y el reclamo queda en cada factura', () => {
+  como('auditoria@svaauto.com.ar')
+  const d = gs('obtenerDatos').datos
+  const dos = d.comprobantes.filter((x) => x.tipo === 'FC' && x.estado !== 'anulada').slice(0, 2)
+  const antes = dos.map((c) => (c.reclamos || []).length)
+  const n = mails.length
+  const r = gs('enviarReclamo', dos.map((c) => c.id), { para: 'reclamos@cia.com; otro@cia.com', cc: 'yo@svaauto.com.ar', asunto: 'DEUDA PENDIENTE CUENTA X', texto: 't', html: '<table></table>' })
+  esperar(mails.length === n + 1 && mails.at(-1).to === 'reclamos@cia.com,otro@cia.com' && mails.at(-1).cc === 'yo@svaauto.com.ar' && mails.at(-1).htmlBody, JSON.stringify(mails.at(-1)))
+  const ahora = gs('obtenerDatos').datos.comprobantes
+  dos.forEach((c, i) => {
+    const x = ahora.find((y) => y.id === c.id)
+    esperar(x.reclamos.length === antes[i] + 1 && x.reclamos.at(-1).medio === 'mail' && x.eventos.at(-1).tipo === 'reclamo', JSON.stringify(x.reclamos))
+  })
+  esperar(r.comprobantes.length === 2, 'devuelve las facturas')
+  let error = ''
+  try { gs('enviarReclamo', [dos[0].id], { para: 'sin-arroba', asunto: 'a', html: 'b' }) } catch (e) { error = e.message }
+  esperar(/a quién/.test(error), error)
+})
+
 prueba('presentar por mail con los PDF achicados en el navegador', () => {
   como('auditoria@svaauto.com.ar')
   const d = gs('obtenerDatos').datos

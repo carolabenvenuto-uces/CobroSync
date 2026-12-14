@@ -1,21 +1,22 @@
 import { useState, type ReactNode } from 'react'
-import { BellRing, CirclePause, FileText, LifeBuoy, Mail, RotateCcw, Send } from 'lucide-react'
+import { BellRing, CirclePause, FileText, LifeBuoy, Mail, Megaphone, RotateCcw, Send } from 'lucide-react'
 import { Card, CardTitulo, EncabezadoPagina } from '../components/ui/Card'
 import { claseSelect } from '../components/ui/Estados'
 import { ListaEditable } from '../components/ListaEditable'
 import { bajarInformeEnGoogle, informeDePruebaEnGoogle } from '../services/google'
 import { armarMailPresentacion, armarMailSiniestro, ASUNTO_PRESENTACION, ASUNTO_SINIESTRO, DATOS_MAIL_PRESENTACION, DATOS_MAIL_SINIESTRO, TEXTO_PRESENTACION, TEXTO_SINIESTRO } from '../domain/mailPresentacion'
 import type { Comprobante } from '../domain/tipos'
+import { armarMailReclamo, ASUNTO_RECLAMO, CIERRE_RECLAMO, DATOS_MAIL_RECLAMO, INICIO_RECLAMO } from '../domain/mailReclamo'
 import { armarTexto, DATOS_DE_TEXTO, TEXTOS_INICIALES } from '../domain/textos'
 import { formatoPesos } from '../lib/formato'
 import { INFORME_INICIAL } from '../domain/plazos'
 import { useAjustes } from './ajustes/useAjustes'
 
-type Correo = 'presentacion' | 'siniestro' | 'avisos' | 'informe' | 'soporte'
+type Correo = 'presentacion' | 'siniestro' | 'reclamo' | 'avisos' | 'informe' | 'soporte'
 
 /** Ajustes → Correos: cada mail que manda CobroSync, uno por vez. Se guardan con la barra de abajo. */
 export default function Correos() {
-  const { plazos, avisos, setAvisos, textos, setTextos, informe, setInforme, plantilla, setPlantilla, plantillaSiniestro, setPlantillaSiniestro, conGoogle, barra } = useAjustes()
+  const { plazos, avisos, setAvisos, textos, setTextos, informe, setInforme, plantilla, setPlantilla, plantillaSiniestro, setPlantillaSiniestro, plantillaReclamo, setPlantillaReclamo, conGoogle, barra } = useAjustes()
   const [elegido, setElegido] = useState<Correo>('presentacion')
   const [informeEstado, setInformeEstado] = useState<string | null>(null)
   // Para ver cómo queda: una factura de ejemplo
@@ -30,9 +31,21 @@ export default function Correos() {
     { id: 'x', nombre: 'Compañía', razonSocial: 'COMPAÑÍA DE SEGUROS S.A.', email: '', plazoPagoDias: 30 },
   )
 
+  const ejemploReclamo = armarMailReclamo(
+    plantillaReclamo,
+    [
+      { tipo: 'FC', fecha: '2026-01-16', ref: '7039461', sucursal: 'A. Thomas', puntoVenta: 21, numero: 16166, siniestro: '42501797430', patente: '', total: 1386465.61, reclamos: [{ fecha: '2026-07-03' }] },
+      { tipo: 'FC', fecha: '2026-02-18', ref: '7124537', sucursal: 'Triunvirato', puntoVenta: 19, numero: 14471, siniestro: '42501817355', patente: '', total: 22911.74, reclamos: [] },
+    ] as unknown as Comprobante[],
+    { id: 'x', nombre: 'Compañía', email: '', plazoPagoDias: 30 },
+    { id: 'x', nombre: 'Compañía', email: 'proveedores@compania.com.ar', plazoPagoDias: 30, canal: 'ambas' },
+    'ORION',
+  )
+
   const opciones: { id: Correo; icono: ReactNode; titulo: string; detalle: string; estado?: { texto: string; activo: boolean } }[] = [
     { id: 'presentacion', icono: <Send className="h-5 w-5" />, titulo: 'Presentación a las compañías', detalle: 'El que sale desde Presentar, uno por factura' },
     { id: 'siniestro', icono: <CirclePause className="h-5 w-5" />, titulo: 'Siniestro no habilitado', detalle: 'Para que lo habiliten en la plataforma' },
+    { id: 'reclamo', icono: <Megaphone className="h-5 w-5" />, titulo: 'Reclamo de pago', detalle: 'Desde Reclamos, con la tabla de las vencidas' },
     {
       id: 'avisos',
       icono: <BellRing className="h-5 w-5" />,
@@ -53,7 +66,7 @@ export default function Correos() {
   return (
     <>
       <EncabezadoPagina titulo="Correos" subtitulo="Los mails que manda CobroSync. Elegí cuál querés cambiar." />
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
         {opciones.map((o) => (
           <button
             key={o.id}
@@ -164,6 +177,53 @@ export default function Correos() {
             </div>
           </div>
                   </Card>
+        )}
+        {elegido === 'reclamo' && (
+        <Card>
+          <CardTitulo>
+            <span className="inline-flex items-center gap-2">
+              <Megaphone className="h-4 w-4 text-marca" /> Reclamo de pago
+            </span>
+          </CardTitulo>
+          <p className="-mt-2 mb-3 text-xs text-slate-600">
+            El que sale desde Reclamos → Enviar reclamo, uno por compañía, a sus mails de reclamos. Entre el inicio y el cierre va la tabla de las facturas. Los datos van entre llaves.
+          </p>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="space-y-3">
+              <label className="block text-xs font-semibold text-slate-500">
+                Asunto
+                <input value={plantillaReclamo.asunto} onChange={(e) => setPlantillaReclamo({ ...plantillaReclamo, asunto: e.target.value })} className={`${claseSelect} mt-1 block w-full`} />
+              </label>
+              <label className="block text-xs font-semibold text-slate-500">
+                Inicio (antes de la tabla)
+                <textarea rows={6} value={plantillaReclamo.inicio} onChange={(e) => setPlantillaReclamo({ ...plantillaReclamo, inicio: e.target.value })} className={`${claseSelect} mt-1 block w-full font-normal`} />
+              </label>
+              <label className="block text-xs font-semibold text-slate-500">
+                Cierre (después de la tabla)
+                <textarea rows={8} value={plantillaReclamo.cierre} onChange={(e) => setPlantillaReclamo({ ...plantillaReclamo, cierre: e.target.value })} className={`${claseSelect} mt-1 block w-full font-normal`} />
+              </label>
+              <div className="flex flex-wrap gap-1.5 text-[11px] text-slate-500">
+                {DATOS_MAIL_RECLAMO.map(([dato, ayuda]) => (
+                  <span key={dato} title={ayuda} className="rounded bg-fondo px-1.5 py-0.5 font-mono">
+                    {dato}
+                  </span>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setPlantillaReclamo({ asunto: ASUNTO_RECLAMO, inicio: INICIO_RECLAMO, cierre: CIERRE_RECLAMO })}
+                  className="ml-auto font-semibold text-marca hover:underline"
+                >
+                  Volver al de siempre
+                </button>
+              </div>
+            </div>
+            <div className="min-w-0 rounded-lg border border-slate-200 bg-white p-3 text-xs">
+              <div className="mb-1 font-semibold text-slate-500">Así queda (dos facturas de ejemplo)</div>
+              <div className="mb-2 font-semibold">{ejemploReclamo.asunto}</div>
+              <div className="overflow-x-auto" dangerouslySetInnerHTML={{ __html: ejemploReclamo.html }} />
+            </div>
+          </div>
+        </Card>
         )}
         {elegido === 'avisos' && (
           <>

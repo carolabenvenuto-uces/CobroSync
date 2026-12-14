@@ -267,6 +267,14 @@ export function descargarDocumentosDeGoogle(ids: string[], nombre: string): Prom
 
 /** Presentar por mail desde la cuenta de CobroSync: un mail por factura con sus PDF; la que sale queda presentada. */
 /** Siniestro no habilitado en la plataforma: un mail por factura a quien lo habilita; quedan en pausa. */
+export async function enviarReclamoEnGoogle(
+  ids: string[],
+  mail: { para: string; cc: string; asunto: string; texto: string; html: string },
+): Promise<{ para: string; comprobantes: Comprobante[] }> {
+  const r = await llamar<{ para: string; comprobantes: Comprobante[] }>('enviarReclamo', ids, mail)
+  return { ...r, comprobantes: (r.comprobantes ?? []).map(completarComprobante) }
+}
+
 export async function avisarSiniestroEnGoogle(ids: string[]): Promise<{ resultados: { id: string; ok: boolean; error?: string; para?: string }[]; comprobantes: Comprobante[] }> {
   const r = await llamar<{ resultados: { id: string; ok: boolean; error?: string; para?: string }[]; comprobantes: Comprobante[] }>('avisarSiniestroNoHabilitado', ids)
   return { ...r, comprobantes: (r.comprobantes ?? []).map(completarComprobante) }

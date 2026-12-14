@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Mail, Megaphone } from 'lucide-react'
+import { Mail, Megaphone, Send } from 'lucide-react'
 import { claseSelect } from '../components/ui/Estados'
 import { listaParaMail, TextoMail } from '../components/TextoMail'
 import { EncabezadoPagina } from '../components/ui/Card'
 import { AvisoFiltroTarjeta, TarjetaFiltro, type TonoTarjeta } from '../components/ui/TarjetaFiltro'
 import { Tabla, type Columna } from '../components/ui/Tabla'
+import { EnviarReclamo } from '../components/EnviarReclamo'
 import { useApp } from '../context/AppContext'
 import {
   cambiosPorErrorCorregido,
@@ -56,6 +57,7 @@ export default function Reclamos() {
   const [medio, setMedio] = useState<Reclamo['medio']>('mail')
   const [nota, setNota] = useState('')
   const [mail, setMail] = useState<{ asunto: string; texto: string; para?: string } | null>(null)
+  const [enviarReclamo, setEnviarReclamo] = useState(false)
   const [mensaje, setMensaje] = useState<string | null>(null)
   const [respuesta, setRespuesta] = useState<RespuestaReclamo | ''>('')
   // Con varias elegidas: qué se va a registrar (cada acción abre solo sus campos)
@@ -294,9 +296,16 @@ export default function Reclamos() {
           })()}
           {mensaje && <span className="text-sm text-teal-800">{mensaje}</span>}
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            <button type="button" onClick={armarMail} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold">
-              <Mail className="h-4 w-4 text-marca" /> Armar el mail
-            </button>
+            {/* Un mail por compañía (o plataforma): con varias elegidas, solo se puede copiar el texto */}
+            {companiasElegidas.length === 1 ? (
+              <button type="button" onClick={() => setEnviarReclamo(true)} className="inline-flex items-center gap-2 rounded-lg bg-marca px-3 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro">
+                <Send className="h-4 w-4" /> Enviar reclamo
+              </button>
+            ) : (
+              <button type="button" onClick={armarMail} title="Para mandarlo desde CobroSync, elegí facturas de una sola compañía" className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold">
+                <Mail className="h-4 w-4 text-marca" /> Armar el mail
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setRegistrando(registrando === 'reclamo' ? null : 'reclamo')}
@@ -376,6 +385,24 @@ export default function Reclamos() {
         vacio="No hay facturas vencidas con estos filtros."
       />
       {mail && <TextoMail titulo="Mail de reclamo" {...mail} onCerrar={() => setMail(null)} />}
+      {enviarReclamo && companiasElegidas.length === 1 && (() => {
+        const d = destino(seleccion[0].c)
+        return (
+          <EnviarReclamo
+            facturas={seleccion.map((x) => x.c)}
+            clave={d.clave}
+            compania={d.compania}
+            contacto={d.contacto}
+            plataformaOtra={d.plataforma}
+            onCerrar={() => setEnviarReclamo(false)}
+            onListo={(texto) => {
+              setEnviarReclamo(false)
+              setElegidas(new Set())
+              setMensaje(texto)
+            }}
+          />
+        )
+      })()}
     </>
   )
 }

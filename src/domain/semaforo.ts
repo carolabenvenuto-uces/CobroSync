@@ -25,6 +25,7 @@ import type {
   Responsable,
   TipoDocumento,
 } from './tipos'
+import { NOMBRE_PEDIDO } from './pedidos'
 
 // Los días que tiene la sucursal (10, o 5 para MiPyME) están en ./plazos y se cambian en Ajustes
 
@@ -122,6 +123,22 @@ export function calcularSemaforo(c: Comprobante, fechaCorte: string): ResultadoS
   const faltantes = documentos.filter((d) => d.estado === 'faltante')
   const paraRevisar = documentos.filter((d) => d.estado === 'en_revision')
   const dias = diffDias(c.fecha, fechaCorte)
+
+  // Un pedido de Cobranzas a la sucursal ("Hay un problema" → pedido) frena la presentación: le toca a la
+  // sucursal hasta que responda, y después a Cobranzas, que lo cierra. Ya presentada, no frena nada.
+  const pedidos = c.fechaPresentacion === null ? (c.pedidos ?? []).filter((p) => !p.cerrado) : []
+  const sinResponder = pedidos.filter((p) => !p.respuesta)
+  if (sinResponder.length > 0) {
+    return {
+      color: 'rojo',
+      etapa: 'doc_observada',
+      responsable: 'sucursal',
+      detalle: [...sinResponder.map((p) => `Pedido a la sucursal: ${NOMBRE_PEDIDO[p.tipo]}${p.detalle ? ` — ${p.detalle}` : ''}`), ...conProblemas.map(textoProblema)],
+    }
+  }
+  if (pedidos.length > 0 && conProblemas.length === 0) {
+    return { color: 'amarillo', etapa: 'en_revision', responsable: 'auditoria', detalle: ['La sucursal respondió el pedido: falta cerrarlo'] }
+  }
 
   // Un documento observado por Cobranzas bloquea siempre: la sucursal tiene que reemplazarlo.
   if (conProblemas.length > 0) {

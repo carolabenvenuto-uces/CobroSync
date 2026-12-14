@@ -2191,17 +2191,20 @@ function enviarInformeSemanal(prueba) {
   var para = prueba ? u.email : String(config_('informeCorreos') || '').trim();
   if (!para) throw new Error('Falta cargar a quiénes se manda el informe (Ajustes).');
   var blob = pdfInformeSemanal_();
+  var adjuntos = [blob, pdfPendientesSucursales_()].concat((function () { var x = excelPendientesSucursales_(); return x ? [x] : []; })());
   MailApp.sendEmail({
     to: para,
     subject: String(config_('informeAsunto') || 'Informe Semanal del Sector Seguros'),
     body: String(config_('informeTexto') || 'Estimados,\n\nLes envío adjunto el informe semanal del sector Seguros, con los movimientos de la facturación del año: lo facturado, lo cobrado y lo pendiente (presentado y sin presentar), el ingreso total a los bancos y la proyección de cobros del mes según el vencimiento de las facturas.\n\nTambién adjunto el detalle de lo pendiente de cada sucursal: documentación faltante y rechazos o pedidos sin responder.\n\nQuedo a disposición por cualquier consulta o aclaración que puedan necesitar.\n\nAtentamente,\nCobranzas Seguros'),
-    attachments: [blob, pdfPendientesSucursales_()].concat((function () { var x = excelPendientesSucursales_(); return x ? [x] : []; })()),
+    attachments: adjuntos,
     name: 'Cobranzas Seguros',
   });
   if (!prueba) {
     PropertiesService.getScriptProperties().setProperty('informeEnviado', hoy_());
-    // Queda guardado en el Drive: Cobranzas y Gerencia lo bajan después desde Resumen → Informes anteriores
-    try { guardarInformeEnviado_(blob); } catch (e) { console.warn('No se guardó el informe: ' + e); }
+    // Queda guardado en el Drive (los tres adjuntos): Cobranzas y Gerencia lo bajan después desde Resumen → Informes anteriores
+    adjuntos.forEach(function (b) {
+      try { guardarInformeEnviado_(b); } catch (e) { console.warn('No se guardó ' + b.getName() + ': ' + e); }
+    });
   }
   return { para: para };
 }
@@ -2243,7 +2246,7 @@ function bajarInformeEnviado(id) {
   var carpeta = carpetaInformes_().getId();
   while (padres.hasNext()) if (padres.next().getId() === carpeta) esDeLaCarpeta = true;
   if (!esDeLaCarpeta) throw new Error('Ese archivo no es un informe enviado.');
-  return { nombre: f.getName(), b64: Utilities.base64Encode(f.getBlob().getBytes()) };
+  return { nombre: f.getName(), b64: Utilities.base64Encode(f.getBlob().getBytes()), tipo: f.getMimeType() };
 }
 
 /** Desde el disparador de cada hora: los viernes, a partir de la hora de Ajustes, una sola vez. */

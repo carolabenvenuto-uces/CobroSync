@@ -168,6 +168,7 @@ export default function Reclamos() {
         </div>
       ),
     },
+    { clave: 'ref', titulo: 'Ref.', celda: (x) => <span className="whitespace-nowrap tabular-nums text-slate-600">{x.c.ref || '—'}</span> },
     { clave: 'compania', titulo: 'Compañía', filtro: (x) => destino(x.c).nombre, celda: (x) => <span className="whitespace-nowrap">{destino(x.c).nombre}</span> },
     { clave: 'sucursal', titulo: 'Sucursal', filtro: (x) => x.c.sucursal, celda: (x) => <span className="whitespace-nowrap">{x.c.sucursal}</span> },
     { clave: 'total', titulo: 'Total', derecha: true, orden: (x) => x.c.total, celda: (x) => <span className="whitespace-nowrap font-semibold tabular-nums">{formatoPesos(x.c.total)}</span> },

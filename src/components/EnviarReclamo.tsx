@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { Download, FileSpreadsheet, FileText, Paperclip, Send, Upload, X } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { armarMailReclamo, excelReclamo, ordenarPorFecha } from '../domain/mailReclamo'
-import type { Aseguradora, Comprobante } from '../domain/tipos'
+import type { Aseguradora, Comprobante, Documento, TipoDocumento } from '../domain/tipos'
+import { DOCUMENTOS_REQUERIDOS } from '../domain/semaforo'
 import { comprimirPdf } from '../lib/comprimirPdf'
 import { separarLista, unirLista } from '../lib/listas'
 import { formatoComprobante, formatoPesos } from '../lib/formato'
@@ -74,7 +75,7 @@ export function EnviarReclamo({
   onListo: (texto: string) => void
   onCerrar: () => void
 }) {
-  const { datos, fuente, hoy, refrescarComprobantes } = useApp()
+  const { datos, fuente, hoy, usuario, refrescarComprobantes, subirDocumento, actualizarComprobante, registrarEvento } = useApp()
   const plantilla = datos?.meta.plantillaReclamo
   const [para, setPara] = useState(() => unirLista(separarLista(contacto?.emailReclamos || contacto?.email)))
   const [cc, setCc] = useState(() => unirLista(separarLista(plantilla?.cc)))
@@ -163,6 +164,56 @@ export function EnviarReclamo({
     return listos.sort((a, b) => orden.indexOf(a.id) - orden.indexOf(b.id))
   }
 
+  /**
+   * Los PDF que se soltaron quedan guardados en el legajo de cada factura, como documentos de la
+   * gestión anterior (aprobados): el próximo reclamo, o una nueva presentación, ya los tiene.
+   * Por el nombre: "OR"/"orden" es la orden, "FC"/"factura" la factura; si no dice, es la documentación completa.
+   */
+  async function guardarEnLegajo(): Promise<number> {
+    let fallaron = 0
+    for (const [id, archivos] of sueltos) {
+      const c = facturas.find((x) => x.id === id)
+      if (!c || !archivos.length) continue
+      const porTipo = new Map<TipoDocumento, { archivo: string; url?: string }[]>()
+      const nombres: string[] = []
+      for (const f of archivos) {
+        try {
+          const tipo: TipoDocumento | 'documentacion' = /(^|[^a-z])(or|orden)([^a-z]|$)/i.test(f.name) ? 'orden' : /(^|[^a-z])(fc|factura)([^a-z]|$)/i.test(f.name) ? 'factura' : 'documentacion'
+          let bytes = new Uint8Array(await f.arrayBuffer())
+          if (bytes.length > 5 * MB) bytes = await comprimirPdf(bytes, 5 * MB).catch(() => bytes)
+          // El servidor pide el número de la factura en el nombre (los que se reconocieron por el siniestro no lo tienen)
+          const grupos = (f.name.match(/\d+/g) ?? []).map(Number)
+          const tieneNumero = grupos.some((g, i) => g === c.puntoVenta && grupos[i + 1] === c.numero)
+          const nombre = tieneNumero ? f.name : `${c.puntoVenta}-${c.numero} ${f.name}`
+          const adj = await subirDocumento(c.id, tipo, new File([bytes], nombre, { type: 'application/pdf' }), c.siniestro)
+          for (const t of tipo === 'documentacion' ? DOCUMENTOS_REQUERIDOS : [tipo]) porTipo.set(t, [...(porTipo.get(t) ?? []), adj])
+          nombres.push(f.name)
+        } catch {
+          fallaron++
+        }
+      }
+      if (!porTipo.size) continue
+      const actuales: Documento[] = c.documentos.length ? c.documentos : DOCUMENTOS_REQUERIDOS.map((t) => ({ tipo: t, estado: 'faltante' as const }))
+      // Solo donde no había PDF: lo que ya estaba cargado no se toca
+      const documentos = actuales.map((d): Documento => {
+        const adjuntos = porTipo.get(d.tipo)
+        if (!adjuntos || d.url || d.archivo) return d
+        return {
+          ...d,
+          estado: 'ok',
+          archivo: adjuntos.length > 1 ? `${adjuntos[0].archivo} (+${adjuntos.length - 1})` : adjuntos[0].archivo,
+          url: adjuntos[0].url,
+          adjuntos: adjuntos.length > 1 ? adjuntos : undefined,
+          subidoPor: usuario,
+          fecha: hoy,
+        }
+      })
+      actualizarComprobante(c.id, { documentos })
+      registrarEvento(c.id, 'subida', `Subió los PDF de la gestión anterior al reclamar (${nombres.join(', ')})`)
+    }
+    return fallaron
+  }
+
   async function enviar() {
     setError('')
     try {
@@ -196,6 +247,11 @@ export function EnviarReclamo({
           { adjuntos: adjuntos(tandas[i]), registrar: false },
         )
       }
+      let noGuardados = 0
+      if (conPdf && [...sueltos.values()].some((l) => l.length)) {
+        setEnviando('Guardando los PDF en cada factura…')
+        noGuardados = await guardarEnLegajo()
+      }
       try {
         localStorage.setItem(clavePlataforma(clave), plataforma.trim())
       } catch {
@@ -204,7 +260,8 @@ export function EnviarReclamo({
       const sinPdf = conPdf ? facturas.length - conPdfIds.size : 0
       onListo(
         `Reclamo enviado a ${r.para}${total > 1 ? ` en ${total} mails` : ''}, con ${facturas.length} ${facturas.length === 1 ? 'factura' : 'facturas'}` +
-          `${sinPdf ? ` (${sinPdf} sin PDF)` : ''}. Quedó registrado en cada una.`,
+          `${sinPdf ? ` (${sinPdf} sin PDF)` : ''}. Quedó registrado en cada una` +
+          (noGuardados ? `. ${noGuardados} PDF no se pudieron guardar en su factura: subilos desde el legajo.` : '.'),
       )
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -273,6 +330,15 @@ export function EnviarReclamo({
             </div>
           </div>
         </div>
+        {conPdf && conGoogle && (
+          <div className="border-t border-slate-200 px-5 py-2 text-xs text-slate-500">
+            {conDocs === null
+              ? 'Buscando cuáles no tienen PDF en CobroSync…'
+              : faltan.length === 0
+                ? `Las ${facturas.length} tienen PDF en CobroSync: van todas con su PDF.`
+                : null}
+          </div>
+        )}
         {conPdf && faltan.length > 0 && (
           <div
             onDragOver={(e) => {
@@ -291,7 +357,7 @@ export function EnviarReclamo({
               <span className="font-semibold">
                 {faltan.length} sin PDF en CobroSync · {faltan.filter((c) => sueltos.get(c.id)?.length).length} con PDF agregado
               </span>
-              <span className="text-xs text-slate-500">Soltá acá los PDF (se reconocen por el número de factura o el siniestro en el nombre) o elegilos en cada una. Solo van en este mail.</span>
+              <span className="text-xs text-slate-500">Soltá acá los PDF (se reconocen por el número de factura o el siniestro en el nombre) o elegilos en cada una. Van en el mail y quedan guardados en cada factura.</span>
               <label className="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-fondo">
                 <Upload className="h-3.5 w-3.5 text-marca" /> Elegir varios
                 <input type="file" accept="application/pdf,.pdf" multiple className="hidden" onChange={(e) => (agregar([...(e.target.files ?? [])]), (e.target.value = ''))} />

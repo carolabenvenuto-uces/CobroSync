@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { BellRing, CirclePause, FileText, LifeBuoy, Mail, RotateCcw, Send } from 'lucide-react'
 import { Card, CardTitulo, EncabezadoPagina } from '../components/ui/Card'
 import { claseSelect } from '../components/ui/Estados'
+import { ListaEditable } from '../components/ListaEditable'
 import { bajarInformeEnGoogle, informeDePruebaEnGoogle } from '../services/google'
 import { armarMailPresentacion, armarMailSiniestro, ASUNTO_PRESENTACION, ASUNTO_SINIESTRO, DATOS_MAIL_PRESENTACION, DATOS_MAIL_SINIESTRO, TEXTO_PRESENTACION, TEXTO_SINIESTRO } from '../domain/mailPresentacion'
 import type { Comprobante } from '../domain/tipos'
@@ -273,15 +274,10 @@ export default function Correos() {
                 ))}
               </select>
             </label>
-            <label className="block flex-1 text-xs font-semibold text-slate-500">
-              A quiénes
-              <input
-                value={informe.correos}
-                onChange={(e) => setInforme({ ...informe, correos: e.target.value })}
-                placeholder="nombre@empresa.com.ar, otro@empresa.com.ar"
-                className={`${claseSelect} mt-1 block w-full max-w-xl`}
-              />
-            </label>
+            {/* Uno por renglón, con una cruz para sacarlo: se ven todos y no se cuela un error de tipeo */}
+            <div className="max-w-xl flex-1">
+              <ListaEditable titulo="A quiénes" valor={informe.correos} tipo="mail" ejemplo="nombre@svaauto.com.ar" onCambiar={(v) => setInforme({ ...informe, correos: v })} />
+            </div>
           </div>
           <label className="mt-4 block text-xs font-semibold text-slate-500">
             Asunto

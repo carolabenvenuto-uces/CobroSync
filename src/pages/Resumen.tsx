@@ -352,6 +352,9 @@ export default function Resumen() {
   )
 }
 
+const ordenAdjunto = (n: string) => (/^Informe/i.test(n) ? 0 : /\.pdf$/i.test(n) ? 1 : 2)
+const nombreAdjunto = (n: string) => (/^Informe/i.test(n) ? 'Informe (PDF)' : /\.pdf$/i.test(n) ? 'Pendiente de las sucursales (PDF)' : 'Detalle de las sucursales (Excel)')
+
 /** Los informes que ya se mandaron los viernes (quedan guardados): para bajar el de otra semana. */
 function InformesAnteriores() {
   const [lista, setLista] = useState<{ id: string; nombre: string; fecha: string }[] | null>(null)
@@ -375,23 +378,33 @@ function InformesAnteriores() {
         <FileText className="h-4 w-4 text-marca" /> Informes anteriores
       </button>
       {abierto && (
-        <div className="absolute right-0 z-30 mt-1 max-h-80 w-64 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 text-sm shadow-xl">
+        <div className="absolute right-0 z-30 mt-1 max-h-96 w-72 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 text-sm shadow-xl">
           {estado && <p className="px-2 py-1 text-xs text-red-800">{estado}</p>}
           {!lista && !estado && <p className="px-2 py-1 text-xs text-slate-500">Buscando…</p>}
           {lista && !lista.length && <p className="px-2 py-1 text-xs text-slate-500">Todavía no se mandó ningún informe. Se guardan desde el primer envío de los viernes.</p>}
-          {lista?.map((x) => (
-            <button
-              key={x.id}
-              type="button"
-              onClick={() => {
-                setEstado('')
-                bajarInformeEnviadoEnGoogle(x.id).catch((e: Error) => setEstado(e.message))
-              }}
-              className="block w-full rounded-lg px-2 py-1.5 text-left hover:bg-fondo"
-            >
-              Informe del {x.fecha.split('-').reverse().join('/')}
-            </button>
-          ))}
+          {/* Cada viernes con lo que salió en el mail: el informe, el pendiente de las sucursales y su detalle */}
+          {lista &&
+            [...new Set(lista.map((x) => x.fecha))].map((fecha) => (
+              <div key={fecha} className="border-b border-slate-100 px-2 py-1.5 last:border-0">
+                <div className="text-xs font-semibold text-slate-500">Viernes {fecha.split('-').reverse().join('/')}</div>
+                {lista
+                  .filter((x) => x.fecha === fecha)
+                  .sort((x, y) => ordenAdjunto(x.nombre) - ordenAdjunto(y.nombre))
+                  .map((x) => (
+                    <button
+                      key={x.id}
+                      type="button"
+                      onClick={() => {
+                        setEstado('')
+                        bajarInformeEnviadoEnGoogle(x.id).catch((e: Error) => setEstado(e.message))
+                      }}
+                      className="block w-full rounded-md px-2 py-1 text-left hover:bg-fondo"
+                    >
+                      {nombreAdjunto(x.nombre)}
+                    </button>
+                  ))}
+              </div>
+            ))}
         </div>
       )}
     </div>

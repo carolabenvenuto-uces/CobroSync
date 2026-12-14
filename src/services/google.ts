@@ -305,9 +305,9 @@ export function listarInformesEnviadosEnGoogle(): Promise<{ id: string; nombre: 
 }
 
 export async function bajarInformeEnviadoEnGoogle(id: string): Promise<void> {
-  const r = await llamar<{ nombre: string; b64: string }>('bajarInformeEnviado', id)
+  const r = await llamar<{ nombre: string; b64: string; tipo?: string }>('bajarInformeEnviado', id)
   const bytes = Uint8Array.from(atob(r.b64), (ch) => ch.charCodeAt(0))
-  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
+  const url = URL.createObjectURL(new Blob([bytes], { type: r.tipo || (/\.xlsx$/i.test(r.nombre) ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/pdf') }))
   const a = document.createElement('a')
   a.href = url
   a.download = r.nombre

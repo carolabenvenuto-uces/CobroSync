@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.34.3] - 2026-12-14
+- Informe semanal: cada viernes quedan guardados los tres adjuntos (informe, pendiente de las sucursales y su detalle en Excel). En Resumen → Informes anteriores se ven agrupados por viernes.
+
 ## [0.34.2] - 2026-12-14
 - Menú de Gerencia: al abrir Control por sucursal, Saldos o Impacto económico se marca solo ese renglón (antes quedaban marcados los tres).
 

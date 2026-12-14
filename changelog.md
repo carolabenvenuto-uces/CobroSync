@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.35.4] - 2026-12-14
+- Enviar reclamo: los PDF que se sueltan para las facturas sin documentos, además de ir en el mail, quedan guardados en el legajo de cada una (como documentos aprobados de la gestión anterior). Por el nombre: "OR" es la orden, "FC" la factura; si no dice, la documentación completa. Lo que ya estaba cargado no se toca.
+
 ## [0.35.3] - 2026-12-14
 - Enviar reclamo: abajo aparecen las facturas que no tienen PDF en CobroSync; se les pueden soltar o elegir los PDF (por ejemplo, del Drive anterior) y van en ese mail. Se reconocen por el número de factura o el siniestro en el nombre del archivo; las que no, se eligen de una lista.
 

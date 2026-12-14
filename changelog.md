@@ -11,6 +11,10 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.35.0] - 2026-12-14
+- Reclamos → **Enviar reclamo** (facturas de una compañía): un mail como el que se armaba a mano, "DEUDA PENDIENTE CUENTA ALLIANZ (ORION)", con la tabla de la planilla (Fecha, Ref., Sucursal, CTE., Número, Compañía, Siniestro, Total, Estado y Observaciones con los reclamos anteriores). Va a los mails de reclamos, con copia a quien se agregue, y el reclamo queda registrado en cada factura.
+- Correos: tarjeta nueva "Reclamo de pago" para cambiar el asunto, el inicio y el cierre.
+
 ## [0.34.3] - 2026-12-14
 - Informe semanal: cada viernes quedan guardados los tres adjuntos (informe, pendiente de las sucursales y su detalle en Excel). En Resumen → Informes anteriores se ven agrupados por viernes.
 

@@ -361,6 +361,7 @@ function obtenerDatosSinControl_(usuarioYa, sinComprobantes) {
         avisos: usuario.rol === 'auditoria' ? { porMail: config_('avisosPorMail') === 'SI', hora: Number(config_('avisosHora')) || 17, correosGerencia: String(config_('correosGerencia') || ''), correoSoporte: String(config_('correoSoporte') || ''), nombreSoporte: String(config_('nombreSoporte') || '') } : undefined,
         plantillaPresentacion: usuario.rol === 'auditoria' ? { asunto: String(config_('mailPresentacionAsunto') || ''), texto: String(config_('mailPresentacionTexto') || '') } : undefined,
         plantillaSiniestro: usuario.rol === 'auditoria' ? { asunto: String(config_('mailSiniestroAsunto') || ''), texto: String(config_('mailSiniestroTexto') || '') } : undefined,
+        plantillaReclamo: usuario.rol === 'auditoria' ? { asunto: String(config_('mailReclamoAsunto') || ''), inicio: String(config_('mailReclamoInicio') || ''), cierre: String(config_('mailReclamoCierre') || '') } : undefined,
         informe: usuario.administradora ? { activo: config_('informeActivo') === 'SI', correos: String(config_('informeCorreos') || ''), hora: Number(config_('informeHora')) || 17, asunto: String(config_('informeAsunto') || ''), texto: String(config_('informeTexto') || ''), cobradoAnioAnterior: Number(config_('cobradoAnioAnterior')) || 0 } : undefined,
         // A quién le llegan los avisos de Soporte técnico (solo el nombre; el correo no se muestra)
         soporte: { nombre: String(config_('nombreSoporte') || '') },
@@ -1647,6 +1648,36 @@ function armarMailCompania_(c, compania, plantillaAsunto, plantillaTexto, esPres
  * por factura a quien lo habilita (Compañías → "Si el siniestro no está habilitado, avisar a"), y la
  * factura queda en pausa hasta que lo habiliten. Al reanudarla vuelve a Presentar.
  */
+/**
+ * Reclamo de pago por mail: un solo mail con la tabla de las facturas vencidas (lo arma la pantalla,
+ * con el texto de Correos) a los contactos de reclamos, y el reclamo queda registrado en cada factura.
+ */
+function enviarReclamo(ids, mail) {
+  var usuario = usuarioActual_();
+  if (usuario.rol !== 'auditoria') throw new Error('Solo Cobranzas reclama.');
+  mail = mail || {};
+  var limpiar = function (t) { return String(t || '').split(/[\s,;]+/).filter(function (m) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m); }); };
+  var para = limpiar(mail.para), cc = limpiar(mail.cc);
+  if (!para.length) throw new Error('Falta a quién mandarlo.');
+  if (!String(mail.asunto || '').trim() || !String(mail.html || '').trim()) throw new Error('Falta el asunto o el texto.');
+  ids = (ids || []).slice(0, 200);
+  if (!ids.length) throw new Error('No hay facturas elegidas.');
+  return conBloqueo_(function () {
+    var hoja = hoja_(HOJAS.comprobantes);
+    var filas = ids.map(function (id) { var f = buscarFila_(hoja, id); if (!f) throw new Error('No se encontró una de las facturas.'); return f; });
+    MailApp.sendEmail({ to: para.join(','), cc: cc.join(','), subject: String(mail.asunto).trim(), body: String(mail.texto || ''), htmlBody: String(mail.html), name: 'Cobranzas Seguros' });
+    var hoy = hoy_();
+    var actualizadas = filas.map(function (f) {
+      var c = leerFila_(hoja, f);
+      c.reclamos = (c.reclamos || []).concat([{ fecha: hoy, medio: 'mail', autor: usuario.nombre, nota: 'Enviado desde CobroSync' }]);
+      (c.eventos = c.eventos || []).push({ fecha: hoy, autor: usuario.nombre, area: usuario.rol, tipo: 'reclamo', texto: 'Reclamo ' + c.reclamos.length + ' por mail, desde CobroSync (a ' + para.join(', ') + (cc.length ? '; copia a ' + cc.join(', ') : '') + ')' });
+      escribirFila_(hoja, HOJAS.comprobantes, f, c);
+      return c;
+    });
+    return { para: para.join(', '), comprobantes: actualizadas };
+  });
+}
+
 function avisarSiniestroNoHabilitado(ids) {
   var usuario = usuarioActual_();
   if (usuario.rol !== 'auditoria') throw new Error('Solo Cobranzas presenta.');
@@ -2309,6 +2340,11 @@ function guardarAjustes(a) {
       textoAvisoCritica: a.textos ? String(a.textos.critica || '') : String(config_('textoAvisoCritica') || ''),
     };
     // El mail con el que se presenta cada factura a la compañía
+    if (a.plantillaReclamo) {
+      valores.mailReclamoAsunto = String(a.plantillaReclamo.asunto || '');
+      valores.mailReclamoInicio = String(a.plantillaReclamo.inicio || '');
+      valores.mailReclamoCierre = String(a.plantillaReclamo.cierre || '');
+    }
     if (a.plantillaSiniestro) {
       valores.mailSiniestroAsunto = String(a.plantillaSiniestro.asunto || '');
       valores.mailSiniestroTexto = String(a.plantillaSiniestro.texto || '');

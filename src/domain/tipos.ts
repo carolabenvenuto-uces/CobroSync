@@ -299,6 +299,7 @@ export interface MetaDemo {
   plantillaPresentacion?: { asunto: string; texto: string }
   /** mail de siniestro no habilitado en la plataforma (Ajustes → Correos) */
   plantillaSiniestro?: { asunto: string; texto: string }
+  plantillaReclamo?: { asunto: string; inicio: string; cierre: string }
   /** solo la administradora: el informe semanal (ver AjustesInforme) */
   informe?: { activo: boolean; correos: string; hora: number; asunto: string; texto: string; cobradoAnioAnterior: number }
   /** quién da soporte a la plataforma (lo ven todos los sectores) */

@@ -6,7 +6,7 @@ import { ListaEditable } from '../components/ListaEditable'
 import { bajarInformeEnGoogle, informeDePruebaEnGoogle } from '../services/google'
 import { armarMailPresentacion, armarMailSiniestro, ASUNTO_PRESENTACION, ASUNTO_SINIESTRO, DATOS_MAIL_PRESENTACION, DATOS_MAIL_SINIESTRO, TEXTO_PRESENTACION, TEXTO_SINIESTRO } from '../domain/mailPresentacion'
 import type { Comprobante } from '../domain/tipos'
-import { armarMailReclamo, ASUNTO_RECLAMO, CIERRE_RECLAMO, DATOS_MAIL_RECLAMO, INICIO_RECLAMO } from '../domain/mailReclamo'
+import { armarMailReclamo, ASUNTO_RECLAMO, DATOS_MAIL_RECLAMO, TEXTO_RECLAMO } from '../domain/mailReclamo'
 import { armarTexto, DATOS_DE_TEXTO, TEXTOS_INICIALES } from '../domain/textos'
 import { formatoPesos } from '../lib/formato'
 import { INFORME_INICIAL } from '../domain/plazos'
@@ -186,7 +186,7 @@ export default function Correos() {
             </span>
           </CardTitulo>
           <p className="-mt-2 mb-3 text-xs text-slate-600">
-            El que sale desde Reclamos → Enviar reclamo, uno por compañía, a sus mails de reclamos. Lleva un Excel con las facturas (con una columna para que la compañía comente cada una) y el PDF de cada factura con su orden. Los datos van entre llaves.
+            El que sale desde Reclamos → Enviar reclamo, uno por compañía, a sus mails de reclamos. Lleva un Excel con las facturas (con una columna para que la compañía comente cada una) y el PDF de cada factura con su orden. Los datos entre llaves se completan solos.
           </p>
           <div className="mb-4 max-w-xl">
             <ListaEditable titulo="Con copia a (en todos los reclamos)" valor={plantillaReclamo.cc} tipo="mail" ejemplo="nombre@svaauto.com.ar" ayuda="Al mandar uno se pueden sacar o sumar otros." onCambiar={(v) => setPlantillaReclamo({ ...plantillaReclamo, cc: v })} />
@@ -198,12 +198,9 @@ export default function Correos() {
                 <input value={plantillaReclamo.asunto} onChange={(e) => setPlantillaReclamo({ ...plantillaReclamo, asunto: e.target.value })} className={`${claseSelect} mt-1 block w-full`} />
               </label>
               <label className="block text-xs font-semibold text-slate-500">
-                Inicio (antes de la tabla)
-                <textarea rows={6} value={plantillaReclamo.inicio} onChange={(e) => setPlantillaReclamo({ ...plantillaReclamo, inicio: e.target.value })} className={`${claseSelect} mt-1 block w-full font-normal`} />
-              </label>
-              <label className="block text-xs font-semibold text-slate-500">
-                Cierre (después de la tabla)
-                <textarea rows={8} value={plantillaReclamo.cierre} onChange={(e) => setPlantillaReclamo({ ...plantillaReclamo, cierre: e.target.value })} className={`${claseSelect} mt-1 block w-full font-normal`} />
+                Texto
+                <textarea rows={16} value={plantillaReclamo.inicio} onChange={(e) => setPlantillaReclamo({ ...plantillaReclamo, inicio: e.target.value, cierre: '' })} className={`${claseSelect} mt-1 block w-full font-normal`} />
+                <span className="mt-1 block font-normal text-slate-500">Un renglón vacío separa los párrafos. Una línea que empieza con • es una viñeta; si habla de los PDF, se saca sola cuando el reclamo va sin PDF.</span>
               </label>
               <div className="flex flex-wrap gap-1.5 text-[11px] text-slate-500">
                 {DATOS_MAIL_RECLAMO.map(([dato, ayuda]) => (
@@ -213,7 +210,7 @@ export default function Correos() {
                 ))}
                 <button
                   type="button"
-                  onClick={() => setPlantillaReclamo({ ...plantillaReclamo, asunto: ASUNTO_RECLAMO, inicio: INICIO_RECLAMO, cierre: CIERRE_RECLAMO })}
+                  onClick={() => setPlantillaReclamo({ ...plantillaReclamo, asunto: ASUNTO_RECLAMO, inicio: TEXTO_RECLAMO, cierre: '' })}
                   className="ml-auto font-semibold text-marca hover:underline"
                 >
                   Volver al de siempre

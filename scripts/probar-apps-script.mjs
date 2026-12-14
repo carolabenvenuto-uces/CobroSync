@@ -583,7 +583,7 @@ prueba('reclamo por mail: un mail con la tabla y el reclamo queda en cada factur
   const antes = dos.map((c) => (c.reclamos || []).length)
   const n = mails.length
   const r = gs('enviarReclamo', dos.map((c) => c.id), { para: 'reclamos@cia.com; otro@cia.com', cc: 'yo@svaauto.com.ar', asunto: 'DEUDA PENDIENTE CUENTA X', texto: 't', html: '<table></table>' })
-  esperar(mails.length === n + 1 && mails.at(-1).to === 'reclamos@cia.com,otro@cia.com' && mails.at(-1).cc === 'yo@svaauto.com.ar' && mails.at(-1).htmlBody, JSON.stringify(mails.at(-1)))
+  esperar(mails.length === n + 1 && mails.at(-1).to === 'reclamos@cia.com,otro@cia.com' && mails.at(-1).cc === 'yo@svaauto.com.ar' && mails.at(-1).htmlBody, JSON.stringify(mails.at(-1)).slice(0, 300))
   const ahora = gs('obtenerDatos').datos.comprobantes
   dos.forEach((c, i) => {
     const x = ahora.find((y) => y.id === c.id)
@@ -593,6 +593,13 @@ prueba('reclamo por mail: un mail con la tabla y el reclamo queda en cada factur
   let error = ''
   try { gs('enviarReclamo', [dos[0].id], { para: 'sin-arroba', asunto: 'a', html: 'b' }) } catch (e) { error = e.message }
   esperar(/a quién/.test(error), error)
+  // con el Excel y un PDF; el segundo mail (solo PDF) no vuelve a registrar
+  const m2 = mails.length
+  gs('enviarReclamo', [dos[0].id], { para: 'r@cia.com', asunto: 'A', html: 'b' }, { excel: { nombre: 'Reclamo Allianz', filas: [['Fecha', 'Total'], ['01/01/2026', 10.5]] }, adjuntos: [{ nombre: '21-1 FC OR.pdf', base64: Buffer.from('%PDF').toString('base64') }] })
+  esperar(mails.length === m2 + 1 && mails.at(-1).attachments.length === 2 && !mails.at(-1).cc, JSON.stringify(mails.at(-1).attachments.map((x) => x.name)))
+  const n3 = gs('obtenerDatos').datos.comprobantes.find((y) => y.id === dos[0].id).reclamos.length
+  gs('enviarReclamo', [dos[0].id], { para: 'r@cia.com', asunto: 'A', html: 'b' }, { registrar: false })
+  esperar(gs('obtenerDatos').datos.comprobantes.find((y) => y.id === dos[0].id).reclamos.length === n3, 'no registra dos veces')
 })
 
 prueba('presentar por mail con los PDF achicados en el navegador', () => {

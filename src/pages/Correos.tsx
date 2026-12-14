@@ -186,8 +186,11 @@ export default function Correos() {
             </span>
           </CardTitulo>
           <p className="-mt-2 mb-3 text-xs text-slate-600">
-            El que sale desde Reclamos → Enviar reclamo, uno por compañía, a sus mails de reclamos. Entre el inicio y el cierre va la tabla de las facturas. Los datos van entre llaves.
+            El que sale desde Reclamos → Enviar reclamo, uno por compañía, a sus mails de reclamos. Lleva un Excel con las facturas (con una columna para que la compañía comente cada una) y el PDF de cada factura con su orden. Los datos van entre llaves.
           </p>
+          <div className="mb-4 max-w-xl">
+            <ListaEditable titulo="Con copia a (en todos los reclamos)" valor={plantillaReclamo.cc} tipo="mail" ejemplo="nombre@svaauto.com.ar" ayuda="Al mandar uno se pueden sacar o sumar otros." onCambiar={(v) => setPlantillaReclamo({ ...plantillaReclamo, cc: v })} />
+          </div>
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="space-y-3">
               <label className="block text-xs font-semibold text-slate-500">
@@ -210,7 +213,7 @@ export default function Correos() {
                 ))}
                 <button
                   type="button"
-                  onClick={() => setPlantillaReclamo({ asunto: ASUNTO_RECLAMO, inicio: INICIO_RECLAMO, cierre: CIERRE_RECLAMO })}
+                  onClick={() => setPlantillaReclamo({ ...plantillaReclamo, asunto: ASUNTO_RECLAMO, inicio: INICIO_RECLAMO, cierre: CIERRE_RECLAMO })}
                   className="ml-auto font-semibold text-marca hover:underline"
                 >
                   Volver al de siempre
@@ -220,7 +223,13 @@ export default function Correos() {
             <div className="min-w-0 rounded-lg border border-slate-200 bg-white p-3 text-xs">
               <div className="mb-1 font-semibold text-slate-500">Así queda (dos facturas de ejemplo)</div>
               <div className="mb-2 font-semibold">{ejemploReclamo.asunto}</div>
-              <div className="overflow-x-auto" dangerouslySetInnerHTML={{ __html: ejemploReclamo.html }} />
+              <div dangerouslySetInnerHTML={{ __html: ejemploReclamo.html }} />
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                Adjuntos:
+                <span className="rounded bg-fondo px-1.5 py-0.5">Reclamo COMPAÑÍA 14-12-2026.xlsx</span>
+                <span className="rounded bg-fondo px-1.5 py-0.5">21-16166 FC OR.pdf</span>
+                <span className="rounded bg-fondo px-1.5 py-0.5">19-14471 FC OR.pdf</span>
+              </div>
             </div>
           </div>
         </Card>

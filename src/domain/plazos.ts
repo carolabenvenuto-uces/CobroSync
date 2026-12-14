@@ -105,7 +105,7 @@ export interface Ajustes {
   /** el mail con el que se presenta cada factura a la compañía (vacío = el de siempre) */
   plantillaPresentacion?: { asunto: string; texto: string }
   plantillaSiniestro?: { asunto: string; texto: string }
-  plantillaReclamo?: { asunto: string; inicio: string; cierre: string }
+  plantillaReclamo?: { asunto: string; inicio: string; cierre: string; cc?: string }
   /** informe semanal en PDF por mail los viernes (solo la administradora) */
   informe?: AjustesInforme
 }

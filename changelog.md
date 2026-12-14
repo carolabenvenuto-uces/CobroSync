@@ -11,6 +11,10 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.35.1] - 2026-12-14
+- Reclamo por mail: en lugar del cuadro, va un **Excel** con las facturas (con la columna "Comentario de la compañía" para que respondan ahí) y el **PDF de cada factura con su orden**. Si los PDF no entran en un mail, siguen en otros ("1 de 2"). Las que no tienen documentos van sin PDF y el Excel lo dice.
+- Correos → Reclamo de pago: "Con copia a" para todos los reclamos.
+
 ## [0.35.0] - 2026-12-14
 - Reclamos → **Enviar reclamo** (facturas de una compañía): un mail como el que se armaba a mano, "DEUDA PENDIENTE CUENTA ALLIANZ (ORION)", con la tabla de la planilla (Fecha, Ref., Sucursal, CTE., Número, Compañía, Siniestro, Total, Estado y Observaciones con los reclamos anteriores). Va a los mails de reclamos, con copia a quien se agregue, y el reclamo queda registrado en cada factura.
 - Correos: tarjeta nueva "Reclamo de pago" para cambiar el asunto, el inicio y el cierre.

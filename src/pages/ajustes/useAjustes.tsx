@@ -30,7 +30,7 @@ function desdeLoGuardado(meta: MetaDemo, aseguradoras: Aseguradora[]): Valores {
     informe: { ...INFORME_INICIAL, ...(meta.informe ?? {}), texto: meta.informe?.texto || INFORME_INICIAL.texto, asunto: meta.informe?.asunto || INFORME_INICIAL.asunto },
     plantilla: { asunto: meta.plantillaPresentacion?.asunto || ASUNTO_PRESENTACION, texto: meta.plantillaPresentacion?.texto || TEXTO_PRESENTACION },
     plantillaSiniestro: { asunto: meta.plantillaSiniestro?.asunto || ASUNTO_SINIESTRO, texto: meta.plantillaSiniestro?.texto || TEXTO_SINIESTRO },
-    plantillaReclamo: { asunto: meta.plantillaReclamo?.asunto || ASUNTO_RECLAMO, inicio: meta.plantillaReclamo?.inicio || INICIO_RECLAMO, cierre: meta.plantillaReclamo?.cierre || CIERRE_RECLAMO },
+    plantillaReclamo: { asunto: meta.plantillaReclamo?.asunto || ASUNTO_RECLAMO, inicio: meta.plantillaReclamo?.inicio || INICIO_RECLAMO, cierre: meta.plantillaReclamo?.cierre || CIERRE_RECLAMO, cc: meta.plantillaReclamo?.cc || '' },
   }
 }
 

@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { Send, X } from 'lucide-react'
+import { FileSpreadsheet, FileText, Send, X } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { armarMailReclamo } from '../domain/mailReclamo'
+import { armarMailReclamo, excelReclamo, ordenarPorFecha } from '../domain/mailReclamo'
 import type { Aseguradora, Comprobante } from '../domain/tipos'
+import { comprimirPdf } from '../lib/comprimirPdf'
 import { separarLista, unirLista } from '../lib/listas'
-import { enviarReclamoEnGoogle } from '../services/google'
+import { unirPdf } from '../lib/unirPdf'
+import { bajarDocumentoDeGoogle, enviarReclamoEnGoogle, listarDocumentosDeGoogle } from '../services/google'
 import { ListaEditable } from './ListaEditable'
 import { claseSelect } from './ui/Estados'
 
@@ -18,9 +20,27 @@ function plataformaGuardada(clave: string): string {
   }
 }
 
+const MB = 1024 * 1024
+// Cada factura con su orden, como mucho 4 MB (si pesa más se achica); cada mail, hasta 12 MB de PDF
+const MAXIMO_POR_FACTURA = 4 * MB
+const MAXIMO_POR_MAIL = 12 * MB
+
+const aBytes = (b64: string) => {
+  const bin = atob(b64)
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+  return bytes
+}
+const aBase64 = (bytes: Uint8Array) => {
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(bin)
+}
+
 /**
- * Reclamo de pago por mail a una compañía (o a su otra plataforma): un mail con la tabla de las
- * facturas elegidas, como el que se armaba a mano. Al mandarlo, queda el reclamo en cada factura.
+ * Reclamo de pago por mail a una compañía (o a su otra plataforma): el texto de Correos, un Excel con
+ * las facturas para que la compañía comente cada una y el PDF de cada factura con su orden. Si los PDF
+ * no entran en un mail, siguen en otros (solo con los PDF). Al mandarlo, queda el reclamo en cada factura.
  */
 export function EnviarReclamo({
   facturas,
@@ -39,74 +59,157 @@ export function EnviarReclamo({
   onListo: (texto: string) => void
   onCerrar: () => void
 }) {
-  const { datos, fuente, refrescarComprobantes } = useApp()
+  const { datos, fuente, hoy, refrescarComprobantes } = useApp()
+  const plantilla = datos?.meta.plantillaReclamo
   const [para, setPara] = useState(() => unirLista(separarLista(contacto?.emailReclamos || contacto?.email)))
-  const [cc, setCc] = useState('')
+  const [cc, setCc] = useState(() => unirLista(separarLista(plantilla?.cc)))
   const [plataforma, setPlataforma] = useState(() => plataformaGuardada(clave) || plataformaOtra?.nombre.toUpperCase() || '')
-  const [enviando, setEnviando] = useState(false)
+  const [conPdf, setConPdf] = useState(true)
+  const [enviando, setEnviando] = useState<string | null>(null)
   const [error, setError] = useState('')
-  const mail = armarMailReclamo(datos?.meta.plantillaReclamo, facturas, compania, contacto, plataforma)
+  const mail = armarMailReclamo(plantilla, facturas, compania, contacto, plataforma, conPdf)
   const conGoogle = fuente.tipo === 'google'
+  const nombreExcel = `Reclamo ${compania?.nombre ?? ''}${plataformaOtra ? ` ${plataformaOtra.nombre}` : ''} ${hoy.split('-').reverse().join('-')}`
+
+  // El PDF de cada factura: la factura y la orden en uno (las viejas pueden no tener documentos)
+  async function prepararPdf(): Promise<{ id: string; nombre: string; bytes: Uint8Array }[]> {
+    const { archivos } = await listarDocumentosDeGoogle(facturas.map((c) => c.id))
+    const porFactura = new Map<string, typeof archivos>()
+    for (const a of archivos) porFactura.set(a.comprobante, [...(porFactura.get(a.comprobante) ?? []), a])
+    const ids = [...porFactura.keys()]
+    const listos: { id: string; nombre: string; bytes: Uint8Array }[] = []
+    let n = 0
+    const una = async (id: string) => {
+      const lista = porFactura.get(id) ?? []
+      try {
+        const partes = await Promise.all(lista.map(async (a) => aBytes((await bajarDocumentoDeGoogle(a.id)).base64)))
+        let bytes = partes.length > 1 ? await unirPdf(partes) : partes[0]
+        if (bytes.length > MAXIMO_POR_FACTURA) bytes = await comprimirPdf(bytes, MAXIMO_POR_FACTURA).catch(() => bytes)
+        if (bytes.length <= MAXIMO_POR_MAIL) listos.push({ id, nombre: lista[0].juntos, bytes })
+      } catch {
+        /* esa factura va sin PDF; en el Excel dice "No" */
+      }
+      setEnviando(`Preparando los PDF: ${++n} de ${ids.length}…`)
+    }
+    // de a 3 a la vez
+    const cola = [...ids]
+    await Promise.all(
+      [0, 1, 2].map(async () => {
+        for (let id = cola.shift(); id; id = cola.shift()) await una(id)
+      }),
+    )
+    // en el orden de la tabla (de la más vieja a la más nueva)
+    const orden = ordenarPorFecha(facturas).map((c) => c.id)
+    return listos.sort((a, b) => orden.indexOf(a.id) - orden.indexOf(b.id))
+  }
 
   async function enviar() {
-    setEnviando(true)
     setError('')
     try {
+      setEnviando(conPdf ? 'Buscando los PDF…' : 'Enviando…')
+      const pdf = conPdf ? await prepararPdf() : []
+      // Los PDF en tandas que entren en un mail: el primero lleva el texto y el Excel
+      const tandas: (typeof pdf)[] = [[]]
+      for (const p of pdf) {
+        const ultima = tandas[tandas.length - 1]
+        if (ultima.length && ultima.reduce((t, x) => t + x.bytes.length, 0) + p.bytes.length > MAXIMO_POR_MAIL) tandas.push([])
+        tandas[tandas.length - 1].push(p)
+      }
+      const conPdfIds = new Set(pdf.map((p) => p.id))
+      const mailFinal = armarMailReclamo(plantilla, facturas, compania, contacto, plataforma, conPdfIds.size > 0)
+      const ids = facturas.map((c) => c.id)
+      const adjuntos = (t: typeof pdf) => t.map((p) => ({ nombre: p.nombre, base64: aBase64(p.bytes) }))
+      const total = tandas.length
+      setEnviando(total > 1 ? `Enviando 1 de ${total}…` : 'Enviando…')
       const r = await enviarReclamoEnGoogle(
-        facturas.map((c) => c.id),
-        { para, cc, ...mail },
+        ids,
+        { para, cc, ...mailFinal, asunto: total > 1 ? `${mailFinal.asunto} (1 de ${total})` : mailFinal.asunto },
+        { excel: { nombre: nombreExcel, filas: excelReclamo(facturas, hoy, conPdfIds) }, adjuntos: adjuntos(tandas[0]) },
       )
       refrescarComprobantes(r.comprobantes)
+      for (let i = 1; i < total; i++) {
+        setEnviando(`Enviando ${i + 1} de ${total}…`)
+        const texto = `Continúan los PDF del reclamo de ${mailFinal.asunto} (${i + 1} de ${total}).`
+        await enviarReclamoEnGoogle(
+          tandas[i].map((p) => p.id),
+          { para, cc, asunto: `${mailFinal.asunto} (${i + 1} de ${total})`, texto, html: `<p style="font-family:Arial,Helvetica,sans-serif;font-size:13px">${texto}</p>` },
+          { adjuntos: adjuntos(tandas[i]), registrar: false },
+        )
+      }
       try {
         localStorage.setItem(clavePlataforma(clave), plataforma.trim())
       } catch {
         /* sin almacenamiento: no pasa nada */
       }
-      onListo(`Reclamo enviado a ${r.para} con ${facturas.length} ${facturas.length === 1 ? 'factura' : 'facturas'}. Quedó registrado en cada una.`)
+      const sinPdf = conPdf ? facturas.length - conPdfIds.size : 0
+      onListo(
+        `Reclamo enviado a ${r.para}${total > 1 ? ` en ${total} mails` : ''}, con ${facturas.length} ${facturas.length === 1 ? 'factura' : 'facturas'}` +
+          `${sinPdf ? ` (${sinPdf} sin PDF: no tienen documentos en CobroSync)` : ''}. Quedó registrado en cada una.`,
+      )
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
-      setEnviando(false)
+      setEnviando(null)
     }
   }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-noche/40 p-4" onClick={() => !enviando && onCerrar()}>
-      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <div>
             <h2 className="text-lg font-bold">Enviar reclamo · {plataformaOtra ? `${compania?.nombre} por ${plataformaOtra.nombre}` : compania?.nombre}</h2>
-            <p className="text-sm text-slate-600">Un mail con las {facturas.length} facturas en una tabla. Al enviarlo, queda el reclamo registrado en cada una.</p>
+            <p className="text-sm text-slate-600">
+              {facturas.length} {facturas.length === 1 ? 'factura' : 'facturas'}. Al enviarlo, queda el reclamo registrado en cada una.
+            </p>
           </div>
-          <button type="button" disabled={enviando} onClick={onCerrar} className="rounded-lg p-1.5 text-slate-400 hover:bg-fondo hover:text-noche" aria-label="Cerrar">
+          <button type="button" disabled={!!enviando} onClick={onCerrar} className="rounded-lg p-1.5 text-slate-400 hover:bg-fondo hover:text-noche" aria-label="Cerrar">
             <X className="h-5 w-5" />
           </button>
         </div>
         <div className="grid flex-1 gap-5 overflow-y-auto p-5 lg:grid-cols-[18rem_1fr]">
           <div className="space-y-4">
             <ListaEditable titulo="Para" valor={para} tipo="mail" ejemplo="cobranzas@compania.com" ayuda="Los de reclamos de la ficha. Lo que cambies acá es solo para este mail." onCambiar={setPara} />
-            <ListaEditable titulo="Con copia a" valor={cc} tipo="mail" ejemplo="nombre@svaauto.com.ar" onCambiar={setCc} />
+            <ListaEditable titulo="Con copia a" valor={cc} tipo="mail" ejemplo="nombre@svaauto.com.ar" ayuda="Los de siempre se cargan en Correos." onCambiar={setCc} />
             <label className="block text-xs font-semibold text-slate-600">
               Plataforma
               <input value={plataforma} onChange={(e) => setPlataforma(e.target.value)} placeholder="ORION" className={`${claseSelect} mt-1 block w-full`} />
-              <span className="mt-1 block font-normal text-slate-500">Va en el asunto y en Observaciones. Queda para la próxima.</span>
+              <span className="mt-1 block font-normal text-slate-500">Va en el asunto. Queda para la próxima.</span>
+            </label>
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" checked={conPdf} onChange={(e) => setConPdf(e.target.checked)} className="mt-1" />
+              <span>
+                Adjuntar el PDF de cada factura
+                <span className="block text-xs text-slate-500">Factura y orden en uno. Las que no tienen documentos en CobroSync van sin PDF.</span>
+              </span>
             </label>
           </div>
           <div className="min-w-0 rounded-xl border border-slate-200 p-4">
             <div className="text-xs text-slate-500">Asunto</div>
             <div className="mb-3 font-semibold">{mail.asunto}</div>
             {/* Todo lo que va en el mail ya viene escapado (armarMailReclamo) */}
-            <div className="overflow-x-auto text-sm" dangerouslySetInnerHTML={{ __html: mail.html }} />
+            <div className="text-sm" dangerouslySetInnerHTML={{ __html: mail.html }} />
+            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-xs text-slate-600">
+              <span className="inline-flex items-center gap-1 rounded bg-fondo px-2 py-1">
+                <FileSpreadsheet className="h-3.5 w-3.5 text-teal-700" /> {nombreExcel}.xlsx
+              </span>
+              {conPdf && (
+                <span className="inline-flex items-center gap-1 rounded bg-fondo px-2 py-1">
+                  <FileText className="h-3.5 w-3.5 text-red-700" /> un PDF por factura
+                </span>
+              )}
+            </div>
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 px-5 py-3">
           {error && <span className="mr-auto text-sm text-red-800">{error}</span>}
+          {enviando && !error && <span className="mr-auto text-sm text-slate-600">{enviando}</span>}
           {!conGoogle && <span className="mr-auto text-sm text-slate-500">En la versión de prueba no se mandan mails.</span>}
-          <button type="button" disabled={enviando} onClick={onCerrar} className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-fondo">
+          <button type="button" disabled={!!enviando} onClick={onCerrar} className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-fondo">
             Cancelar
           </button>
           <button
             type="button"
-            disabled={enviando || !conGoogle || !separarLista(para).length || !facturas.length}
+            disabled={!!enviando || !conGoogle || !separarLista(para).length || !facturas.length}
             onClick={() => void enviar()}
             className="inline-flex items-center gap-2 rounded-lg bg-marca px-4 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro disabled:opacity-50"
           >

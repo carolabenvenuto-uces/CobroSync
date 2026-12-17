@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.35.16] - 2026-12-17
+- Conversación de la factura: íconos según lo que es cada movimiento. Datos agregados (siniestro, patente): etiqueta. Aprobada o pedido resuelto: tilde verde. Pedido de Cobranzas: signo de exclamación en rojo. Respuesta de la sucursal: flecha de respuesta. En pausa y cambio de plataforma, con su ícono.
+
 ## [0.35.15] - 2026-12-17
 - Pedidos a la sucursal: si la respuesta no alcanza, Cobranzas contesta con "Volver a pedirle" y el pedido vuelve a la sucursal (le toca a ella; los días se cuentan desde ese momento). Las idas y vueltas quedan en el pedido.
 

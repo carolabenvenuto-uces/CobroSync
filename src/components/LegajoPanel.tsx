@@ -17,6 +17,10 @@ import {
   Undo2,
   X,
   Camera,
+  ArrowLeftRight,
+  CirclePause,
+  MessageSquareReply,
+  Tag,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { cambiosPorErrorCorregido, cambiosPorRespuesta, estadoReclamo, finDeEspera, NOMBRE_ESTADO_RECLAMO, NOMBRE_RESPUESTA } from '../domain/reclamos'
@@ -75,6 +79,23 @@ const ICONO_EVENTO: Record<Evento['tipo'], ReactNode> = {
   aviso: <Bell className="h-4 w-4 text-sem-amarillo" />,
   nota_credito: <Paperclip className="h-4 w-4" />,
   reclamo: <Megaphone className="h-4 w-4 text-red-800" />,
+}
+
+/**
+ * El ícono de cada movimiento de la conversación, por lo que es (no solo por el tipo con que se guardó):
+ * datos agregados, aprobada, pedido a la sucursal (rojo), su respuesta, resuelto, pausa, cambio de plataforma.
+ */
+function iconoDeEvento(e: Evento): ReactNode {
+  const t = e.texto
+  if (e.tipo === 'mensaje' || e.tipo === 'aviso') {
+    if (/^Pedido de Cobranzas|vuelve a la sucursal/i.test(t)) return <CircleAlert className="h-4 w-4 text-sem-rojo" />
+    if (/^Respuesta al pedido/i.test(t)) return <MessageSquareReply className="h-4 w-4 text-amber-700" />
+    if (/^Pedido resuelto|revisada y aprobada|^Aprob/i.test(t)) return <CircleCheck className="h-4 w-4 text-teal-600" />
+    if (/^(Siniestro|Patente): |^Datos (corregidos|agregados)/i.test(t)) return <Tag className="h-4 w-4 text-sky-700" />
+    if (/^En pausa|^Se reanuda|Hay un problema/i.test(t)) return <CirclePause className="h-4 w-4 text-amber-600" />
+    if (/^Se presenta y se reclama a|por error: vuelve a Presentar/i.test(t)) return <ArrowLeftRight className="h-4 w-4 text-marca" />
+  }
+  return ICONO_EVENTO[e.tipo]
 }
 
 const ESTILO_DOC: Record<Documento['estado'], string> = {
@@ -1211,7 +1232,7 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
               <ol className="space-y-3">
                 {c.eventos.map((e, i) => (rol !== 'auditoria' && e.interno ? null : (
                   <li key={i} className={`flex gap-3 ${e.interno ? 'rounded-lg bg-slate-50 p-2' : ''}`}>
-                    <div className="mt-0.5 text-slate-500">{ICONO_EVENTO[e.tipo]}</div>
+                    <div className="mt-0.5 text-slate-500">{iconoDeEvento(e)}</div>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2 text-xs">
                         <span className={`rounded px-1.5 py-0.5 font-semibold ${COLOR_AREA[e.area]}`}>{e.autor}</span>

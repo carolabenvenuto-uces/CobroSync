@@ -1,7 +1,7 @@
 import { otrasPlataformas, seEligeLaVia } from '../domain/canal'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Check, ChevronRight, ExternalLink, FileText } from 'lucide-react'
+import { Check, ChevronRight, ExternalLink, FileText, X } from 'lucide-react'
 import { PresentarEn } from '../components/PresentarEn'
 import { EncabezadoPagina } from '../components/ui/Card'
 import { claseSelect } from '../components/ui/Estados'
@@ -191,7 +191,21 @@ export default function Revisar() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [enRevision, hechas, salteadas, compania, sucursal, usuario, administradora, deOtra],
   )
-  const c = cola[0]
+  // La que se está mirando queda fija: antes era siempre la primera de la cola, y si entraba una más
+  // vieja (la sucursal subía PDF de otra factura), saltaba sola a esa
+  const [actual, setActual] = useState<string | null>(null)
+  const [seFue, setSeFue] = useState<string | null>(null)
+  const c = cola.find((x) => x.id === actual) ?? cola[0]
+  const anterior = useRef<{ id: string; nombre: string } | null>(null)
+  useEffect(() => {
+    // Si la que se estaba mirando dejó de estar para revisar sin que la tocaras acá (la resolvió otra
+    // persona, la sucursal cambió algo), se avisa en lugar de cambiar sin explicación
+    const a = anterior.current
+    if (a && a.id !== c?.id && !hechas.includes(a.id) && !salteadas.includes(a.id) && actual === a.id) setSeFue(a.nombre)
+    anterior.current = c ? { id: c.id, nombre: formatoComprobante(c) } : null
+    if (c && c.id !== actual) setActual(c.id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c?.id])
   const aseguradora = c ? datos?.aseguradoras.find((a) => a.id === c.aseguradoraId) : undefined
   const vistas = c ? vistasDe(c) : []
   const vista = vistas.find((v) => v.clave === vistaElegida) ?? vistas.find((v) => documentosDe(c!).find((d) => d.tipo === v.tipo)?.estado === 'en_revision') ?? vistas[0]
@@ -318,6 +332,14 @@ export default function Revisar() {
         }
       />
       {aclaraciones.length > 0 && <p className="-mt-2 mb-3 text-xs text-slate-500">{aclaraciones.join(' · ')}</p>}
+      {seFue && (
+        <p className="-mt-1 mb-3 flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+          La {seFue} que estabas mirando ya no está para revisar: la tomó o la resolvió otra persona de Cobranzas, o cambió (por ejemplo, la sucursal volvió a subir un PDF). Pasaste a la siguiente.
+          <button type="button" onClick={() => setSeFue(null)} className="ml-auto rounded p-0.5 text-sky-700 hover:bg-sky-100" aria-label="Cerrar el aviso">
+            <X className="h-4 w-4" />
+          </button>
+        </p>
+      )}
 
       {!c ? (
         <div className="rounded-lg border border-slate-200 bg-white px-5 py-8 text-center text-sm">

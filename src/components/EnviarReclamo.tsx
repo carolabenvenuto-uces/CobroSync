@@ -59,7 +59,7 @@ export function facturaDelArchivo(nombre: string, facturas: Comprobante[]): Comp
  * no entran en un mail, siguen en otros (solo con los PDF). Al mandarlo, queda el reclamo en cada factura.
  */
 export function EnviarReclamo({
-  facturas,
+  facturas: elegidas,
   clave,
   compania,
   contacto,
@@ -90,6 +90,10 @@ export function EnviarReclamo({
   const [sueltos, setSueltos] = useState<Map<string, File[]>>(new Map())
   const [sinReconocer, setSinReconocer] = useState<File[]>([])
   const [arrastrando, setArrastrando] = useState(false)
+  // Se puede sacar una factura sin cerrar el reclamo (por ejemplo, si justo entró su pago)
+  const [quitadas, setQuitadas] = useState<Set<string>>(new Set())
+  const facturas = elegidas.filter((c) => !quitadas.has(c.id))
+  const sacar = (id: string) => setQuitadas((q) => new Set(q).add(id))
   const faltan = ordenarPorFecha(facturas.filter((c) => !tienePdf(c)))
   function agregar(archivos: File[], a?: string) {
     const pdf = archivos.filter((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf')
@@ -166,7 +170,7 @@ export function EnviarReclamo({
    */
   async function guardarEnLegajo(): Promise<number> {
     let fallaron = 0
-    const lista = [...sueltos].filter(([, archivos]) => archivos.length)
+    const lista = [...sueltos].filter(([id, archivos]) => archivos.length && facturas.some((c) => c.id === id))
     let hechas = 0
     const aviso = () => setEnviando(`El mail ya salió. Guardando los PDF en cada factura: ${hechas} de ${lista.length}…`)
     aviso()
@@ -301,6 +305,37 @@ export function EnviarReclamo({
               <input value={plataforma} onChange={(e) => setPlataforma(e.target.value)} placeholder="ORION" className={`${claseSelect} mt-1 block w-full`} />
               <span className="mt-1 block font-normal text-slate-500">Va en el asunto. Queda para la próxima.</span>
             </label>
+            <details className="rounded-lg border border-slate-200 px-3 py-2 text-sm" open={quitadas.size > 0}>
+              <summary className="cursor-pointer font-semibold">
+                Facturas del reclamo ({facturas.length})
+                {quitadas.size > 0 && <span className="ml-1 font-normal text-slate-500">· sacaste {quitadas.size}</span>}
+              </summary>
+              <ul className="mt-2 max-h-56 divide-y divide-slate-100 overflow-y-auto text-xs">
+                {ordenarPorFecha(facturas).map((c) => (
+                  <li key={c.id} className="flex items-center gap-2 py-1">
+                    <span className="min-w-0 flex-1">
+                      <span className="font-semibold">{formatoComprobante(c)}</span>
+                      <span className="block text-slate-500">{formatoPesos(c.total)}</span>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={!!enviando || facturas.length === 1}
+                      onClick={() => sacar(c.id)}
+                      title="Sacarla de este reclamo"
+                      className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-700 disabled:opacity-40"
+                      aria-label={`Sacar ${formatoComprobante(c)} del reclamo`}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {quitadas.size > 0 && (
+                <button type="button" disabled={!!enviando} onClick={() => setQuitadas(new Set())} className="mt-1 text-xs font-semibold text-marca hover:underline">
+                  Volver a poner las que saqué
+                </button>
+              )}
+            </details>
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" checked={conPdf} onChange={(e) => setConPdf(e.target.checked)} className="mt-1" />
               <span>

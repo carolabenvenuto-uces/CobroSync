@@ -128,7 +128,7 @@ const contexto = {
   SpreadsheetApp: { getActive: () => ({ ...libro, getId: () => 'datos-123' }), openById: (id) => { if (id !== 'planilla-control') throw new Error('planilla inexistente'); return planillaControl } },
   Session: { getActiveUser: () => ({ getEmail: () => emailActual }) },
   PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => propiedades[k] ?? null, setProperty: (k, v) => (propiedades[k] = v) }) },
-  LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
+  LockService: { getScriptLock: () => ({ waitLock: () => {}, tryLock: () => true, releaseLock: () => {} }) },
   DriveApp: {
     Access: { DOMAIN_WITH_LINK: 'DOMAIN_WITH_LINK' },
     Permission: { VIEW: 'VIEW' },

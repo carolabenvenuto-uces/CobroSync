@@ -684,7 +684,7 @@ function eliminarCargadosPorError(ids, motivo) {
     aVaciar.forEach(function (x) { lista.push({ id: x.c.id, en: ahora }); });
     props.setProperty('eliminados', JSON.stringify(lista.slice(-300)));
     return aVaciar.map(function (x) { return x.c; });
-  });
+  }, 90000);
   // La foto del ingreso se rehace (si no, volverían a aparecer al entrar)
   try { prepararIngreso(); } catch (e) { console.warn('Foto: ' + e); }
   var cache = CacheService.getScriptCache();
@@ -3216,9 +3216,13 @@ function buscarFila_(hoja, id) {
   return null;
 }
 
-function conBloqueo_(fn) {
+function conBloqueo_(fn, espera) {
   var lock = LockService.getScriptLock();
-  lock.waitLock(30000);
+  // Si otro proceso está guardando (la lectura de cada hora, otra persona), se espera; si tarda
+  // demasiado, un mensaje en palabras en lugar del error de Google
+  if (!lock.tryLock(espera || 30000)) {
+    throw new Error('CobroSync está guardando otra cosa en este momento (por ejemplo, la actualización de cada hora). Probá de nuevo en un minuto: no se hizo ningún cambio.');
+  }
   try { return fn(); } finally { lock.releaseLock(); }
 }
 

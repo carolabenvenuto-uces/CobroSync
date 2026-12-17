@@ -27,6 +27,7 @@ import {
   moverArchivosEnGoogle,
   renombrarPorSiniestroEnGoogle,
   tomarFacturaEnGoogle,
+  tomarFacturasEnGoogle,
   completarComprobante,
   descartarEsperaEnGoogle,
   type Cambio,
@@ -260,6 +261,8 @@ interface EstadoApp {
   corregirEspera: (id: string, puntoVenta: number, numero: number) => Promise<void>
   /** Revisar: toma la factura (si otra persona de Cobranzas la tiene, no) */
   tomarParaRevisar: (id: string) => Promise<{ tomada: boolean; por?: string }>
+  /** Presentar: reserva (y suelta) facturas en el servidor; devuelve las que ya tenía otra persona */
+  reservarFacturas: (ids: string[], soltar?: string[]) => Promise<Record<string, string>>
   /** Cobranzas corrige el siniestro y la patente (si cambia el siniestro, también el nombre de los PDF) */
   corregirDatos: (id: string, siniestro: string, patente: string) => Promise<void>
   /** Cobranzas pasa un documento a la factura que corresponde (también en el Drive) */
@@ -761,6 +764,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [fuente.tipo, usuario, actualizarComprobante],
   )
 
+  const reservarFacturas = useCallback(
+    async (ids: string[], soltar: string[] = []): Promise<Record<string, string>> => {
+      if (vistaRef.current || (!ids.length && !soltar.length)) return {}
+      const minutos = 20
+      if (fuente.tipo === 'google') {
+        const r = await tomarFacturasEnGoogle(ids, minutos, soltar)
+        // Lo que dijo el servidor, solo en pantalla (ya quedó guardado allá)
+        const nuevo = new Map<string, Comprobante['atendiendo']>()
+        Object.entries(r.tomadas).forEach(([id, a]) => nuevo.set(id, a))
+        Object.entries(r.deOtra).forEach(([id, a]) => nuevo.set(id, a))
+        soltar.forEach((id) => nuevo.set(id, null))
+        setDatos((d) => (d ? { ...d, comprobantes: d.comprobantes.map((c) => (nuevo.has(c.id) ? { ...c, atendiendo: nuevo.get(c.id) ?? null } : c)) } : d))
+        return Object.fromEntries(Object.entries(r.deOtra).map(([id, a]) => [id, a.por]))
+      }
+      const hasta = new Date(Date.now() + minutos * 60_000).toISOString()
+      const deOtra: Record<string, string> = {}
+      for (const id of ids) {
+        const c = datosRef.current?.comprobantes.find((x) => x.id === id)
+        const otra = c?.atendiendo && c.atendiendo.por !== usuario && new Date(c.atendiendo.hasta) > new Date() ? c.atendiendo.por : null
+        if (otra) deOtra[id] = otra
+        else actualizarComprobante(id, { atendiendo: { por: usuario, hasta } })
+      }
+      for (const id of soltar) actualizarComprobante(id, { atendiendo: null })
+      return deOtra
+    },
+    [fuente.tipo, usuario, actualizarComprobante],
+  )
+
   const corregirDatos = useCallback(
     async (id: string, siniestroTexto: string, patenteTexto: string) => {
       if (vistaRef.current) throw new Error(TEXTO_SOLO_MIRAR)
@@ -977,6 +1008,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       moverDocumento,
       corregirDatos,
       tomarParaRevisar,
+      reservarFacturas,
       actualizarAseguradoras,
       cambiarAseguradora,
       guardarAjustes,
@@ -1027,6 +1059,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       moverDocumento,
       corregirDatos,
       tomarParaRevisar,
+      reservarFacturas,
       actualizarAseguradoras,
       cambiarAseguradora,
       guardarAjustes,

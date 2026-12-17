@@ -600,6 +600,24 @@ prueba('corregir el siniestro (cambia el nombre del PDF) no cambia quién lo sub
   esperar(orden.subidoPor === 'Pablo Russo' && orden.archivo === '21-1 siniestro 999 OR.pdf', JSON.stringify(orden))
 })
 
+prueba('presentar: tildar reserva en el servidor; si ya la tiene otra, no se la da', () => {
+  como('auditoria@svaauto.com.ar')
+  const c = gs('obtenerDatos').datos.comprobantes.find((x) => x.tipo === 'FC' && x.estado !== 'cobrada')
+  gs('aplicarCambios', [{ id: c.id, campos: { atendiendo: { por: 'Otra Persona', hasta: new Date(Date.now() + 600000).toISOString() } } }])
+  const r = gs('tomarFacturas', [c.id], 20, [])
+  esperar(!r.tomadas[c.id] && r.deOtra[c.id].por === 'Otra Persona', JSON.stringify(r))
+  gs('aplicarCambios', [{ id: c.id, campos: { atendiendo: null } }])
+  const r2 = gs('tomarFacturas', [c.id], 20, [])
+  esperar(!!r2.tomadas[c.id], JSON.stringify(r2))
+  gs('tomarFacturas', [], 20, [c.id])
+  // otra persona ahora sí la puede tomar
+  como('escaneo@svaauto.com.ar')
+  const r3 = gs('tomarFacturas', [c.id], 20, [])
+  esperar(!!r3.tomadas[c.id], 'no la soltó: ' + JSON.stringify(r3))
+  gs('tomarFacturas', [], 20, [c.id])
+  como('auditoria@svaauto.com.ar')
+})
+
 prueba('varios accesos por compañía (facturas y retenciones): solo los ve Cobranzas', () => {
   como('auditoria@svaauto.com.ar')
   const a = gs('obtenerDatos').datos.aseguradoras[0]

@@ -20,7 +20,6 @@ import { descargarExcel, fechaExcel } from '../lib/exportar'
 import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
 
 /** Minutos que una factura queda "tomada" por quien está presentando, para que la otra persona no la presente también. */
-const MINUTOS_TOMADA = 20
 
 /**
  * Presentar a las compañías: lo de cada día, agrupado por compañía y por cómo recibe las facturas
@@ -29,7 +28,7 @@ const MINUTOS_TOMADA = 20
  * documentación la compañía pidió reenviar.
  */
 export default function Presentar() {
-  const { datos, hoy, usuario, fuente, abrirLegajo, actualizarComprobante, registrarEvento } = useApp()
+  const { datos, hoy, usuario, fuente, abrirLegajo, actualizarComprobante, registrarEvento, reservarFacturas } = useApp()
   const comprobantes = useComprobantes()
   const { aseguradoras } = datos!
   const compania = (id: string) => aseguradoras.find((a) => a.id === id)
@@ -75,15 +74,32 @@ export default function Presentar() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visibles, aseguradoras])
 
+  // La reserva se hace en el servidor en el momento: si otra persona tildó la misma un instante antes,
+  // a esta no se le da y se destilda sola (antes se enteraba recién en la consulta del minuto)
   const tomarlas = (lista: Comprobante[]) => {
-    const hasta = new Date(Date.now() + MINUTOS_TOMADA * 60_000).toISOString()
-    for (const c of lista) if (!atendidaPorOtra(c, usuario)) actualizarComprobante(c.id, { atendiendo: { por: usuario, hasta } })
+    const ids = lista.filter((c) => !atendidaPorOtra(c, usuario)).map((c) => c.id)
+    if (!ids.length) return
+    reservarFacturas(ids)
+      .then((deOtra) => {
+        const quitar = Object.keys(deOtra)
+        if (!quitar.length) return
+        setElegidas((e) => new Set([...e].filter((id) => !quitar.includes(id))))
+        const nombres = quitar.map((id) => {
+          const c = comprobantes.find((x) => x.id === id)
+          return c ? formatoComprobante(c) : id
+        })
+        setMensaje({ texto: `${nombres.join(', ')} ya ${quitar.length === 1 ? 'la está' : 'las está'} presentando ${[...new Set(Object.values(deOtra))].join(', ')}: se ${quitar.length === 1 ? 'destildó' : 'destildaron'}.`, error: true })
+      })
+      .catch(() => {
+        /* sin conexión: se reintenta en la renovación */
+      })
   }
   const elegidasDe = (lista: Comprobante[]) => lista.filter((c) => elegidas.has(c.id))
   // Al tildar una factura queda a tu nombre (la otra persona la ve en gris, "la tiene …"); al destildarla
   // se libera. Antes se reservaba recién al descargar o mandar el mail, y dos personas podían elegir la misma.
   const soltarlas = (lista: Comprobante[]) => {
-    for (const c of lista) if (c.atendiendo?.por === usuario) actualizarComprobante(c.id, { atendiendo: null })
+    const ids = lista.filter((c) => c.atendiendo?.por === usuario).map((c) => c.id)
+    if (ids.length) reservarFacturas([], ids).catch(() => {})
   }
   const alternar = (id: string) => {
     const n = new Set(elegidas)
@@ -107,6 +123,7 @@ export default function Presentar() {
       } else n.delete(c.id)
     }
     if (si) tomarlas(tomar)
+    else soltarlas(lista)
     setElegidas(n)
   }
   // Mientras sigan tildadas, la reserva se renueva (vence a los 20 minutos)

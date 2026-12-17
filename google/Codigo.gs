@@ -1316,6 +1316,40 @@ function tomarFactura(id, minutos) {
 }
 
 /**
+ * Presentar: Cobranzas tilda facturas y quedan a su nombre en el momento (en el servidor, con el
+ * bloqueo): si otra persona ya tiene alguna, esa no se le da y se le dice quién la tiene.
+ * `soltar`: las que se destildan (solo las propias).
+ */
+function tomarFacturas(ids, minutos, soltar) {
+  var usuario = usuarioActual_();
+  if (usuario.rol !== 'auditoria') throw new Error('Solo Cobranzas presenta.');
+  return conBloqueo_(function () {
+    var hoja = hoja_(HOJAS.comprobantes);
+    var hasta = new Date(Date.now() + (Number(minutos) || 20) * 60000).toISOString();
+    var tomadas = {}, deOtra = {};
+    (ids || []).slice(0, 300).forEach(function (id) {
+      var fila = buscarFila_(hoja, id);
+      if (!fila) return;
+      var c = leerFila_(hoja, fila);
+      var a = c.atendiendo;
+      if (a && a.por && a.por !== usuario.nombre && new Date(a.hasta) > new Date()) { deOtra[id] = a; return; }
+      c.atendiendo = { por: usuario.nombre, hasta: hasta };
+      escribirFila_(hoja, HOJAS.comprobantes, fila, c);
+      tomadas[id] = c.atendiendo;
+    });
+    (soltar || []).slice(0, 300).forEach(function (id) {
+      var fila = buscarFila_(hoja, id);
+      if (!fila) return;
+      var c = leerFila_(hoja, fila);
+      if (!c.atendiendo || c.atendiendo.por !== usuario.nombre) return;
+      c.atendiendo = null;
+      escribirFila_(hoja, HOJAS.comprobantes, fila, c);
+    });
+    return { tomadas: tomadas, deOtra: deOtra };
+  }, 15000);
+}
+
+/**
  * El nombre que tendría que tener un PDF según los datos del legajo: el número de la factura y su
  * siniestro (con el formato "21-20834 104-4-137055 OR"). Si el nombre ya los tiene, no cambia.
  * `conNumero` en falso: el archivo lo comparten varias facturas del siniestro (no se le cambia el número).

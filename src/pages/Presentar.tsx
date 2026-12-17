@@ -554,6 +554,8 @@ export default function Presentar() {
  * Los mails y enlaces de la compañía, a mano para presentar (y para reclamar). Se cambian en
  * Ajustes → Compañías; acá solo se usan: abrir la plataforma, copiar un mail o escribirle.
  */
+const esEnlaceDeConsulta = (nombre: string) => /retenc|pagos|cobros|consulta/i.test(nombre)
+
 /** Presentar: solo por dónde se presenta (la plataforma o los mails). El resto, en Compañías. */
 function ContactosCompania({ a, via }: { a: Aseguradora; via: Via }) {
   const [copiado, setCopiado] = useState<string | null>(null)
@@ -566,8 +568,9 @@ function ContactosCompania({ a, via }: { a: Aseguradora; via: Via }) {
       // sin portapapeles: queda el mail a la vista para copiarlo a mano
     }
   }
-  // Solo lo que sirve para esta vía (si son las dos, todo)
-  const enlaces = via === 'mail' ? [] : enlacesDe(a.portalUrl)
+  // Solo lo que sirve para esta vía (si son las dos, todo). Los enlaces para consultar retenciones o
+  // pagos no son para presentar: no se muestran acá (siguen en la ficha de la compañía)
+  const enlaces = via === 'mail' ? [] : enlacesDe(a.portalUrl).filter((e) => !esEnlaceDeConsulta(e.nombre))
   const mails = via === 'portal' ? [] : separarLista(a.email)
   return (
     <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">

@@ -90,9 +90,14 @@ export function CargaMasiva({ onCerrar, iniciales }: { onCerrar: () => void; /**
   const formatos = useMemo(() => formatosDeSiniestro(comprobantes), [comprobantes])
 
   function agregar(lista: FileList | File[] | null) {
-    const nuevos = lista ? [...lista] : []
-    if (!nuevos.length) return
-    setFilas((actuales) => [
+    const todos = lista ? [...lista] : []
+    if (!todos.length) return
+    setFilas((actuales) => {
+      // El mismo archivo (nombre y tamaño) elegido o soltado dos veces se sube una sola vez
+      const clave = (f: File) => `${f.name.toLowerCase()}|${f.size}`
+      const ya = new Set(actuales.map((x) => clave(x.archivo)))
+      const nuevos = todos.filter((f) => (ya.has(clave(f)) ? false : (ya.add(clave(f)), true)))
+      return [
       ...actuales,
       ...nuevos.map((archivo): Fila => {
         // Muy pesado: no entra en el mail a la compañía; se avisa antes de intentar subirlo
@@ -144,7 +149,8 @@ export function CargaMasiva({ onCerrar, iniciales }: { onCerrar: () => void; /**
         // El siniestro sale del nombre (revisarNombre ya pidió que esté en la orden y en el archivo con todo junto)
         return { archivo, facturaId: r.factura.id, tipo: r.tipo, error: null, siniestro: r.siniestro }
       }),
-    ])
+      ]
+    })
     setEstado(null)
   }
   function soltar(e: DragEvent<HTMLElement>) {

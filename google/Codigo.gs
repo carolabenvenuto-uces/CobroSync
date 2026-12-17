@@ -1632,8 +1632,10 @@ function archivosDeComprobante_(c) {
     enlaces.forEach(function (a) {
       var m = String(a.url || '').match(/[-\w]{25,}/);
       if (!m) { faltan++; return; }
-      if (vistos[m[0]]) return;
+      var clave = String(a.archivo || '').trim().toLowerCase();
+      if (vistos[m[0]] || (clave && vistos['n:' + clave])) return;
       vistos[m[0]] = true;
+      if (clave) vistos['n:' + clave] = true;
       try {
         var archivo = DriveApp.getFileById(m[0]);
         var b = archivo.getBlob();
@@ -1671,8 +1673,11 @@ function listarDocumentosParaBajar(ids) {
       enlaces.forEach(function (a) {
         var m = String(a.url || '').match(/[-\w]{25,}/);
         if (!m) { faltan++; return; }
-        if (vistos[m[0]]) return;
+        // el mismo archivo subido dos veces (mismo nombre) va una sola vez
+        var clave = String(a.archivo || '').trim().toLowerCase();
+        if (vistos[m[0]] || (clave && vistos['n:' + clave])) return;
         vistos[m[0]] = true;
+        if (clave) vistos['n:' + clave] = true;
         // Sin abrir cada archivo en Drive (es lo lento): el nombre definitivo llega con el PDF
         var base = String(a.archivo || '').trim() || (Number(c.puntoVenta) + '-' + Number(c.numero));
         if (!/\.pdf$/i.test(base)) base += '.pdf';

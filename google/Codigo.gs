@@ -531,7 +531,10 @@ function aplicarUno_(hoja, usuario, op, tocadas) {
           var quita = d.estado === 'faltante' && i >= 0 && docs[i].estado === 'en_revision';
           if (usuario.rol === 'sucursal' && d.estado !== 'en_revision' && !quita && !(i >= 0 && docs[i].estado === d.estado)) return;
           // Un archivo nuevo para revisar queda firmado por quien lo sube (lo firma el servidor)
-          var nuevo = d.estado === 'en_revision' && (i < 0 || docs[i].estado !== 'en_revision' || docs[i].url !== d.url || docs[i].archivo !== d.archivo);
+          // (un archivo nuevo es otro enlace; si solo cambió el nombre, por ejemplo al corregir el siniestro,
+          // sigue siendo de quien lo subió: antes quedaba a nombre de quien corregía el dato)
+          var nuevo = d.estado === 'en_revision' && (i < 0 || docs[i].estado !== 'en_revision' || docs[i].url !== d.url);
+          if (!nuevo && d.estado === 'en_revision' && i >= 0 && docs[i].url === d.url && docs[i].subidoPor) d.subidoPor = docs[i].subidoPor;
           // Salvo el PDF que la sucursal había subido en espera y une Cobranzas: queda de quien lo subió
           // (si no, quedaba a nombre de quien lo unía y esa persona después no lo podía aprobar)
           var deEspera = usuario.rol === 'auditoria' && d.origen === 'varios-automatico' && d.subidoPor && esperaDe_(d.url, d.subidoPor);
@@ -589,9 +592,16 @@ function esperaDe_(url, subidoPor) {
 function repararQuienSubio_() {
   var espera = {};
   leerEspera_().forEach(function (e) { if (e.url && e.subidoPor) espera[e.url] = e.subidoPor; });
-  if (!Object.keys(espera).length) return 0;
   var cobranzas = {};
   usuarios_().forEach(function (u) { if (/^(admin|desarroll|audit|cobran)/i.test(String(u.rol))) cobranzas[u.nombre] = true; });
+  // El último que subió cada documento según la conversación (para los que quedaron a nombre de quien
+  // corrigió el siniestro): solo si esa última subida fue de la sucursal
+  var subioSegunConversacion = function (c, tipo) {
+    var palabra = tipo === 'orden' ? /orden/i : /factura/i;
+    var subidas = (c.eventos || []).filter(function (e) { return e && e.tipo === 'subida' && palabra.test(e.texto || '') && !/^Cobranzas pas/.test(e.texto || ''); });
+    var ultima = subidas[subidas.length - 1];
+    return ultima && ultima.area === 'sucursal' ? ultima.autor : null;
+  };
   var arregladas = 0;
   conBloqueo_(function () {
     var hoja = hoja_(HOJAS.comprobantes);
@@ -599,8 +609,9 @@ function repararQuienSubio_() {
       var docs = c.documentos || [];
       var cambio = false;
       docs.forEach(function (d) {
-        if (!d || d.estado !== 'en_revision' || !d.url || !espera[d.url]) return;
-        if (d.subidoPor !== espera[d.url] && cobranzas[d.subidoPor]) { d.subidoPor = espera[d.url]; cambio = true; }
+        if (!d || d.estado !== 'en_revision' || !d.url || !cobranzas[d.subidoPor]) return;
+        var deVerdad = espera[d.url] || subioSegunConversacion(c, d.tipo);
+        if (deVerdad && deVerdad !== d.subidoPor) { d.subidoPor = deVerdad; cambio = true; }
       });
       if (!cambio) return;
       // La aprobación completa que se había ignorado: la última, de Cobranzas, posterior a la subida

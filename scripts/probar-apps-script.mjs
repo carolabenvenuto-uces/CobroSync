@@ -581,6 +581,25 @@ prueba('presentar por mail: un mail por factura con sus PDF (sin repetir) y qued
   esperar(ahora.estado === 'presentada' && ahora.fechaPresentacion === '2026-12-03' && !!ahora.vencimiento, `${ahora.estado} ${ahora.fechaPresentacion}`)
   esperar(ahora.eventos.at(-1).texto.includes('por mail, desde CobroSync'), ahora.eventos.at(-1).texto)
 })
+prueba('corregir el siniestro (cambia el nombre del PDF) no cambia quién lo subió', () => {
+  como('auditoria@svaauto.com.ar')
+  const c = gs('obtenerDatos').datos.comprobantes.find((x) => x.tipo === 'FC' && x.estado !== 'cobrada' && x.estado !== 'anulada')
+  const url = 'https://drive.google.com/file/d/9ZyXwVuTsRqPoNmLkJiHgFeDcBa98765/view'
+  gs('aplicarCambios', [{ id: c.id, documentos: [{ tipo: 'orden', estado: 'en_revision', url, archivo: '21-1 OR.pdf', subidoPor: 'Pablo Russo', fecha: '2026-12-15' }] }])
+  // forzar que quede de la sucursal (lo subió ella)
+  const hoja = hojas.Comprobantes
+  const fila = hoja.filas.findIndex((f) => f[0] === c.id)
+  const col = hoja.filas[0].indexOf('documentos')
+  const docs = JSON.parse(hoja.filas[fila][col])
+  docs.find((d) => d.tipo === 'orden').subidoPor = 'Pablo Russo'
+  hoja.filas[fila][col] = JSON.stringify(docs)
+  // Cobranzas corrige el siniestro: el PDF cambia de nombre
+  const otros = JSON.parse(hoja.filas[fila][col]).map((d) => (d.tipo === 'orden' ? { ...d, archivo: '21-1 siniestro 999 OR.pdf' } : d))
+  gs('aplicarCambios', [{ id: c.id, documentos: otros, campos: { siniestro: '999' } }])
+  const orden = gs('obtenerDatos').datos.comprobantes.find((x) => x.id === c.id).documentos.find((d) => d.tipo === 'orden')
+  esperar(orden.subidoPor === 'Pablo Russo' && orden.archivo === '21-1 siniestro 999 OR.pdf', JSON.stringify(orden))
+})
+
 prueba('varios accesos por compañía (facturas y retenciones): solo los ve Cobranzas', () => {
   como('auditoria@svaauto.com.ar')
   const a = gs('obtenerDatos').datos.aseguradoras[0]

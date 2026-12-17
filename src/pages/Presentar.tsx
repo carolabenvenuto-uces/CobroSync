@@ -80,20 +80,46 @@ export default function Presentar() {
     for (const c of lista) if (!atendidaPorOtra(c, usuario)) actualizarComprobante(c.id, { atendiendo: { por: usuario, hasta } })
   }
   const elegidasDe = (lista: Comprobante[]) => lista.filter((c) => elegidas.has(c.id))
+  // Al tildar una factura queda a tu nombre (la otra persona la ve en gris, "la tiene …"); al destildarla
+  // se libera. Antes se reservaba recién al descargar o mandar el mail, y dos personas podían elegir la misma.
+  const soltarlas = (lista: Comprobante[]) => {
+    for (const c of lista) if (c.atendiendo?.por === usuario) actualizarComprobante(c.id, { atendiendo: null })
+  }
   const alternar = (id: string) => {
     const n = new Set(elegidas)
-    if (n.has(id)) n.delete(id)
-    else n.add(id)
+    const c = comprobantes.find((x) => x.id === id)
+    if (n.has(id)) {
+      n.delete(id)
+      if (c) soltarlas([c])
+    } else {
+      n.add(id)
+      if (c) tomarlas([c])
+    }
     setElegidas(n)
   }
   const elegirTodas = (lista: Comprobante[], si: boolean) => {
     const n = new Set(elegidas)
+    const tomar: Comprobante[] = []
     for (const c of lista) {
-      if (si && !atendidaPorOtra(c, usuario)) n.add(c.id)
-      else n.delete(c.id)
+      if (si && !atendidaPorOtra(c, usuario)) {
+        if (!n.has(c.id)) tomar.push(c)
+        n.add(c.id)
+      } else n.delete(c.id)
     }
+    if (si) tomarlas(tomar)
     setElegidas(n)
   }
+  // Mientras sigan tildadas, la reserva se renueva (vence a los 20 minutos)
+  const elegidasRef = useRef(elegidas)
+  elegidasRef.current = elegidas
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      const ids = elegidasRef.current
+      if (ids.size) tomarlas(comprobantes.filter((c) => ids.has(c.id)))
+    }, 8 * 60_000)
+    return () => window.clearInterval(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [comprobantes])
 
   const porDonde: Record<Via, string> = { mail: 'por mail', portal: 'por su plataforma', ambas: 'por mail y su plataforma' }
   function marcarPresentadas(a: Aseguradora | undefined, via: Via, lista: Comprobante[], plataforma?: Aseguradora) {
@@ -140,7 +166,8 @@ export default function Presentar() {
         completas.push(c)
         continue
       }
-      actualizarComprobante(c.id, { pasos, atendiendo: null })
+      // todavía falta el otro paso: sigue a nombre de quien la está presentando
+      actualizarComprobante(c.id, { pasos })
       registrarEvento(c.id, 'aviso', paso === 'mail' ? 'Mail enviado. Falta subirla a la plataforma.' : 'Subida a la plataforma. Falta mandar el mail.', false, true)
     }
     if (completas.length) marcarPresentadas(a, 'ambas', completas, plataforma)

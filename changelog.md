@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.35.25] - 2026-12-17
+- Compañías que van por mail o por plataforma según la orden: las facturas que llegaron a Presentar sin elegir aparecen como "falta elegir por dónde va", con los botones "Según la orden, va: Por mail | Por plataforma" (en lugar de los dos pasos). En el panel de la factura también se puede elegir o cambiar.
+
 ## [0.35.24] - 2026-12-17
 - El mismo PDF subido dos veces (mismo nombre) ya no aparece repetido ("Orden firmada · 1" y "· 2"): en Revisar se muestra una vez, y al descargar o mandar por mail va una sola vez. En la carga de varios archivos, si se elige o se suelta dos veces el mismo archivo, se sube una sola vez.
 

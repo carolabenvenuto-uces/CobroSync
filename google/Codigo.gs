@@ -969,7 +969,7 @@ function guardarAseguradoras(lista, completarExistentes, exacto) {
       if (completarExistentes) {
         ['razonSocial', 'cuit', 'email', 'emailReclamos', 'plazoPagoDias'].forEach(function (k) { if (a[k]) actual[k] = a[k]; });
         // Cómo presenta y cuánta tolerancia tiene: se cambian desde la pantalla Compañías (también vacíos)
-        ['canal', 'portalUrl', 'toleranciaReclamo', 'siniestrosPorMail', 'siniestrosPorPlataforma', 'otrasPlataformas', 'largoSiniestro', 'mailSiniestros', 'pesoMaximoMb'].forEach(function (k) { if (k in a) actual[k] = a[k] === null || a[k] === undefined ? '' : a[k]; });
+        ['canal', 'portalUrl', 'toleranciaReclamo', 'siniestrosPorMail', 'siniestrosPorPlataforma', 'otrasPlataformas', 'largoSiniestro', 'mailSiniestros', 'pesoMaximoMb', 'viaPorOrden'].forEach(function (k) { if (k in a) actual[k] = a[k] === null || a[k] === undefined ? '' : a[k]; });
         escribirFila_(hoja, HOJAS.aseguradoras, buscarFila_(hoja, a.id), actual);
       }
     });

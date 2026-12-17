@@ -37,7 +37,7 @@ export function pedidosAbiertos(comprobantes: Comprobante[], hoy: string): Pedid
   for (const c of comprobantes) {
     for (const p of c.pedidos ?? []) {
       if (p.cerrado) continue
-      lista.push({ c, pedido: p, automatico: false, estado: p.respuesta ? 'respondido' : 'esperando', dias: diffDias(p.fecha, hoy) })
+      lista.push({ c, pedido: p, automatico: false, estado: p.respuesta ? 'respondido' : 'esperando', dias: diffDias(p.reabierto || p.fecha, hoy) })
     }
     if (ncSinAviso(c)) {
       const pedido: Pedido = {

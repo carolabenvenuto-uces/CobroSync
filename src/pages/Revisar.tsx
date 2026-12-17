@@ -281,6 +281,10 @@ export default function Revisar() {
   function saltear() {
     if (!c) return
     setSalteadas((s) => [...s.filter((x) => x !== c.id), c.id])
+    // La que se mira queda fija: al saltear hay que pasar a la siguiente a mano (primero las no salteadas)
+    const otras = cola.filter((x) => x.id !== c.id)
+    const proxima = otras.find((x) => !salteadas.includes(x.id)) ?? otras[0]
+    if (proxima) setActual(proxima.id)
   }
 
   // Teclas (salvo mientras se elige un motivo o se escribe)

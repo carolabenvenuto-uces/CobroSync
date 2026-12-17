@@ -13,7 +13,7 @@ import { comprimirPdf } from '../lib/comprimirPdf'
 import { unirPdf } from '../lib/unirPdf'
 import { avisarSiniestroEnGoogle, bajarDocumentoDeGoogle, listarDocumentosDeGoogle, presentarPorMailEnGoogle } from '../services/google'
 import { armarMailPresentacion, armarMailSiniestro } from '../domain/mailPresentacion'
-import { NOMBRE_VIA, otrasPlataformas, plataformaDe, viaDe, type Via } from '../domain/canal'
+import { NOMBRE_VIA, otrasPlataformas, plataformaDe, seEligeLaVia, viaDe, type Via } from '../domain/canal'
 import { diffDias, sumarDias } from '../lib/fechas'
 import { enlacesDe, separarLista } from '../lib/listas'
 import { descargarExcel, fechaExcel } from '../lib/exportar'
@@ -120,6 +120,15 @@ export default function Presentar() {
     }
     elegirTodas(lista, false)
     setMensaje({ texto: `${lista.length} ${lista.length === 1 ? 'pasó' : 'pasaron'} a ${destino?.nombre ?? a?.nombre ?? 'la compañía'}: se presentan y se reclaman ahí.` })
+  }
+
+  function cambiarVia(lista: Comprobante[], v: 'mail' | 'portal') {
+    for (const c of lista) {
+      actualizarComprobante(c.id, { viaElegida: v })
+      registrarEvento(c.id, 'mensaje', `Según la orden, se presenta ${v === 'mail' ? 'por mail' : 'por la plataforma'}`, false, true)
+    }
+    elegirTodas(lista, false)
+    setMensaje({ texto: `${lista.length} ${lista.length === 1 ? 'pasó' : 'pasaron'} a "${v === 'mail' ? 'por mail' : 'por plataforma'}".` })
   }
 
   // Mail y plataforma: cada paso por separado; con los dos hechos, queda presentada (y se va de la lista)
@@ -425,6 +434,12 @@ export default function Presentar() {
                       const mas = [
                         ...(via !== 'mail' ? [{ texto: 'Siniestro no habilitado', onElegir: () => armarMails(a, via, elegidasAca, plataforma, 'siniestro') }] : []),
                         ...pasar.map((p) => ({ texto: `Pasar a ${p?.nombre ?? a?.nombre}`, onElegir: () => pasarA(a, elegidasAca, p) })),
+                        // Las que van por una u otra según la orden (La Caja): se cambia por dónde van
+                        ...(seEligeLaVia(plataforma ?? a)
+                          ? (['mail', 'portal'] as const)
+                              .filter((v) => v !== via)
+                              .map((v) => ({ texto: v === 'mail' ? 'Van por mail' : 'Van por plataforma', onElegir: () => cambiarVia(elegidasAca, v) }))
+                          : []),
                       ]
                       return mas.length ? <Desplegable disabled={!elegidasAca.length} clase={boton} etiqueta={<>Más</>} opciones={mas} /> : null
                     })()}

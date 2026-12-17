@@ -1,4 +1,4 @@
-import { otrasPlataformas } from '../domain/canal'
+import { otrasPlataformas, seEligeLaVia } from '../domain/canal'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, ChevronRight, ExternalLink, FileText } from 'lucide-react'
@@ -168,6 +168,7 @@ export default function Revisar() {
   const [pasando, setPasando] = useState<TipoDocumento | null>(null)
   // Compañías con otra plataforma (Allianz y Utrace): hay que elegir a cuál va, según la orden, antes de aprobar
   const [ordenElegida, setOrdenElegida] = useState(false)
+  const [viaElegidaAca, setViaElegidaAca] = useState(false)
 
   const enRevision = useMemo(
     () => (datos?.comprobantes ?? []).filter((c) => !c.pausa && calcularSemaforo(c, hoy).etapa === 'en_revision'),
@@ -233,14 +234,19 @@ export default function Revisar() {
     setEditando(false)
     setPasando(null)
     setOrdenElegida(false)
+    setViaElegidaAca(false)
   }, [c?.id])
 
   function siguiente(id: string) {
     setHechas((h) => [...h, id])
   }
-  const faltaPlataforma = !!c && c.tipo === 'FC' && !ordenElegida && otrasPlataformas(datos?.aseguradoras.find((a) => a.id === c.aseguradoraId), datos?.aseguradoras ?? []).length > 0
+  const companiaDeC = c ? datos?.aseguradoras.find((a) => a.id === c.aseguradoraId) : undefined
+  const faltaPlataforma = !!c && c.tipo === 'FC' && !ordenElegida && otrasPlataformas(companiaDeC, datos?.aseguradoras ?? []).length > 0
+  // La Caja (mail o CLAIMS según la orden): hay que elegir la vía antes de aprobar
+  const eligeVia = !!c && c.tipo === 'FC' && seEligeLaVia(companiaDeC)
+  const faltaVia = eligeVia && !viaElegidaAca
   function aprobarTodo() {
-    if (!c || !lista || !revisables.length || faltaPlataforma) return
+    if (!c || !lista || !revisables.length || faltaPlataforma || faltaVia) return
     const r = aprobar(c, revisables, hoy)
     actualizarComprobante(c.id, r.campos)
     registrarEvento(c.id, r.evento.tipo, r.evento.texto)
@@ -388,6 +394,35 @@ export default function Revisar() {
               {editando && <EditarDatos c={c} onListo={() => setEditando(false)} />}
               <div className="mt-3">
                 <PresentarEn c={c} alRevisar elegido={ordenElegida} onElegir={() => setOrdenElegida(true)} />
+                {eligeVia && (
+                  <div>
+                    <div className={`mb-1 text-[11px] font-semibold uppercase tracking-wide ${viaElegidaAca ? 'text-slate-500' : 'text-orange-700'}`}>Según la orden, se presenta</div>
+                    <div className="inline-flex gap-0.5 rounded-lg bg-slate-200/70 p-0.5 text-xs font-semibold" role="group" aria-label="Por dónde se presenta">
+                      {(
+                        [
+                          ['mail', 'Por mail'],
+                          ['portal', 'Por plataforma'],
+                        ] as const
+                      ).map(([v, t]) => {
+                        const marcado = viaElegidaAca && c.viaElegida === v
+                        return (
+                          <button
+                            key={v}
+                            type="button"
+                            aria-pressed={marcado}
+                            onClick={() => {
+                              setViaElegidaAca(true)
+                              if (c.viaElegida !== v) actualizarComprobante(c.id, { viaElegida: v })
+                            }}
+                            className={`rounded-md px-3 py-1 ${marcado ? 'bg-white text-noche shadow-sm' : 'text-slate-500 hover:text-noche'}`}
+                          >
+                            {t}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -445,8 +480,8 @@ export default function Revisar() {
               </div>
             ) : (
               <div className="space-y-2">
-                {faltaPlataforma && <p className="text-center text-xs font-semibold text-orange-700">Antes de aprobar, elegí a quién se presenta según la orden.</p>}
-                <button type="button" disabled={!lista || faltaPlataforma} onClick={aprobarTodo} className="flex w-full items-center justify-center gap-2 rounded-lg bg-esmeralda px-4 py-2.5 font-semibold text-white hover:bg-teal-600 disabled:opacity-50">
+                {(faltaPlataforma || faltaVia) && <p className="text-center text-xs font-semibold text-orange-700">Antes de aprobar, elegí {faltaVia && !faltaPlataforma ? 'por dónde' : 'a quién'} se presenta según la orden.</p>}
+                <button type="button" disabled={!lista || faltaPlataforma || faltaVia} onClick={aprobarTodo} className="flex w-full items-center justify-center gap-2 rounded-lg bg-esmeralda px-4 py-2.5 font-semibold text-white hover:bg-teal-600 disabled:opacity-50">
                   <Check className="h-4 w-4" /> {!lista ? 'Verificando…' : revisables.length > 1 ? 'Aprobar todo' : 'Aprobar'}
                 </button>
                 <div className="flex gap-2">

@@ -84,6 +84,8 @@ export interface Aseguradora {
   /** cómo se le presentan las facturas: por mail, en su plataforma o por las dos (si no se indica, mail) */
   canal?: 'mail' | 'portal' | 'ambas'
   /** si va por las dos: siniestros que van por mail según cómo empiezan (uno o varios, separados por coma) */
+  /** con "Mail y plataforma": va por una u otra según la orden (se elige en Revisar), no por las dos */
+  viaPorOrden?: boolean
   siniestrosPorMail?: string
   /** si va por las dos: siniestros que van por la plataforma según cómo empiezan */
   siniestrosPorPlataforma?: string
@@ -257,6 +259,8 @@ export interface Comprobante {
   refacturacion?: Refacturacion | null
   /** se presenta en otra plataforma de la compañía (por ejemplo, Allianz por Utrace); lo elige Cobranzas */
   presentarEn?: string | null
+  /** por dónde se presenta, elegido en Revisar mirando la orden (compañías con "según la orden") */
+  viaElegida?: 'mail' | 'portal' | null
   /** el pago en el banco que la cubre (Ingresos) y su fecha: pagada, falta recibir las retenciones */
   ingresoId?: string | null
   fechaPago?: string | null

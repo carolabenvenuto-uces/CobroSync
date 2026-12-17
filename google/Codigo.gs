@@ -28,7 +28,7 @@ var HOJAS = {
   sucursales: { nombre: 'Sucursales', columnas: ['nombre', 'puntosVenta', 'gerente', 'correoGerente'] },
   aseguradoras: {
     nombre: 'Aseguradoras',
-    columnas: ['id', 'nombre', 'razonSocial', 'cuit', 'email', 'emailReclamos', 'plazoPagoDias', 'recibeFce', 'canal', 'portalUrl', 'toleranciaReclamo', 'pausada', 'siniestrosPorMail', 'siniestrosPorPlataforma', 'usuarioPlataforma', 'clavePlataforma', 'otrasPlataformas', 'presentaSucursal', 'nombresBanco', 'largoSiniestro', 'mailSiniestros', 'pesoMaximoMb', 'nombreAcceso', 'otrosAccesos'],
+    columnas: ['id', 'nombre', 'razonSocial', 'cuit', 'email', 'emailReclamos', 'plazoPagoDias', 'recibeFce', 'canal', 'portalUrl', 'toleranciaReclamo', 'pausada', 'siniestrosPorMail', 'siniestrosPorPlataforma', 'usuarioPlataforma', 'clavePlataforma', 'otrasPlataformas', 'presentaSucursal', 'nombresBanco', 'largoSiniestro', 'mailSiniestros', 'pesoMaximoMb', 'nombreAcceso', 'otrosAccesos', 'viaPorOrden'],
   },
   comprobantes: {
     nombre: 'Comprobantes',
@@ -53,6 +53,8 @@ var HOJAS = {
       'pausa',
       // Las que van por mail y plataforma: qué paso ya se hizo (JSON: { mail, plataforma } con su fecha)
       'pasos',
+      // Compañías que van por mail o por plataforma según la orden (La Caja: mail o CLAIMS): la elegida en Revisar
+      'viaElegida',
     ],
   },
   lecturas: { nombre: 'Lecturas', columnas: ['email', 'ids', 'actualizado'] },

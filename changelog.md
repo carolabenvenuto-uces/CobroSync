@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.35.22] - 2026-12-17
+- Presentar: los enlaces de la compañía que son para consultar (nombre con "Retenciones", "Pagos", "Cobros" o "Consulta") no se muestran; queda solo la plataforma donde se presenta (CLAIMS, por ejemplo).
+
 ## [0.35.21] - 2026-12-17
 - Revisar: la factura que estás mirando queda fija. Antes, si entraba una más vieja para revisar (la sucursal subía PDF de otra), saltaba sola a esa. Si la que mirabas deja de estar para revisar (la tomó o la resolvió otra persona, o cambió), aparece un aviso que lo dice.
 

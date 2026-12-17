@@ -439,7 +439,7 @@ function FichaCompania({
           <div className="grid gap-4 md:grid-cols-3">
             {ver('enlaces') && (
               <div className="md:col-span-3">
-                <ListaEditable titulo="Enlaces" valor={a.portalUrl} tipo="enlace" ejemplo="https://portal.compania.com" ayuda="Con un nombre cada uno (Facturas, Retenciones)." onCambiar={(v) => onCambiar({ portalUrl: v })} />
+                <ListaEditable titulo="Enlaces" valor={a.portalUrl} tipo="enlace" ejemplo="https://portal.compania.com" ayuda="Con un nombre cada uno (CLAIMS, Facturas, Retenciones). Los de retenciones, pagos o consulta no se muestran en Presentar." onCambiar={(v) => onCambiar({ portalUrl: v })} />
               </div>
             )}
             {ver('acceso') && (

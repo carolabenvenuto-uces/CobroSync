@@ -387,6 +387,24 @@ function FichaCompania({
             ]}
             onElegir={(v) => onCambiar({ canal: v as Aseguradora['canal'] })}
           />
+          {(a.canal ?? 'mail') === 'ambas' && (
+            <div className="mt-3 text-xs font-semibold text-slate-600">
+              Cada factura va
+              <Opciones
+                valor={a.viaPorOrden ? 'orden' : 'dos'}
+                opciones={[
+                  ['dos', 'Por las dos (mail y plataforma)'],
+                  ['orden', 'Por una u otra, según la orden'],
+                ]}
+                onElegir={(v) => onCambiar({ viaPorOrden: v === 'orden' })}
+              />
+              <span className="mt-1 block font-normal text-slate-500">
+                {a.viaPorOrden
+                  ? 'En Revisar, mirando la orden, se elige si va por mail o por la plataforma; en Presentar llegan separadas.'
+                  : 'En Presentar se marcan los dos pasos: el mail y la subida a la plataforma.'}
+              </span>
+            </div>
+          )}
           <details className="mt-3 rounded-lg bg-fondo px-3 py-2" open={!!(a.siniestrosPorMail || a.siniestrosPorPlataforma || a.largoSiniestro)}>
             <summary className="cursor-pointer text-xs font-semibold text-slate-600">Separar por número de siniestro</summary>
             {(a.canal ?? 'mail') !== 'ambas' ? (

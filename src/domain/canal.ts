@@ -30,14 +30,19 @@ export function siniestroCorto(a: Pick<Aseguradora, 'largoSiniestro'> | undefine
  * Si la compañía recibe por las dos, se mira cómo empieza el siniestro; si no coincide con
  * ninguna regla, quedan las dos opciones.
  */
-export function viaDe(a: Aseguradora | undefined, c: Pick<Comprobante, 'siniestro'>): Via {
+export function viaDe(a: Aseguradora | undefined, c: Pick<Comprobante, 'siniestro'> & { viaElegida?: Comprobante['viaElegida'] }): Via {
   if (!a || !a.canal || a.canal === 'mail') return 'mail'
   if (a.canal === 'portal') return 'portal'
+  // Elegida en Revisar mirando la orden (La Caja: por mail o por CLAIMS)
+  if (a.viaPorOrden && c.viaElegida) return c.viaElegida
   const s = siniestroCorto(a, c.siniestro)
   if (empiezaCon(s, prefijos(a.siniestrosPorMail))) return 'mail'
   if (empiezaCon(s, prefijos(a.siniestrosPorPlataforma))) return 'portal'
   return 'ambas'
 }
+
+/** La compañía va por mail o por plataforma según la orden: en Revisar hay que elegir. */
+export const seEligeLaVia = (a: Aseguradora | undefined) => !!a && a.canal === 'ambas' && !!a.viaPorOrden
 
 export const NOMBRE_VIA: Record<Via, string> = { mail: 'Por mail', portal: 'Por su plataforma', ambas: 'Por mail y plataforma' }
 

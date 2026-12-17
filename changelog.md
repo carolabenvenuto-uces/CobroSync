@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.35.19] - 2026-12-17
+- Compañías con "Mail y plataforma": nueva opción "Cada factura va por una u otra, según la orden" (La Caja: mail o CLAIMS). En Revisar hay que elegir "Por mail" o "Por plataforma" antes de aprobar, y en Presentar llegan separadas, con un solo paso. Para las que ya están en Presentar: Más → "Van por mail" / "Van por plataforma".
+
 ## [0.35.18] - 2026-12-17
 - Compañías → Plataforma: varios usuarios y contraseñas por compañía, cada uno con su nombre (por ejemplo, "Facturas" para cargar y "Retenciones" para consultar). "+ Otro acceso", "Cambiar" y "Sacar" en cada uno. Los enlaces ocupan todo el ancho (el campo para agregar uno ya no queda apretado).
 

@@ -600,7 +600,11 @@ function obtenerCambios(desde) {
   // la misma comparación que el ingreso (también si la planilla guardó la marca como fecha)
   var lista = filasCambiadas_(hoja, String(desde));
   if (soloSuSucursal_(usuario)) lista = lista.filter(function (c) { return mismaSucursal_(c.sucursal, usuario.sucursal); });
-  return { comprobantes: lista, ahora: ahora };
+  // Los eliminados por error después de la última consulta: la pantalla los saca
+  var eliminados = leerJson_(PropertiesService.getScriptProperties().getProperty('eliminados'), [])
+    .filter(function (x) { return String(x.en) > String(desde); })
+    .map(function (x) { return x.id; });
+  return { comprobantes: lista, ahora: ahora, eliminados: eliminados };
 }
 
 /** Las notificaciones leídas se guardan en la cuenta: valen en cualquier computadora o celular. */
@@ -623,6 +627,90 @@ function leidasDe_(email) {
   if (!hoja) return [];
   var fila = buscarFila_(hoja, email);
   return fila ? JSON.parse(hoja.getRange(fila, 2).getValues()[0][0] || '[]') : [];
+}
+
+/**
+ * Por qué un comprobante NO se puede eliminar como "cargado por error": ya tiene movimiento en CobroSync.
+ * (la misma regla está en src/domain/eliminar.ts, para la pantalla)
+ */
+function conMovimiento_(c) {
+  if (c.fechaPresentacion) return 'ya está presentada';
+  if (c.estado === 'cobrada' || c.estado === 'anulada' || c.estado === 'presentada') return 'está ' + c.estado;
+  if ((c.documentos || []).some(function (d) { return d.url || d.archivo || (d.adjuntos || []).length; })) return 'tiene PDF subidos';
+  if ((c.pedidos || []).length || (c.reclamos || []).length || c.compromiso || c.pausa) return 'tiene pedidos, reclamos o está en pausa';
+  if (c.tipo === 'NC' && c.ncInformada === true) return 'está vinculada a una factura';
+  if ((c.eventos || []).some(function (e) { return e.autor !== 'Sistema'; })) return 'tiene movimientos en la conversación';
+  return null;
+}
+
+/**
+ * Comprobantes cargados por error desde Quiter (por ejemplo, de otra empresa que usa Quiter). Solo los que
+ * no tienen ningún movimiento.
+ * - En Comprobantes (la hoja de datos de CobroSync) se borra la fila: ahí el orden no importa, y una fila
+ *   vacía correría las cuentas de las funciones que recorren la hoja por posición.
+ * - En la pestaña Quiter de la planilla de control NO se borra: se VACÍA la fila, así no se corre nada de
+ *   los días que están debajo.
+ * Lo eliminado queda copiado en la pestaña "Eliminados", por si hay que recuperarlo. Solo Cobranzas.
+ */
+function eliminarCargadosPorError(ids, motivo) {
+  var usuario = usuarioActual_();
+  if (usuario.rol !== 'auditoria') throw new Error('Solo Cobranzas puede eliminar comprobantes.');
+  motivo = String(motivo || '').trim();
+  if (!motivo) throw new Error('Falta el motivo.');
+  ids = (ids || []).slice(0, 100);
+  if (!ids.length) throw new Error('No hay comprobantes elegidos.');
+  var resultado = conBloqueo_(function () {
+    var hoja = hoja_(HOJAS.comprobantes);
+    var aVaciar = ids.map(function (id) {
+      var f = buscarFila_(hoja, id);
+      if (!f) throw new Error('No se encontró uno de los comprobantes (¿ya se eliminó?).');
+      var c = leerFila_(hoja, f);
+      var porque = conMovimiento_(c);
+      if (porque) throw new Error(c.puntoVenta + '-' + c.numero + ' no se puede eliminar: ' + porque + '.');
+      return { fila: f, c: c };
+    });
+    var libro = SpreadsheetApp.getActive();
+    var registro = libro.getSheetByName('Eliminados') || libro.insertSheet('Eliminados');
+    if (registro.getLastRow() === 0) registro.appendRow(['Fecha', 'Quién', 'Motivo', 'Id', 'Referencia', 'Comprobante', 'Datos (para recuperarlo)']);
+    var ahora = ahora_();
+    aVaciar.forEach(function (x) {
+      registro.appendRow([ahora, usuario.nombre, motivo, x.c.id, String(x.c.ref || ''), x.c.tipo + ' ' + x.c.puntoVenta + '-' + x.c.numero, JSON.stringify(x.c)]);
+    });
+    // de abajo hacia arriba, para que no se corran las que faltan borrar
+    aVaciar.map(function (x) { return x.fila; }).sort(function (a, b) { return b - a; }).forEach(function (f) { hoja.deleteRow(f); });
+    // Para que las pantallas abiertas (de Melina, por ejemplo) también los saquen en la consulta de cada minuto
+    var props = PropertiesService.getScriptProperties();
+    var lista = leerJson_(props.getProperty('eliminados'), []);
+    aVaciar.forEach(function (x) { lista.push({ id: x.c.id, en: ahora }); });
+    props.setProperty('eliminados', JSON.stringify(lista.slice(-300)));
+    return aVaciar.map(function (x) { return x.c; });
+  });
+  // La foto del ingreso se rehace (si no, volverían a aparecer al entrar)
+  try { prepararIngreso(); } catch (e) { console.warn('Foto: ' + e); }
+  var cache = CacheService.getScriptCache();
+  resultado.forEach(function (c) { try { cache.remove(CACHE_INGRESO_ + ':suc-' + slugPlanilla_(c.sucursal)); } catch (e) { /* nada */ } });
+  // En la planilla de control: se vacían las filas de la pestaña Quiter con esas referencias
+  var planilla = { configurada: false, filas: [] };
+  var libroControl = planillaDeControl_();
+  if (libroControl) {
+    planilla.configurada = true;
+    try {
+      var quiter = libroControl.getSheetByName(config_('pestanaQuiter') || 'Quiter');
+      var refs = {};
+      resultado.forEach(function (c) { if (c.ref) refs[refTexto_(c.ref)] = true; });
+      if (quiter && quiter.getLastRow() > 0) {
+        quiter.getRange(1, 1, quiter.getLastRow(), 1).getValues().forEach(function (f, i) {
+          if (refs[refTexto_(f[0])]) {
+            quiter.getRange(i + 1, 1, 1, quiter.getLastColumn()).clearContent();
+            planilla.filas.push(i + 1);
+          }
+        });
+      }
+    } catch (e) {
+      planilla.error = explicarErrorPlanilla_(e);
+    }
+  }
+  return { eliminados: resultado.map(function (c) { return c.id; }), planilla: planilla };
 }
 
 /** Agrega facturas nuevas (por ejemplo, desde la exportación del ERP). Solo Cobranzas. */

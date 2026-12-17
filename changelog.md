@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.35.28] - 2026-12-17
+- Presentar: tildar una factura la reserva en el servidor en el momento. Si otra persona la tildó un instante antes, no se le da a la segunda: se destilda sola y se avisa quién la está presentando (antes se enteraba recién con la consulta de cada minuto).
+
 ## [0.35.27] - 2026-12-17
 - Presentar: la factura queda a tu nombre apenas la tildás (antes, recién al descargar o mandar el mail), y la otra persona la ve en gris con "La está presentando …". Al destildarla se libera; mientras sigue tildada, se renueva. Después de marcar solo el mail (mail y plataforma) sigue a tu nombre hasta marcar la plataforma.
 

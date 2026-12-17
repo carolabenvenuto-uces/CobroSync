@@ -407,6 +407,14 @@ export function renombrarPorSiniestroEnGoogle(id: string, viejo: string, nuevo: 
   return llamar<{ url: string; archivo: string }[]>('renombrarPorSiniestro', id, viejo, nuevo)
 }
 
+export function tomarFacturasEnGoogle(
+  ids: string[],
+  minutos: number,
+  soltar: string[] = [],
+): Promise<{ tomadas: Record<string, { por: string; hasta: string }>; deOtra: Record<string, { por: string; hasta: string }> }> {
+  return llamar('tomarFacturas', ids, minutos, soltar)
+}
+
 export function tomarFacturaEnGoogle(id: string, minutos: number): Promise<{ tomada: boolean; por?: string; atendiendo?: { por: string; hasta: string } }> {
   return llamar('tomarFactura', id, minutos)
 }

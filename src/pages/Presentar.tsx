@@ -28,7 +28,7 @@ import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
  * documentación la compañía pidió reenviar.
  */
 export default function Presentar() {
-  const { datos, hoy, usuario, fuente, abrirLegajo, actualizarComprobante, registrarEvento, reservarFacturas } = useApp()
+  const { datos, hoy, usuario, fuente, abrirLegajo, actualizarComprobante, registrarEvento, reservarFacturas, consultaRapida } = useApp()
   const comprobantes = useComprobantes()
   const { aseguradoras } = datos!
   const compania = (id: string) => aseguradoras.find((a) => a.id === id)
@@ -76,10 +76,14 @@ export default function Presentar() {
 
   // La reserva se hace en el servidor en el momento: si otra persona tildó la misma un instante antes,
   // a esta no se le da y se destilda sola (antes se enteraba recién en la consulta del minuto)
+  // Las que se están reservando (hasta que el servidor contesta no se puede descargar, mandar ni marcar)
+  const [reservando, setReservando] = useState<Set<string>>(new Set())
   const tomarlas = (lista: Comprobante[]) => {
     const ids = lista.filter((c) => !atendidaPorOtra(c, usuario)).map((c) => c.id)
     if (!ids.length) return
+    setReservando((r) => new Set([...r, ...ids]))
     reservarFacturas(ids)
+      .finally(() => setReservando((r) => new Set([...r].filter((x) => !ids.includes(x)))))
       .then((deOtra) => {
         const quitar = Object.keys(deOtra)
         if (!quitar.length) return
@@ -91,9 +95,12 @@ export default function Presentar() {
         setMensaje({ texto: `${nombres.join(', ')} ya ${quitar.length === 1 ? 'la está' : 'las está'} presentando ${[...new Set(Object.values(deOtra))].join(', ')}: se ${quitar.length === 1 ? 'destildó' : 'destildaron'}.`, error: true })
       })
       .catch(() => {
-        /* sin conexión: se reintenta en la renovación */
+        // No se pudo confirmar: se destildan, para no presentar algo que puede tener la otra persona
+        setElegidas((e) => new Set([...e].filter((id) => !ids.includes(id))))
+        setMensaje({ texto: 'No se pudo confirmar que estén libres (CobroSync ocupado): se destildaron. Probá de nuevo en unos segundos.', error: true })
       })
   }
+
   const elegidasDe = (lista: Comprobante[]) => lista.filter((c) => elegidas.has(c.id))
   // Al tildar una factura queda a tu nombre (la otra persona la ve en gris, "la tiene …"); al destildarla
   // se libera. Antes se reservaba recién al descargar o mandar el mail, y dos personas podían elegir la misma.
@@ -345,6 +352,12 @@ export default function Presentar() {
     window.addEventListener('keydown', alTeclear)
     return () => window.removeEventListener('keydown', alTeclear)
   }, [abierta, mails])
+  // Con una compañía abierta, los cambios de la otra persona se consultan cada 10 segundos
+  useEffect(() => {
+    if (!abierta) return
+    consultaRapida(true)
+    return () => consultaRapida(false)
+  }, [abierta, consultaRapida])
 
   return (
     <>
@@ -420,7 +433,8 @@ export default function Presentar() {
       {grupo &&
         (() => {
           const { a, id, via, dividida, lista, plataforma } = grupo
-          const elegidasAca = elegidasDe(lista)
+          // las que todavía se están reservando no cuentan: no se puede hacer nada con ellas hasta que el servidor confirme
+          const elegidasAca = elegidasDe(lista).filter((c) => !reservando.has(c.id))
           const disponibles = lista.filter((c) => !atendidaPorOtra(c, usuario))
           const todas = disponibles.length > 0 && disponibles.every((c) => elegidas.has(c.id))
           return (
@@ -583,6 +597,7 @@ export default function Presentar() {
                                   <span className="ml-1.5 rounded bg-orange-500/10 px-1 text-[11px] font-semibold text-orange-800">Subida · falta el mail</span>
                                 )}
                                 {otra && <span className="ml-1.5 rounded bg-sky-500/10 px-1 text-[11px] font-semibold text-sky-800">La está presentando {otra}</span>}
+                                {reservando.has(c.id) && <span className="ml-1.5 text-[11px] text-slate-500">Reservando…</span>}
                                 {/* en el celular, la sucursal va debajo del número */}
                                 <span className="block text-xs font-normal text-slate-500 sm:hidden">
                                   {c.sucursal} · {diffDias(c.fecha, hoy)} días

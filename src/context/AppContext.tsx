@@ -263,6 +263,8 @@ interface EstadoApp {
   tomarParaRevisar: (id: string) => Promise<{ tomada: boolean; por?: string }>
   /** Presentar: reserva (y suelta) facturas en el servidor; devuelve las que ya tenía otra persona */
   reservarFacturas: (ids: string[], soltar?: string[]) => Promise<Record<string, string>>
+  /** una pantalla pide consultar los cambios cada 10 segundos mientras está abierta */
+  consultaRapida: (activar: boolean) => void
   /** Cobranzas corrige el siniestro y la patente (si cambia el siniestro, también el nombre de los PDF) */
   corregirDatos: (id: string, siniestro: string, patente: string) => Promise<void>
   /** Cobranzas pasa un documento a la factura que corresponde (también en el Drive) */
@@ -665,6 +667,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setDatos((d) => (d && d.comprobantes.some((c) => fuera.has(c.id)) ? { ...d, comprobantes: d.comprobantes.filter((c) => !fuera.has(c.id)) } : d))
   }, [])
 
+  // Pantallas que piden consultar seguido (cada 10 segundos en lugar de cada minuto)
+  const rapida = useRef(0)
+  const consultaRapida = useCallback((activar: boolean) => {
+    rapida.current = Math.max(0, rapida.current + (activar ? 1 : -1))
+  }, [])
+
   // Con Google: cada minuto (y al volver a la pestaña) se traen los cambios de los demás
   useEffect(() => {
     if (!usuarioGoogle) return
@@ -684,10 +692,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
           // sin conexión por un momento: se vuelve a intentar en la próxima consulta
         })
     }
+    // Cada 10 segundos se fija: consulta si pasó un minuto, o enseguida si hay una pantalla que lo pide
+    // (Presentar con una compañía abierta: así se ve antes lo que tildó la otra persona)
+    let ultima = Date.now()
     const intervalo = setInterval(() => {
+      if (!rapida.current && Date.now() - ultima < 60_000) return
+      ultima = Date.now()
       consultar()
       if (cola.current.length && !enviando.current) enviarCambios()
-    }, 60_000)
+    }, 10_000)
     // Aviso si se cierra la página con cambios sin guardar
     const alSalir = (e: BeforeUnloadEvent) => {
       if (cola.current.length || enviando.current) e.preventDefault()
@@ -1009,6 +1022,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       corregirDatos,
       tomarParaRevisar,
       reservarFacturas,
+      consultaRapida,
       actualizarAseguradoras,
       cambiarAseguradora,
       guardarAjustes,
@@ -1060,6 +1074,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       corregirDatos,
       tomarParaRevisar,
       reservarFacturas,
+      consultaRapida,
       actualizarAseguradoras,
       cambiarAseguradora,
       guardarAjustes,

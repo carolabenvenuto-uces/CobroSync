@@ -389,7 +389,7 @@ export default function Presentar() {
                   <div className="min-w-0 flex-1">
                     <h2 id="titulo-compania" className="font-extrabold">
                       {a?.nombre ?? id}
-                      {dividida && ` · ${NOMBRE_VIA[via].toLowerCase()}`}
+                      {dividida && ` · ${via === 'ambas' && seEligeLaVia(plataforma ?? a) ? 'falta elegir por dónde va' : NOMBRE_VIA[via].toLowerCase()}`}
                       {plataforma && ` · ${plataforma.nombre}`} · {lista.length} {lista.length === 1 ? 'factura' : 'facturas'}
                     </h2>
                     {(plataforma ?? a) ? <ContactosCompania a={(plataforma ?? a)!} via={via} /> : null}
@@ -445,7 +445,23 @@ export default function Presentar() {
                     })()}
                     <span className="mx-1 hidden h-6 w-px bg-slate-200 sm:block" aria-hidden="true" />
                     <input type="date" value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value || hoy)} className={claseSelect} aria-label="Fecha de presentación" />
-                    {via === 'ambas' ? (
+                    {via === 'ambas' && seEligeLaVia(plataforma ?? a) ? (
+                      // Va por una u otra según la orden, y todavía no se eligió: primero hay que elegir
+                      <div className="inline-flex items-center overflow-hidden rounded-lg border border-orange-300 bg-orange-50 text-sm font-semibold text-orange-900" role="group" aria-label="Por dónde va">
+                        <span className="px-2.5 text-xs">Según la orden, va:</span>
+                        {(['mail', 'portal'] as const).map((v) => (
+                          <button
+                            key={v}
+                            type="button"
+                            disabled={!elegidasAca.length}
+                            onClick={() => cambiarVia(elegidasAca, v)}
+                            className="inline-flex items-center gap-1.5 border-l border-orange-200 px-3 py-1.5 hover:bg-orange-100 disabled:opacity-50"
+                          >
+                            {v === 'mail' ? <Mail className="h-4 w-4" /> : <MonitorUp className="h-4 w-4" />} {v === 'mail' ? 'Por mail' : 'Por plataforma'}
+                          </button>
+                        ))}
+                      </div>
+                    ) : via === 'ambas' ? (
                       <div className="inline-flex items-center overflow-hidden rounded-lg bg-marca text-sm font-semibold text-white" role="group" aria-label="Marcar como hecho">
                         <span className="px-2.5 text-xs font-semibold text-white/80">Marcar:</span>
                         <button

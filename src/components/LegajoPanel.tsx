@@ -29,7 +29,7 @@ import { PedidosLegajo } from './PedidosLegajo'
 import { ProblemaLegajo } from './ProblemaLegajo'
 import { PresentarEn } from './PresentarEn'
 import { PresentaLaSucursal } from './PresentaLaSucursal'
-import { destinoDe } from '../domain/canal'
+import { destinoDe, seEligeLaVia } from '../domain/canal'
 import { ElegirMotivo, motivoListo } from './ElegirMotivo'
 import { aprobar as aprobarDocumentos, loSubioQuienRevisa, observar as observarDocumento, paraRevisar as paraRevisarDe } from '../domain/revision'
 import { SacarFoto } from './SacarFoto'
@@ -96,6 +96,43 @@ function iconoDeEvento(e: Evento): ReactNode {
     if (/^Se presenta y se reclama a|por error: vuelve a Presentar/i.test(t)) return <ArrowLeftRight className="h-4 w-4 text-marca" />
   }
   return ICONO_EVENTO[e.tipo]
+}
+
+/** Compañías que van por mail o por plataforma según la orden (La Caja, Galicia con CLAIMS): Cobranzas elige. */
+function ViaDeLaFactura({ c }: { c: Comprobante }) {
+  const { datos, rol, actualizarComprobante, registrarEvento } = useApp()
+  const a = datos?.aseguradoras.find((x) => x.id === c.aseguradoraId)
+  if (rol !== 'auditoria' || c.tipo !== 'FC' || !seEligeLaVia(a)) return null
+  const elegir = (v: 'mail' | 'portal') => {
+    if (c.viaElegida === v) return
+    actualizarComprobante(c.id, { viaElegida: v })
+    registrarEvento(c.id, 'mensaje', `Según la orden, se presenta ${v === 'mail' ? 'por mail' : 'por la plataforma'}`, false, true)
+  }
+  return (
+    <div>
+      <div className={`mb-1 text-[11px] font-semibold uppercase tracking-wide ${c.viaElegida ? 'text-slate-500' : 'text-orange-700'}`}>
+        Según la orden, se presenta{c.viaElegida ? '' : ' (sin elegir)'}
+      </div>
+      <div className="inline-flex gap-0.5 rounded-lg bg-slate-200/70 p-0.5 text-xs font-semibold" role="group" aria-label="Por dónde se presenta">
+        {(
+          [
+            ['mail', 'Por mail'],
+            ['portal', 'Por plataforma'],
+          ] as const
+        ).map(([v, t]) => (
+          <button
+            key={v}
+            type="button"
+            aria-pressed={c.viaElegida === v}
+            onClick={() => elegir(v)}
+            className={`rounded-md px-3 py-1 ${c.viaElegida === v ? 'bg-white text-noche shadow-sm' : 'text-slate-500 hover:text-noche'}`}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
 }
 
 const ESTILO_DOC: Record<Documento['estado'], string> = {
@@ -565,6 +602,7 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
             <Dato titulo={c.tipo === 'NC' ? 'Emitida' : 'Factura emitida'} valor={formatoFecha(c.fecha)} />
           </dl>
           <PresentarEn c={c} />
+          <ViaDeLaFactura c={c} />
 
           {/* Qué pasa con la factura (en una NC lo dice el recuadro de la nota de crédito) */}
           {c.tipo !== 'NC' && <section className="rounded-lg bg-fondo p-3">

@@ -581,6 +581,15 @@ prueba('presentar por mail: un mail por factura con sus PDF (sin repetir) y qued
   esperar(ahora.estado === 'presentada' && ahora.fechaPresentacion === '2026-12-03' && !!ahora.vencimiento, `${ahora.estado} ${ahora.fechaPresentacion}`)
   esperar(ahora.eventos.at(-1).texto.includes('por mail, desde CobroSync'), ahora.eventos.at(-1).texto)
 })
+prueba('varios accesos por compañía (facturas y retenciones): solo los ve Cobranzas', () => {
+  como('auditoria@svaauto.com.ar')
+  const a = gs('obtenerDatos').datos.aseguradoras[0]
+  const r = gs('guardarAccesos', a.id, [{ nombre: 'Facturas', usuario: 'u1', clave: 'c1' }, { nombre: 'Retenciones', usuario: 'u2', clave: 'c2' }, { nombre: 'vacío', usuario: '', clave: '' }])
+  esperar(r.usuarioPlataforma === 'u1' && r.nombreAcceso === 'Facturas' && JSON.parse(r.otrosAccesos).length === 1, JSON.stringify(r))
+  const visto = gs('obtenerDatos').datos.aseguradoras.find((x) => x.id === a.id)
+  esperar(JSON.parse(visto.otrosAccesos)[0].usuario === 'u2', 'no lo guardó')
+})
+
 prueba('eliminar cargados por error: vacía la fila, guarda la copia y no toca los que tienen movimiento', () => {
   como('auditoria@svaauto.com.ar')
   const nuevo = { id: 'ref-999001', ref: '999001', tipo: 'FC', fecha: '2026-12-14', sucursal: 'Rocamora', puntoVenta: 16, numero: 1, aseguradoraId: 'x', siniestro: '', patente: '', total: 100, fechaDrive: null, subidoPor: null, fechaPresentacion: null, vencimiento: null, fechaCobro: null, estado: 'pendiente_drive', ncReferencia: null, ncInformada: null, compromiso: null, reclamos: [], observaciones: '', documentos: [], eventos: [{ fecha: '2026-12-14', autor: 'Sistema', area: 'sistema', tipo: 'aviso', texto: 'Factura cargada desde Quiter' }] }

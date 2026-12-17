@@ -28,7 +28,7 @@ var HOJAS = {
   sucursales: { nombre: 'Sucursales', columnas: ['nombre', 'puntosVenta', 'gerente', 'correoGerente'] },
   aseguradoras: {
     nombre: 'Aseguradoras',
-    columnas: ['id', 'nombre', 'razonSocial', 'cuit', 'email', 'emailReclamos', 'plazoPagoDias', 'recibeFce', 'canal', 'portalUrl', 'toleranciaReclamo', 'pausada', 'siniestrosPorMail', 'siniestrosPorPlataforma', 'usuarioPlataforma', 'clavePlataforma', 'otrasPlataformas', 'presentaSucursal', 'nombresBanco', 'largoSiniestro', 'mailSiniestros', 'pesoMaximoMb'],
+    columnas: ['id', 'nombre', 'razonSocial', 'cuit', 'email', 'emailReclamos', 'plazoPagoDias', 'recibeFce', 'canal', 'portalUrl', 'toleranciaReclamo', 'pausada', 'siniestrosPorMail', 'siniestrosPorPlataforma', 'usuarioPlataforma', 'clavePlataforma', 'otrasPlataformas', 'presentaSucursal', 'nombresBanco', 'largoSiniestro', 'mailSiniestros', 'pesoMaximoMb', 'nombreAcceso', 'otrosAccesos'],
   },
   comprobantes: {
     nombre: 'Comprobantes',
@@ -284,7 +284,7 @@ var TIEMPOS_ = {};
 function aseguradorasPara_(usuario) {
   var lista = leerHoja_(HOJAS.aseguradoras);
   if (usuario.rol === 'auditoria') return lista;
-  return lista.map(function (a) { delete a.usuarioPlataforma; delete a.clavePlataforma; return a; });
+  return lista.map(function (a) { delete a.usuarioPlataforma; delete a.clavePlataforma; delete a.otrosAccesos; return a; });
 }
 
 /**
@@ -304,6 +304,33 @@ function guardarAccesoPlataforma(id, usuarioPlataforma, clavePlataforma) {
     a.clavePlataforma = String(clavePlataforma || '');
     escribirFila_(hoja, HOJAS.aseguradoras, fila, a);
     return { usuarioPlataforma: a.usuarioPlataforma, clavePlataforma: a.clavePlataforma };
+  });
+}
+
+/**
+ * Varios accesos de una compañía (por ejemplo, uno para cargar las facturas y otro para consultar las
+ * retenciones), cada uno con su nombre. El primero queda en usuarioPlataforma/clavePlataforma (como
+ * antes); los demás, en otrosAccesos (JSON). Solo Cobranzas.
+ */
+function guardarAccesos(id, lista) {
+  var usuario = usuarioActual_();
+  if (usuario.rol !== 'auditoria') throw new Error('Solo Cobranzas puede cargar el acceso a la plataforma.');
+  var limpios = (lista || []).slice(0, 10).map(function (x) {
+    return { nombre: String(x.nombre || '').trim().slice(0, 40), usuario: String(x.usuario || '').trim(), clave: String(x.clave || '') };
+  }).filter(function (x) { return x.usuario || x.clave; });
+  return conBloqueo_(function () {
+    var hoja = hoja_(HOJAS.aseguradoras);
+    agregarColumnasNuevas_(hoja, HOJAS.aseguradoras);
+    var fila = buscarFila_(hoja, id);
+    if (!fila) throw new Error('No encuentro la compañía.');
+    var a = filaAObjeto_(HOJAS.aseguradoras, hoja.getRange(fila, 1, 1, HOJAS.aseguradoras.columnas.length).getValues()[0]);
+    var primero = limpios[0] || { nombre: '', usuario: '', clave: '' };
+    a.usuarioPlataforma = primero.usuario;
+    a.clavePlataforma = primero.clave;
+    a.nombreAcceso = primero.nombre;
+    a.otrosAccesos = limpios.length > 1 ? JSON.stringify(limpios.slice(1)) : '';
+    escribirFila_(hoja, HOJAS.aseguradoras, fila, a);
+    return { usuarioPlataforma: a.usuarioPlataforma, clavePlataforma: a.clavePlataforma, nombreAcceso: a.nombreAcceso, otrosAccesos: a.otrosAccesos };
   });
 }
 

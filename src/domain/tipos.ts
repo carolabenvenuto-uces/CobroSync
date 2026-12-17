@@ -96,6 +96,10 @@ export interface Aseguradora {
   /** cuenta que comparte el sector para entrar a la plataforma (solo le llega a Cobranzas) */
   usuarioPlataforma?: string
   clavePlataforma?: string
+  /** el nombre del acceso principal (por ejemplo, "Facturas") */
+  nombreAcceso?: string
+  /** otros accesos de la compañía (por ejemplo, "Retenciones"), en JSON: [{ nombre, usuario, clave }] */
+  otrosAccesos?: string
   /** enlaces a la plataforma de la compañía (uno o varios, separados por coma) */
   portalUrl?: string
   /** días después del vencimiento antes de reclamar (compañías que suelen pagar; si no se indica, 0) */

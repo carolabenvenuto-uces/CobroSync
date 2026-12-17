@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.35.18] - 2026-12-17
+- Compañías → Plataforma: varios usuarios y contraseñas por compañía, cada uno con su nombre (por ejemplo, "Facturas" para cargar y "Retenciones" para consultar). "+ Otro acceso", "Cambiar" y "Sacar" en cada uno. Los enlaces ocupan todo el ancho (el campo para agregar uno ya no queda apretado).
+
 ## [0.35.17] - 2026-12-17
 - Si CobroSync está guardando otra cosa (por ejemplo, la actualización de cada hora), el aviso lo dice en palabras y que no se hizo ningún cambio, en lugar del error de Google. Eliminar cargados por error espera hasta 90 segundos.
 

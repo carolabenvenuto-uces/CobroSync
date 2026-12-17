@@ -93,5 +93,9 @@ describe('un pedido a la sucursal frena la presentación', () => {
     const resp = calcularSemaforo(lista({ pedidos: [{ ...pedido, respuesta: { fecha: CORTE, autor: 'S', texto: 'ok' } }] }), CORTE)
     expect([resp.etapa, resp.responsable]).toEqual(['en_revision', 'auditoria'])
     expect(calcularSemaforo(lista({ pedidos: [{ ...pedido, cerrado: { fecha: CORTE, autor: 'A' } }] }), CORTE).etapa).toBe('pres_pendiente')
+    // Cobranzas le vuelve a pedir: otra vez le toca a la sucursal, y los días se cuentan desde ahí
+    const reabierto = { ...pedido, respuesta: null, reabierto: '2026-10-29', conversacion: [{ fecha: CORTE, autor: 'S', de: 'sucursal' as const, texto: 'ok' }] }
+    expect(calcularSemaforo(lista({ pedidos: [reabierto] }), CORTE).responsable).toBe('sucursal')
+    expect(pedidosAbiertos([lista({ pedidos: [reabierto] })], CORTE)[0].dias).toBe(2)
   })
 })

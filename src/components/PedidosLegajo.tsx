@@ -43,6 +43,26 @@ export function PedidosLegajo({ c }: { c: Comprobante }) {
     registrarEvento(c.id, 'mensaje', `Respuesta al pedido "${NOMBRE_PEDIDO[p.tipo].toLowerCase()}": ${texto}`)
     setRespuestas({ ...respuestas, [p.id]: '' })
   }
+  // La respuesta no alcanzó: Cobranzas contesta y el pedido vuelve a la sucursal (le toca a ella otra vez)
+  function volverAPedir(p: Pedido) {
+    const texto = (respuestas[p.id] ?? '').trim()
+    if (!texto || !p.respuesta) return
+    const yo = usuario || 'Cobranzas'
+    guardar(
+      pedidos.map((x) =>
+        x.id === p.id
+          ? {
+              ...x,
+              conversacion: [...(x.conversacion ?? []), { ...p.respuesta!, de: 'sucursal' as const }, { fecha: hoy, autor: yo, de: 'cobranzas' as const, texto }],
+              respuesta: null,
+              reabierto: hoy,
+            }
+          : x,
+      ),
+    )
+    registrarEvento(c.id, 'mensaje', `Pedido "${NOMBRE_PEDIDO[p.tipo].toLowerCase()}": vuelve a la sucursal. ${texto}`)
+    setRespuestas({ ...respuestas, [p.id]: '' })
+  }
   function cerrar(p: Pedido) {
     guardar(pedidos.map((x) => (x.id === p.id ? { ...x, cerrado: { fecha: hoy, autor: usuario || 'Cobranzas' } } : x)))
     registrarEvento(c.id, 'mensaje', `Pedido resuelto: ${NOMBRE_PEDIDO[p.tipo].toLowerCase()}`)
@@ -77,11 +97,20 @@ export function PedidosLegajo({ c }: { c: Comprobante }) {
               <strong>{NOMBRE_PEDIDO[p.tipo]}</strong>
               <span className="text-xs text-slate-500">
                 {formatoFecha(p.fecha)} · {p.autor}
-                {!p.cerrado && !p.respuesta && ` · hace ${diffDias(p.fecha, hoy)} ${diffDias(p.fecha, hoy) === 1 ? 'día' : 'días'}`}
+                {!p.cerrado && !p.respuesta && ` · hace ${diffDias(p.reabierto || p.fecha, hoy)} ${diffDias(p.reabierto || p.fecha, hoy) === 1 ? 'día' : 'días'}`}
+                {!p.cerrado && !p.respuesta && p.reabierto && ' · se lo volvieron a pedir'}
                 {p.cerrado && ' · resuelto'}
               </span>
             </div>
             <p className="mt-0.5 text-slate-700">{p.detalle}</p>
+            {(p.conversacion ?? []).map((m, i) => (
+              <p key={i} className={`mt-1.5 flex items-start gap-1.5 rounded px-2 py-1 text-xs text-slate-700 ${m.de === 'sucursal' ? 'bg-fondo' : 'bg-violet-50'}`}>
+                <MessageSquareReply className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${m.de === 'sucursal' ? 'text-marca' : 'text-violet-700'}`} />
+                <span>
+                  <strong>{m.autor}</strong> ({formatoFecha(m.fecha)}): {m.texto}
+                </span>
+              </p>
+            ))}
             {p.respuesta && (
               <p className="mt-1.5 flex items-start gap-1.5 rounded bg-fondo px-2 py-1 text-xs text-slate-700">
                 <MessageSquareReply className="mt-0.5 h-3.5 w-3.5 shrink-0 text-marca" />
@@ -100,6 +129,25 @@ export function PedidosLegajo({ c }: { c: Comprobante }) {
                 />
                 <button type="button" onClick={() => responder(p)} disabled={!(respuestas[p.id] ?? '').trim()} className="rounded-lg bg-marca px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
                   Responder
+                </button>
+              </div>
+            )}
+            {rol === 'auditoria' && !p.cerrado && p.respuesta && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                <input
+                  value={respuestas[p.id] ?? ''}
+                  onChange={(e) => setRespuestas({ ...respuestas, [p.id]: e.target.value })}
+                  placeholder="Si no se resolvió: qué falta"
+                  className={`${claseSelect} min-w-0 flex-1`}
+                />
+                <button
+                  type="button"
+                  onClick={() => volverAPedir(p)}
+                  disabled={!(respuestas[p.id] ?? '').trim()}
+                  title="Le contesta a la sucursal y el pedido vuelve a ella"
+                  className="rounded-lg bg-marca px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  Volver a pedirle
                 </button>
               </div>
             )}

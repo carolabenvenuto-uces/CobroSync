@@ -203,6 +203,10 @@ export interface Pedido {
   respuesta?: { fecha: string; autor: string; texto: string } | null
   /** Cobranzas lo dio por resuelto */
   cerrado?: { fecha: string; autor: string } | null
+  /** las idas y vueltas anteriores, cuando Cobranzas le volvió a pedir a la sucursal */
+  conversacion?: { fecha: string; autor: string; de: 'cobranzas' | 'sucursal'; texto: string }[]
+  /** cuándo Cobranzas se lo volvió a pedir (los días de espera se cuentan desde ahí) */
+  reabierto?: string | null
 }
 
 export interface Compromiso {

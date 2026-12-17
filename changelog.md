@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.35.14] - 2026-12-17
+- Control diario → "Eliminar cargados por error": se pegan los números de los comprobantes que entraron por error con el Excel de Quiter (por ejemplo, de otra empresa) y se eliminan los que no tienen movimiento. Quedan copiados en la pestaña "Eliminados"; en la pestaña Quiter de la planilla de control sus filas se vacían (no se borran, así no se corren los días de abajo). Las pantallas abiertas de los demás los sacan en la consulta de cada minuto.
+
 ## [0.35.13] - 2026-12-17
 - Enviar reclamo: "Facturas del reclamo" lista las elegidas y se puede sacar cualquiera sin cerrar la ventana (los PDF ya soltados se mantienen). "Volver a poner las que saqué" las devuelve.
 

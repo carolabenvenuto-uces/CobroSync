@@ -16,6 +16,7 @@ import { diffDias } from '../lib/fechas'
 import { descargarExcel, fechaExcel } from '../lib/exportar'
 import { formatoComprobante, formatoFecha, formatoPesos, MESES } from '../lib/formato'
 import { filasDeDatosErp, importarErp } from '../services/erp'
+import { EliminarCargados } from '../components/EliminarCargados'
 import { agregarAQuiterEnGoogle, conectadoAGoogle } from '../services/google'
 import { leerArchivo } from '../services/planilla'
 
@@ -89,6 +90,7 @@ export default function ControlDiario() {
   // Arranca sin filtros (todas las facturas), salvo que venga uno desde un aviso o un enlace
   const filtrosIniciales = Object.fromEntries([...params.entries()].filter(([k]) => k !== 'grupo'))
 
+  const [eliminar, setEliminar] = useState(false)
   async function cargarErp(archivo: File | undefined) {
     if (!archivo) return
     setMensajeErp({ texto: `Leyendo ${archivo.name}…` })
@@ -314,8 +316,17 @@ export default function ControlDiario() {
           >
             <FileSpreadsheet className="h-4 w-4" /> Cargar Excel de Quiter
           </button>
+          <button
+            type="button"
+            onClick={() => setEliminar(true)}
+            className="text-xs font-semibold text-slate-500 hover:text-red-700 hover:underline"
+            title="Para comprobantes que entraron por error (por ejemplo, de otra empresa que usa Quiter)"
+          >
+            Eliminar cargados por error
+          </button>
         </div>
       )}
+      {eliminar && <EliminarCargados onCerrar={() => setEliminar(false)} />}
 
       {mensajeErp && (
         <div

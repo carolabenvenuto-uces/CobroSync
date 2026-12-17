@@ -40,6 +40,9 @@ function crearHoja(nombre) {
       },
       setNumberFormat: () => {},
       setFontWeight: () => {},
+      clearContent: () => {
+        for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) if (filas[r - 1 + i]) filas[r - 1 + i][c - 1 + j] = ''
+      },
       setNotes: (ns) => ns.forEach((f, i) => f.forEach((n, j) => (notas[`${r + i},${c + j}`] = n))),
       getFormulas: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => formulas[`${r + i},${c + j}`] ?? '')),
       setValue: (v) => {
@@ -52,6 +55,7 @@ function crearHoja(nombre) {
     notas,
     getLastColumn: () => Math.max(0, ...filas.map((f) => f.length)),
     clearContents: () => (filas.length = 0),
+    deleteRow: (f) => filas.splice(f - 1, 1),
   }
   return hoja
 }
@@ -64,6 +68,7 @@ const cacheScript = {
     cacheMemoria.set(k, v)
   }),
   put: (k, v) => cacheMemoria.set(k, String(v)),
+  remove: (k) => cacheMemoria.delete(k),
 }
 const hojas = {}
 const hojasControl = { Diario: crearHoja('Diario'), Quiter: crearHoja('Quiter') } // la planilla de control de Cobranzas
@@ -576,6 +581,24 @@ prueba('presentar por mail: un mail por factura con sus PDF (sin repetir) y qued
   esperar(ahora.estado === 'presentada' && ahora.fechaPresentacion === '2026-12-03' && !!ahora.vencimiento, `${ahora.estado} ${ahora.fechaPresentacion}`)
   esperar(ahora.eventos.at(-1).texto.includes('por mail, desde CobroSync'), ahora.eventos.at(-1).texto)
 })
+prueba('eliminar cargados por error: vacía la fila, guarda la copia y no toca los que tienen movimiento', () => {
+  como('auditoria@svaauto.com.ar')
+  const nuevo = { id: 'ref-999001', ref: '999001', tipo: 'FC', fecha: '2026-12-14', sucursal: 'Rocamora', puntoVenta: 16, numero: 1, aseguradoraId: 'x', siniestro: '', patente: '', total: 100, fechaDrive: null, subidoPor: null, fechaPresentacion: null, vencimiento: null, fechaCobro: null, estado: 'pendiente_drive', ncReferencia: null, ncInformada: null, compromiso: null, reclamos: [], observaciones: '', documentos: [], eventos: [{ fecha: '2026-12-14', autor: 'Sistema', area: 'sistema', tipo: 'aviso', texto: 'Factura cargada desde Quiter' }] }
+  gs('agregarComprobantes', [nuevo])
+  const antes = gs('obtenerCambios', '2000-01-01').ahora
+  const r = gs('eliminarCargadosPorError', [nuevo.id], 'No es de SVA')
+  esperar(r.eliminados.length === 1, JSON.stringify(r))
+  esperar(!gs('obtenerDatos').datos.comprobantes.some((c) => c.id === nuevo.id), 'sigue apareciendo')
+  esperar(gs('obtenerCambios', '2000-01-01').eliminados.includes(nuevo.id), 'no avisa a las demás pantallas')
+  // una con movimiento no se elimina
+  const otra = gs('obtenerDatos').datos.comprobantes.find((c) => c.fechaPresentacion)
+  let error = ''
+  try { gs('eliminarCargadosPorError', [otra.id], 'x') } catch (e) { error = e.message }
+  esperar(/no se puede eliminar/.test(error), error)
+  esperar(gs('obtenerDatos').datos.comprobantes.some((c) => c.id === otra.id), 'borró una con movimiento')
+  void antes
+})
+
 prueba('reclamo por mail: un mail con la tabla y el reclamo queda en cada factura', () => {
   como('auditoria@svaauto.com.ar')
   const d = gs('obtenerDatos').datos

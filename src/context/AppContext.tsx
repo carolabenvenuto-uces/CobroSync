@@ -254,6 +254,8 @@ interface EstadoApp {
   descartarEspera: (id: string) => Promise<void>
   /** Facturas que cambió el servidor directamente (por ejemplo, al presentarlas por mail) */
   refrescarComprobantes: (lista: Comprobante[]) => void
+  /** saca de la pantalla los comprobantes eliminados por error */
+  quitarComprobantes: (ids: string[]) => void
   /** Cobranzas corrige el número mal tipeado de un PDF en espera (si la factura ya está, se une sola) */
   corregirEspera: (id: string, puntoVenta: number, numero: number) => Promise<void>
   /** Revisar: toma la factura (si otra persona de Cobranzas la tiene, no) */
@@ -653,6 +655,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [rol, hoy, usuario, datos, encolar, soloMirar],
   )
 
+  // Los eliminados por error (desde esta pantalla o desde la de otra persona)
+  const quitarComprobantes = useCallback((ids: string[]) => {
+    if (!ids.length) return
+    const fuera = new Set(ids)
+    setDatos((d) => (d && d.comprobantes.some((c) => fuera.has(c.id)) ? { ...d, comprobantes: d.comprobantes.filter((c) => !fuera.has(c.id)) } : d))
+  }, [])
+
   // Con Google: cada minuto (y al volver a la pestaña) se traen los cambios de los demás
   useEffect(() => {
     if (!usuarioGoogle) return
@@ -663,6 +672,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         .then((r) => {
           marcaServidor.current = r.ahora
           aplicarDelServidor(r.comprobantes, true, pedidoEn)
+          quitarComprobantes(r.eliminados ?? [])
           // Si la página quedó abierta de un día para otro, los días se cuentan desde hoy
           const hoyServidor = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date(r.ahora))
           setDatos((d) => (d && d.meta.fechaCorte !== hoyServidor ? { ...d, meta: { ...d.meta, fechaCorte: hoyServidor } } : d))
@@ -689,7 +699,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       document.removeEventListener('visibilitychange', alVolver)
       window.removeEventListener('beforeunload', alSalir)
     }
-  }, [usuarioGoogle, aplicarDelServidor, enviarCambios])
+  }, [usuarioGoogle, aplicarDelServidor, enviarCambios, quitarComprobantes])
 
   const subirEnEspera = useCallback(
     async (puntoVenta: number, numero: number, tipo: DocumentoEnEspera['tipo'], siniestro: string, archivo: File) => {
@@ -963,6 +973,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       descartarEspera,
       corregirEspera,
       refrescarComprobantes,
+      quitarComprobantes,
       moverDocumento,
       corregirDatos,
       tomarParaRevisar,
@@ -1012,6 +1023,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       descartarEspera,
       corregirEspera,
       refrescarComprobantes,
+      quitarComprobantes,
       moverDocumento,
       corregirDatos,
       tomarParaRevisar,

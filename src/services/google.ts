@@ -155,8 +155,15 @@ export async function aplicarCambiosEnGoogle(
 }
 
 /** Lo que cambiaron los demás desde la última consulta. */
-export async function obtenerCambiosDeGoogle(desde: string): Promise<{ comprobantes: Comprobante[]; ahora: string }> {
-  const r = await llamar<{ comprobantes: Comprobante[]; ahora: string }>('obtenerCambios', desde)
+export function eliminarCargadosEnGoogle(
+  ids: string[],
+  motivo: string,
+): Promise<{ eliminados: string[]; planilla: { configurada: boolean; filas: number[]; error?: string } }> {
+  return llamar('eliminarCargadosPorError', ids, motivo)
+}
+
+export async function obtenerCambiosDeGoogle(desde: string): Promise<{ comprobantes: Comprobante[]; ahora: string; eliminados?: string[] }> {
+  const r = await llamar<{ comprobantes: Comprobante[]; ahora: string; eliminados?: string[] }>('obtenerCambios', desde)
   return { ...r, comprobantes: (r.comprobantes ?? []).map(completarComprobante) }
 }
 

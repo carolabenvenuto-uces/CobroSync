@@ -34,7 +34,15 @@ function vistasDe(c: Comprobante): Vista[] {
     .filter((d) => d.estado !== 'faltante')
     .flatMap((d): Vista[] => {
       const nombre = nombreDocumento(c, d.tipo)
-      const partes = d.adjuntos && d.adjuntos.length > 1 ? d.adjuntos : [{ archivo: d.archivo ?? '', url: d.url }]
+      // El mismo archivo subido dos veces (mismo enlace o mismo nombre) se muestra una sola vez
+      const vistos = new Set<string>()
+      const sinRepetir = (d.adjuntos ?? []).filter((a) => {
+        const claves = [a.url, a.archivo?.trim().toLowerCase()].filter(Boolean) as string[]
+        if (claves.some((k) => vistos.has(k))) return false
+        claves.forEach((k) => vistos.add(k))
+        return true
+      })
+      const partes = sinRepetir.length > 1 ? sinRepetir : [{ archivo: sinRepetir[0]?.archivo ?? d.archivo ?? '', url: sinRepetir[0]?.url ?? d.url }]
       return partes.map((p, i) => ({
         clave: `${d.tipo}-${i}`,
         tipo: d.tipo,

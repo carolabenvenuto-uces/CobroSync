@@ -97,8 +97,17 @@ export function CeldaQueAbre({ onAbrir, children }: { onAbrir: () => void; child
 
 /** Columna Acceso: el usuario (la contraseña no se muestra en la tabla). */
 export function TextoAcceso({ a }: { a: Aseguradora }) {
-  return a.usuarioPlataforma || a.clavePlataforma ? (
-    <span className="whitespace-nowrap text-xs text-slate-700">{a.usuarioPlataforma || 'Cargado'}</span>
+  let otros = 0
+  try {
+    otros = (JSON.parse(a.otrosAccesos || '[]') as unknown[]).length
+  } catch {
+    otros = 0
+  }
+  return a.usuarioPlataforma || a.clavePlataforma || otros ? (
+    <span className="whitespace-nowrap text-xs text-slate-700">
+      {a.usuarioPlataforma || 'Cargado'}
+      {otros > 0 && <span className="text-slate-400"> +{otros}</span>}
+    </span>
   ) : (
     <span className="text-xs text-slate-400">—</span>
   )

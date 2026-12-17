@@ -143,7 +143,7 @@ export default function Companias() {
     {
       clave: 'acceso',
       titulo: 'Acceso',
-      filtro: (a) => (a.usuarioPlataforma || a.clavePlataforma ? 'Cargado' : 'Sin cargar'),
+      filtro: (a) => (a.usuarioPlataforma || a.clavePlataforma || a.otrosAccesos ? 'Cargado' : 'Sin cargar'),
       celda: (a) => celda(a, 'acceso', <TextoAcceso a={a} />),
     },
     { clave: 'email', titulo: 'Mails para presentar', celda: (a) => celda(a, 'email', correo(a.email)) },
@@ -420,13 +420,13 @@ function FichaCompania({
         <Parte numero={4} titulo="Plataforma" nota={(a.canal ?? 'mail') === 'mail' ? 'Se presenta por mail' : undefined} solo={!!solo}>
           <div className="grid gap-4 md:grid-cols-3">
             {ver('enlaces') && (
-              <div className="md:col-span-1">
-                <ListaEditable titulo="Enlaces" valor={a.portalUrl} tipo="enlace" ejemplo="https://portal.compania.com" ayuda="Con un nombre cada uno (Taller, Repuestos)." onCambiar={(v) => onCambiar({ portalUrl: v })} />
+              <div className="md:col-span-3">
+                <ListaEditable titulo="Enlaces" valor={a.portalUrl} tipo="enlace" ejemplo="https://portal.compania.com" ayuda="Con un nombre cada uno (Facturas, Retenciones)." onCambiar={(v) => onCambiar({ portalUrl: v })} />
               </div>
             )}
             {ver('acceso') && (
-              <div className="text-xs text-slate-500">
-                <div className="mb-1 font-semibold text-slate-600">Usuario y contraseña</div>
+              <div className="text-xs text-slate-500 md:col-span-2">
+                <div className="mb-1 font-semibold text-slate-600">Usuarios y contraseñas</div>
                 <AccesoPlataforma a={a} copiar={copiar} copiado={copiado} />
               </div>
             )}

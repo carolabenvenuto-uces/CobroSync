@@ -228,6 +228,13 @@ export function cambiarIngresoEnGoogle(
   return llamar('cambiarIngreso', id, cambios)
 }
 
+export function guardarAccesosEnGoogle(
+  id: string,
+  lista: { nombre: string; usuario: string; clave: string }[],
+): Promise<{ usuarioPlataforma: string; clavePlataforma: string; nombreAcceso: string; otrosAccesos: string }> {
+  return llamar('guardarAccesos', id, lista)
+}
+
 export function guardarAccesoEnGoogle(id: string, usuario: string, clave: string): Promise<{ usuarioPlataforma: string; clavePlataforma: string }> {
   return llamar('guardarAccesoPlataforma', id, usuario, clave)
 }

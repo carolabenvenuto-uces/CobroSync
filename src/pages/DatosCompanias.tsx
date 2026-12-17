@@ -9,7 +9,7 @@ import { NOMBRE_VIA } from '../domain/canal'
 import type { Aseguradora } from '../domain/tipos'
 import { enOrden } from '../lib/enOrden'
 import { separarLista } from '../lib/listas'
-import { guardarAccesoEnGoogle, guardarContactosEnGoogle } from '../services/google'
+import { guardarAccesosEnGoogle, guardarContactosEnGoogle } from '../services/google'
 
 /**
  * Compañías (Cobranzas): los datos de contacto de cada compañía para el trabajo de todos los días.
@@ -216,83 +216,137 @@ function FichaCompania({
   )
 }
 
+export interface AccesoCompania {
+  nombre: string
+  usuario: string
+  clave: string
+}
+
+/** Todos los accesos de una compañía: el principal y los otros (por ejemplo, Facturas y Retenciones). */
+export function accesosDe(a: Aseguradora): AccesoCompania[] {
+  const lista: AccesoCompania[] = []
+  if (a.usuarioPlataforma || a.clavePlataforma) lista.push({ nombre: a.nombreAcceso ?? '', usuario: a.usuarioPlataforma ?? '', clave: a.clavePlataforma ?? '' })
+  try {
+    const otros = JSON.parse(a.otrosAccesos || '[]') as AccesoCompania[]
+    if (Array.isArray(otros)) otros.forEach((x) => lista.push({ nombre: String(x.nombre ?? ''), usuario: String(x.usuario ?? ''), clave: String(x.clave ?? '') }))
+  } catch {
+    /* sin otros accesos */
+  }
+  return lista
+}
+
 /**
- * Usuario y contraseña de la plataforma (las cuentas que comparte el sector): se ven, se copian y se
- * cargan acá mismo. Solo le llegan a Cobranzas; las sucursales y gerencia no los reciben.
+ * Usuarios y contraseñas de la plataforma (las cuentas que comparte el sector): una compañía puede tener
+ * varios, cada uno con su nombre (por ejemplo, "Facturas" para cargar y "Retenciones" para consultar).
+ * Se ven, se copian y se cargan acá mismo. Solo le llegan a Cobranzas.
  */
 export function AccesoPlataforma({ a, copiar, copiado }: { a: Aseguradora; copiar: (t: string) => Promise<void>; copiado: string | null }) {
   const { fuente, cambiarAseguradora } = useApp()
-  const [editando, setEditando] = useState(false)
-  const [ver, setVer] = useState(false)
-  const [usuario, setUsuario] = useState(a.usuarioPlataforma ?? '')
-  const [clave, setClave] = useState(a.clavePlataforma ?? '')
+  const accesos = accesosDe(a)
+  // qué renglón se está editando (accesos.length = uno nuevo)
+  const [editando, setEditando] = useState<number | null>(null)
+  const [visibles, setVisibles] = useState<Set<number>>(new Set())
+  const [borrador, setBorrador] = useState<AccesoCompania>({ nombre: '', usuario: '', clave: '' })
   const [estado, setEstado] = useState<string | null>(null)
-  const tiene = !!(a.usuarioPlataforma || a.clavePlataforma)
 
-  async function guardar() {
+  async function guardarLista(lista: AccesoCompania[]) {
     setEstado('Guardando…')
     try {
-      const r = fuente.tipo === 'google' ? await enOrden(() => guardarAccesoEnGoogle(a.id, usuario, clave)) : { usuarioPlataforma: usuario.trim(), clavePlataforma: clave }
+      const limpios = lista.filter((x) => x.usuario.trim() || x.clave)
+      const r =
+        fuente.tipo === 'google'
+          ? await enOrden(() => guardarAccesosEnGoogle(a.id, limpios))
+          : {
+              usuarioPlataforma: limpios[0]?.usuario.trim() ?? '',
+              clavePlataforma: limpios[0]?.clave ?? '',
+              nombreAcceso: limpios[0]?.nombre.trim() ?? '',
+              otrosAccesos: limpios.length > 1 ? JSON.stringify(limpios.slice(1)) : '',
+            }
       cambiarAseguradora(a.id, r)
-      setEditando(false)
+      setEditando(null)
       setEstado(null)
     } catch (e) {
       setEstado(e instanceof Error ? e.message : String(e))
     }
   }
+  const empezar = (i: number) => {
+    setBorrador(accesos[i] ?? { nombre: accesos.length ? '' : 'Facturas', usuario: '', clave: '' })
+    setEditando(i)
+  }
+  const guardar = () => {
+    const lista = [...accesos]
+    lista[editando!] = borrador
+    void guardarLista(lista)
+  }
+  const sacar = (i: number) => void guardarLista(accesos.filter((_, j) => j !== i))
 
   const botonCopiar = (texto: string, titulo: string) => (
     <button type="button" onClick={() => void copiar(texto)} className="rounded-full p-0.5 text-slate-400 hover:bg-fondo hover:text-marca" title={titulo}>
       {copiado === texto ? <Check className="h-3.5 w-3.5 text-teal-600" /> : <Copy className="h-3.5 w-3.5" />}
     </button>
   )
+  const campo = 'w-40 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-noche'
+  const formulario = (
+    <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-fondo p-2">
+      <input value={borrador.nombre} onChange={(e) => setBorrador({ ...borrador, nombre: e.target.value })} placeholder="Para qué (Facturas, Retenciones)" autoComplete="off" className={campo} aria-label="Para qué es este acceso" />
+      <input value={borrador.usuario} onChange={(e) => setBorrador({ ...borrador, usuario: e.target.value })} placeholder="Usuario" autoComplete="off" className={campo} aria-label="Usuario de la plataforma" />
+      <input value={borrador.clave} onChange={(e) => setBorrador({ ...borrador, clave: e.target.value })} placeholder="Contraseña" autoComplete="off" className={campo} aria-label="Contraseña de la plataforma" />
+      <button type="button" onClick={guardar} disabled={!borrador.usuario.trim() && !borrador.clave} className="rounded-md bg-marca px-2.5 py-1 font-semibold text-white hover:bg-marca-oscuro disabled:opacity-50">
+        Guardar
+      </button>
+      <button type="button" onClick={() => setEditando(null)} className="rounded-md px-2 py-1 font-semibold text-slate-500 hover:text-noche">
+        Cancelar
+      </button>
+    </div>
+  )
 
-  if (editando) {
-    const campo = 'w-44 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-noche'
-    return (
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="w-28 shrink-0 font-semibold text-slate-600">Acceso</span>
-        <input value={usuario} onChange={(e) => setUsuario(e.target.value)} placeholder="Usuario" autoComplete="off" className={campo} aria-label="Usuario de la plataforma" />
-        <input value={clave} onChange={(e) => setClave(e.target.value)} placeholder="Contraseña" autoComplete="off" className={campo} aria-label="Contraseña de la plataforma" />
-        <button type="button" onClick={() => void guardar()} className="rounded-md bg-marca px-2.5 py-1 font-semibold text-white hover:bg-marca-oscuro">
-          Guardar
-        </button>
-        <button type="button" onClick={() => setEditando(false)} className="rounded-md px-2 py-1 font-semibold text-slate-500 hover:text-noche">
-          Cancelar
-        </button>
-        {estado && <span className="text-slate-500">{estado}</span>}
-      </div>
-    )
-  }
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <span className="w-28 shrink-0 font-semibold text-slate-600">Acceso</span>
-      {tiene ? (
-        <>
-          {a.usuarioPlataforma && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white py-0.5 pl-2 pr-1">
-              <span className="text-slate-500">Usuario</span> <span className="font-semibold text-noche">{a.usuarioPlataforma}</span>
-              {botonCopiar(a.usuarioPlataforma, 'Copiar el usuario')}
+    <div className="space-y-1.5">
+      {accesos.map((x, i) =>
+        editando === i ? (
+          <div key={i}>{formulario}</div>
+        ) : (
+          <div key={i} className="flex flex-wrap items-center gap-1.5">
+            <span className="w-28 shrink-0 truncate font-semibold text-slate-600" title={x.nombre || 'Acceso'}>
+              {x.nombre || 'Acceso'}
             </span>
-          )}
-          {a.clavePlataforma && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white py-0.5 pl-2 pr-1">
-              <span className="text-slate-500">Contraseña</span> <span className="font-mono font-semibold text-noche">{ver ? a.clavePlataforma : '••••••'}</span>
-              <button type="button" onClick={() => setVer(!ver)} className="rounded-full p-0.5 text-slate-400 hover:bg-fondo hover:text-marca" title={ver ? 'Ocultar' : 'Ver'}>
-                {ver ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-              </button>
-              {botonCopiar(a.clavePlataforma, 'Copiar la contraseña')}
-            </span>
-          )}
-          <button type="button" onClick={() => setEditando(true)} className="text-[11px] text-slate-400 hover:text-marca hover:underline">
-            Cambiar
-          </button>
-        </>
+            {x.usuario && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white py-0.5 pl-2 pr-1">
+                <span className="text-slate-500">Usuario</span> <span className="font-semibold text-noche">{x.usuario}</span>
+                {botonCopiar(x.usuario, 'Copiar el usuario')}
+              </span>
+            )}
+            {x.clave && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white py-0.5 pl-2 pr-1">
+                <span className="text-slate-500">Contraseña</span> <span className="font-mono font-semibold text-noche">{visibles.has(i) ? x.clave : '••••••'}</span>
+                <button
+                  type="button"
+                  onClick={() => setVisibles((v) => { const n = new Set(v); if (n.has(i)) n.delete(i); else n.add(i); return n })}
+                  className="rounded-full p-0.5 text-slate-400 hover:bg-fondo hover:text-marca"
+                  title={visibles.has(i) ? 'Ocultar' : 'Ver'}
+                >
+                  {visibles.has(i) ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                </button>
+                {botonCopiar(x.clave, 'Copiar la contraseña')}
+              </span>
+            )}
+            <button type="button" onClick={() => empezar(i)} className="text-[11px] text-slate-400 hover:text-marca hover:underline">
+              Cambiar
+            </button>
+            <button type="button" onClick={() => sacar(i)} className="text-[11px] text-slate-400 hover:text-red-700 hover:underline">
+              Sacar
+            </button>
+          </div>
+        ),
+      )}
+      {editando === accesos.length ? (
+        formulario
       ) : (
-        <button type="button" onClick={() => setEditando(true)} className="font-semibold text-marca hover:underline">
-          Cargar usuario y contraseña
+        <button type="button" onClick={() => empezar(accesos.length)} className="font-semibold text-marca hover:underline">
+          {accesos.length ? '+ Otro acceso (por ejemplo, para retenciones)' : 'Cargar usuario y contraseña'}
         </button>
       )}
+      {estado && <span className="block text-slate-500">{estado}</span>}
     </div>
   )
 }

@@ -221,23 +221,47 @@ export default function Revisar() {
 
   // Que dos personas de Cobranzas no revisen la misma factura: antes de mostrarla se toma en el servidor;
   // si ya la tiene otra, se pasa a la siguiente. Al irse, se libera.
+  // Si no se pudo confirmar en el servidor que nadie más la tiene (CobroSync ocupado, sin conexión)
+  const [sinConfirmar, setSinConfirmar] = useState(false)
   useEffect(() => {
     if (!c) return
     const id = c.id
     let vigente = true
+    let reintento: number | undefined
     setTomada(null)
-    tomarParaRevisar(id)
-      .then((r) => {
-        if (!vigente) return
-        if (r.tomada) {
-          tomadaRef.current = id
+    setSinConfirmar(false)
+    // Se toma (y se renueva cada 5 minutos: si no, a los 15 se vencía y la otra persona caía en la misma).
+    // Si el servidor no contesta, se reintenta; antes se dejaba revisar igual y dos personas se pisaban.
+    const tomar = (intento: number) =>
+      tomarParaRevisar(id)
+        .then((r) => {
+          if (!vigente) return
+          if (r.tomada) {
+            tomadaRef.current = id
+            setTomada(id)
+            setSinConfirmar(false)
+            reintento = window.setTimeout(() => tomar(0), 5 * 60_000)
+          } else {
+            // la tiene otra persona (por ejemplo, se le venció a una y la tomó la otra)
+            if (tomadaRef.current === id) tomadaRef.current = null
+            setDeOtra((d) => ({ ...d, [id]: Date.now() }))
+          }
+        })
+        .catch(() => {
+          if (!vigente) return
+          if (intento < 3) {
+            reintento = window.setTimeout(() => tomar(intento + 1), 3000 * (intento + 1))
+            return
+          }
+          // después de varios intentos se deja revisar, pero con aviso, y se sigue intentando
           setTomada(id)
-        } else setDeOtra((d) => ({ ...d, [id]: Date.now() }))
-      })
-      // sin conexión por un momento: se deja revisar igual
-      .catch(() => vigente && setTomada(id))
+          setSinConfirmar(true)
+          reintento = window.setTimeout(() => tomar(0), 30_000)
+        })
+    tomar(0)
     return () => {
       vigente = false
+      window.clearTimeout(reintento)
       if (tomadaRef.current === id) {
         tomadaRef.current = null
         actualizarComprobante(id, { atendiendo: null })
@@ -344,6 +368,11 @@ export default function Revisar() {
         }
       />
       {aclaraciones.length > 0 && <p className="-mt-2 mb-3 text-xs text-slate-500">{aclaraciones.join(' · ')}</p>}
+      {sinConfirmar && (
+        <p className="-mt-1 mb-3 rounded-lg border border-orange-300 bg-orange-50 px-3 py-2 text-sm text-orange-950">
+          No se pudo confirmar que nadie más de Cobranzas esté revisando esta factura (CobroSync está ocupado). Fijate con tu compañera antes de aprobar; se sigue intentando.
+        </p>
+      )}
       {seFue && (
         <p className="-mt-1 mb-3 flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
           La {seFue} que estabas mirando ya no está para revisar: la tomó o la resolvió otra persona de Cobranzas, o cambió (por ejemplo, la sucursal volvió a subir un PDF). Pasaste a la siguiente.

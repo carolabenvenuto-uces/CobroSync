@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.35.26] - 2026-12-17
+- Revisar: dos personas ya no caen en la misma factura. La que estás mirando se renueva cada 5 minutos (antes, a los 15 se vencía y la otra persona podía tomarla); y si CobroSync está ocupado y no puede confirmar, reintenta en lugar de dejar revisar igual. Si aun así no puede, avisa en naranja.
+
 ## [0.35.25] - 2026-12-17
 - Compañías que van por mail o por plataforma según la orden: las facturas que llegaron a Presentar sin elegir aparecen como "falta elegir por dónde va", con los botones "Según la orden, va: Por mail | Por plataforma" (en lugar de los dos pasos). En el panel de la factura también se puede elegir o cambiar.
 

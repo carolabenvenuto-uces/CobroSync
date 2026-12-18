@@ -28,7 +28,7 @@ import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
  * documentación la compañía pidió reenviar.
  */
 export default function Presentar() {
-  const { datos, hoy, usuario, fuente, abrirLegajo, actualizarComprobante, registrarEvento, reservarFacturas, consultaRapida } = useApp()
+  const { datos, hoy, usuario, fuente, abrirLegajo, actualizarComprobante, registrarEvento, reservarFacturas, consultaRapida, reservas } = useApp()
   const comprobantes = useComprobantes()
   const { aseguradoras } = datos!
   const compania = (id: string) => aseguradoras.find((a) => a.id === id)
@@ -74,12 +74,18 @@ export default function Presentar() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visibles, aseguradoras])
 
+  // Quién tiene la factura: una reserva de Presentar de otra persona, o tomada en Revisar
+  const ocupadaPor = (c: Comprobante): string | null => {
+    const r = reservas[c.id]
+    if (r && r.por !== usuario && Date.parse(r.hasta) > Date.now()) return r.por
+    return atendidaPorOtra(c, usuario)
+  }
   // La reserva se hace en el servidor en el momento: si otra persona tildó la misma un instante antes,
   // a esta no se le da y se destilda sola (antes se enteraba recién en la consulta del minuto)
   // Las que se están reservando (hasta que el servidor contesta no se puede descargar, mandar ni marcar)
   const [reservando, setReservando] = useState<Set<string>>(new Set())
   const tomarlas = (lista: Comprobante[]) => {
-    const ids = lista.filter((c) => !atendidaPorOtra(c, usuario)).map((c) => c.id)
+    const ids = lista.filter((c) => !ocupadaPor(c)).map((c) => c.id)
     if (!ids.length) return
     setReservando((r) => new Set([...r, ...ids]))
     reservarFacturas(ids)
@@ -105,7 +111,7 @@ export default function Presentar() {
   // Al tildar una factura queda a tu nombre (la otra persona la ve en gris, "la tiene …"); al destildarla
   // se libera. Antes se reservaba recién al descargar o mandar el mail, y dos personas podían elegir la misma.
   const soltarlas = (lista: Comprobante[]) => {
-    const ids = lista.filter((c) => c.atendiendo?.por === usuario).map((c) => c.id)
+    const ids = lista.filter((c) => reservas[c.id]?.por === usuario || c.atendiendo?.por === usuario).map((c) => c.id)
     if (ids.length) reservarFacturas([], ids).catch(() => {})
   }
   const alternar = (id: string) => {
@@ -124,7 +130,7 @@ export default function Presentar() {
     const n = new Set(elegidas)
     const tomar: Comprobante[] = []
     for (const c of lista) {
-      if (si && !atendidaPorOtra(c, usuario)) {
+      if (si && !ocupadaPor(c)) {
         if (!n.has(c.id)) tomar.push(c)
         n.add(c.id)
       } else n.delete(c.id)
@@ -392,7 +398,7 @@ export default function Presentar() {
         {grupos.map(({ a, id, via, dividida, lista, plataforma }) => {
           const mipymes = lista.filter((c) => esMipyme(c)).length
           const reenvios = lista.filter((c) => c.reenviar).length
-          const tomadas = lista.filter((c) => atendidaPorOtra(c, usuario)).length
+          const tomadas = lista.filter((c) => ocupadaPor(c)).length
           return (
             <button
               key={id}
@@ -435,7 +441,7 @@ export default function Presentar() {
           const { a, id, via, dividida, lista, plataforma } = grupo
           // las que todavía se están reservando no cuentan: no se puede hacer nada con ellas hasta que el servidor confirme
           const elegidasAca = elegidasDe(lista).filter((c) => !reservando.has(c.id))
-          const disponibles = lista.filter((c) => !atendidaPorOtra(c, usuario))
+          const disponibles = lista.filter((c) => !ocupadaPor(c))
           const todas = disponibles.length > 0 && disponibles.every((c) => elegidas.has(c.id))
           return (
             <div className="fixed inset-0 z-40 flex items-stretch justify-center bg-noche/40 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="titulo-compania">
@@ -576,7 +582,7 @@ export default function Presentar() {
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {lista.map((c) => {
-                          const otra = atendidaPorOtra(c, usuario)
+                          const otra = ocupadaPor(c)
                           return (
                             <tr key={c.id} onClick={() => abrirLegajo(c.id)} className={`cursor-pointer hover:bg-marca/5 ${otra ? 'bg-slate-50 text-slate-400' : ''}`}>
                               <td className="px-4 py-2" onClick={(e) => e.stopPropagation()}>

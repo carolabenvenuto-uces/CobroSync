@@ -127,8 +127,16 @@ const propiedades = {}
 const contexto = {
   SpreadsheetApp: { getActive: () => ({ ...libro, getId: () => 'datos-123' }), openById: (id) => { if (id !== 'planilla-control') throw new Error('planilla inexistente'); return planillaControl } },
   Session: { getActiveUser: () => ({ getEmail: () => emailActual }) },
-  PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => propiedades[k] ?? null, setProperty: (k, v) => (propiedades[k] = v) }) },
-  LockService: { getScriptLock: () => ({ waitLock: () => {}, tryLock: () => true, releaseLock: () => {} }) },
+  PropertiesService: {
+    getScriptProperties: () => ({
+      getProperty: (k) => propiedades[k] ?? null,
+      setProperty: (k, v) => (propiedades[k] = v),
+      getProperties: () => ({ ...propiedades }),
+      setProperties: (o) => Object.assign(propiedades, o),
+      deleteProperty: (k) => delete propiedades[k],
+    }),
+  },
+  LockService: { getScriptLock: () => ({ waitLock: () => {}, tryLock: () => true, releaseLock: () => {} }), getDocumentLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
   DriveApp: {
     Access: { DOMAIN_WITH_LINK: 'DOMAIN_WITH_LINK' },
     Permission: { VIEW: 'VIEW' },
@@ -603,14 +611,14 @@ prueba('corregir el siniestro (cambia el nombre del PDF) no cambia quién lo sub
 prueba('presentar: tildar reserva en el servidor; si ya la tiene otra, no se la da', () => {
   como('auditoria@svaauto.com.ar')
   const c = gs('obtenerDatos').datos.comprobantes.find((x) => x.tipo === 'FC' && x.estado !== 'cobrada')
-  gs('aplicarCambios', [{ id: c.id, campos: { atendiendo: { por: 'Otra Persona', hasta: new Date(Date.now() + 600000).toISOString() } } }])
   const r = gs('tomarFacturas', [c.id], 20, [])
-  esperar(!r.tomadas[c.id] && r.deOtra[c.id].por === 'Otra Persona', JSON.stringify(r))
-  gs('aplicarCambios', [{ id: c.id, campos: { atendiendo: null } }])
+  esperar(!!r.tomadas[c.id], JSON.stringify(r))
+  esperar(gs('obtenerCambios', '2000-01-01').reservas[c.id].por === 'Cobranzas', 'no la informa a los demás')
+  como('escaneo@svaauto.com.ar')
   const r2 = gs('tomarFacturas', [c.id], 20, [])
-  esperar(!!r2.tomadas[c.id], JSON.stringify(r2))
+  esperar(!r2.tomadas[c.id] && r2.deOtra[c.id].por === 'Cobranzas', JSON.stringify(r2))
+  como('auditoria@svaauto.com.ar')
   gs('tomarFacturas', [], 20, [c.id])
-  // otra persona ahora sí la puede tomar
   como('escaneo@svaauto.com.ar')
   const r3 = gs('tomarFacturas', [c.id], 20, [])
   esperar(!!r3.tomadas[c.id], 'no la soltó: ' + JSON.stringify(r3))

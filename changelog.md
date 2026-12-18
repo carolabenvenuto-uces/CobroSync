@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.35.30] - 2026-12-18
+- Presentar: las reservas al tildar ya no esperan a la actualización de cada hora (que dejaba "CobroSync ocupado" varios minutos): se guardan aparte, con su propio bloqueo, y son más rápidas. Las de la otra persona llegan con la consulta de cada 10 segundos.
+
 ## [0.35.29] - 2026-12-17
 - Presentar: al tildar, la factura dice "Reservando…" hasta que el servidor confirma, y mientras tanto no se puede descargar, mandar ni marcar con ella. Si no se puede confirmar, se destilda con aviso. Con una compañía abierta, lo que tildó la otra persona se ve en unos 10 segundos (antes, hasta un minuto).
 

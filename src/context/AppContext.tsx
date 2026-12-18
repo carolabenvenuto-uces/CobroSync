@@ -263,6 +263,8 @@ interface EstadoApp {
   tomarParaRevisar: (id: string) => Promise<{ tomada: boolean; por?: string }>
   /** Presentar: reserva (y suelta) facturas en el servidor; devuelve las que ya tenía otra persona */
   reservarFacturas: (ids: string[], soltar?: string[]) => Promise<Record<string, string>>
+  /** Presentar: quién tiene reservada cada factura (de todos; llega con la consulta de cambios) */
+  reservas: Record<string, { por: string; hasta: string }>
   /** una pantalla pide consultar los cambios cada 10 segundos mientras está abierta */
   consultaRapida: (activar: boolean) => void
   /** Cobranzas corrige el siniestro y la patente (si cambia el siniestro, también el nombre de los PDF) */
@@ -667,6 +669,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setDatos((d) => (d && d.comprobantes.some((c) => fuera.has(c.id)) ? { ...d, comprobantes: d.comprobantes.filter((c) => !fuera.has(c.id)) } : d))
   }, [])
 
+  const [reservas, setReservas] = useState<Record<string, { por: string; hasta: string }>>({})
+
   // Pantallas que piden consultar seguido (cada 10 segundos en lugar de cada minuto)
   const rapida = useRef(0)
   const consultaRapida = useCallback((activar: boolean) => {
@@ -684,6 +688,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           marcaServidor.current = r.ahora
           aplicarDelServidor(r.comprobantes, true, pedidoEn)
           quitarComprobantes(r.eliminados ?? [])
+          if (r.reservas) setReservas(r.reservas)
           // Si la página quedó abierta de un día para otro, los días se cuentan desde hoy
           const hoyServidor = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date(r.ahora))
           setDatos((d) => (d && d.meta.fechaCorte !== hoyServidor ? { ...d, meta: { ...d.meta, fechaCorte: hoyServidor } } : d))
@@ -783,12 +788,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const minutos = 20
       if (fuente.tipo === 'google') {
         const r = await tomarFacturasEnGoogle(ids, minutos, soltar)
-        // Lo que dijo el servidor, solo en pantalla (ya quedó guardado allá)
-        const nuevo = new Map<string, Comprobante['atendiendo']>()
-        Object.entries(r.tomadas).forEach(([id, a]) => nuevo.set(id, a))
-        Object.entries(r.deOtra).forEach(([id, a]) => nuevo.set(id, a))
-        soltar.forEach((id) => nuevo.set(id, null))
-        setDatos((d) => (d ? { ...d, comprobantes: d.comprobantes.map((c) => (nuevo.has(c.id) ? { ...c, atendiendo: nuevo.get(c.id) ?? null } : c)) } : d))
+        // Lo que dijo el servidor, en pantalla (las reservas no van en la factura)
+        setReservas((x) => {
+          const n = { ...x, ...r.tomadas, ...r.deOtra }
+          soltar.forEach((id) => delete n[id])
+          return n
+        })
         return Object.fromEntries(Object.entries(r.deOtra).map(([id, a]) => [id, a.por]))
       }
       const hasta = new Date(Date.now() + minutos * 60_000).toISOString()
@@ -1022,6 +1027,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       corregirDatos,
       tomarParaRevisar,
       reservarFacturas,
+      reservas,
       consultaRapida,
       actualizarAseguradoras,
       cambiarAseguradora,
@@ -1074,6 +1080,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       corregirDatos,
       tomarParaRevisar,
       reservarFacturas,
+      reservas,
       consultaRapida,
       actualizarAseguradoras,
       cambiarAseguradora,

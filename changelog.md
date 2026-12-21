@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.36.1] - 2026-12-21
+- Presentar, dentro de una compañía: buscador por siniestro, número o patente (el siniestro coincide aunque tenga guiones o ceros de menos). Las facturas que comparten siniestro muestran "N con este siniestro": al tocarlo quedan solo esas, para tildarlas y cargarlas juntas (Utrace). "Elegir todas" toma solo las que se ven.
+
 ## [0.36.0] - 2026-12-21
 - Presentar y legajo: "Deshacer la presentación" para una factura marcada presentada por error. Vuelve a Presentar y se borra la fecha de presentación de la pestaña Diario de la planilla de control (si no, la actualización de cada hora la volvía a marcar). En Presentar, abajo, "Presentadas hoy" lista las del día con quién las marcó.
 - Pedidos a la sucursal: lo que escribió Cobranzas se puede editar mientras la sucursal no contestó (queda "corregido"). En pausa: el comentario también se puede editar.

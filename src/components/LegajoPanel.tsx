@@ -27,6 +27,7 @@ import { cambiosPorErrorCorregido, cambiosPorRespuesta, estadoReclamo, finDeEspe
 import { atendidaPorOtra } from '../domain/pedidos'
 import { PedidosLegajo } from './PedidosLegajo'
 import { ProblemaLegajo } from './ProblemaLegajo'
+import { DeshacerPresentacion } from './DeshacerPresentacion'
 import { PresentarEn } from './PresentarEn'
 import { PresentaLaSucursal } from './PresentaLaSucursal'
 import { destinoDe, seEligeLaVia } from '../domain/canal'
@@ -49,7 +50,7 @@ import { esNotaTotal } from '../services/erp'
 import { esPdf, prepararArchivo } from '../lib/imagenes'
 import { formatosDeSiniestro, numeroParaNombre, patenteDelNombre, revisarNombre, siniestroDelNombre } from '../domain/archivos'
 import type { AreaEvento, Comprobante, Documento, Evento, Reclamo, RespuestaReclamo, TipoDocumento } from '../domain/tipos'
-import { diffDias, sumarDias } from '../lib/fechas'
+import { diasHabiles, diffDias, sumarDias } from '../lib/fechas'
 import { esMipyme, laPresentaLaSucursal, plazoSucursal } from '../domain/plazos'
 import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
 import { BadgeEtapa, quienEtapa } from './ui/Badges'
@@ -639,6 +640,7 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
 
           <ProblemaLegajo c={c} />
           <PedidosLegajo c={c} />
+          <DeshacerPresentacion c={c} compacto />
 
           {/* La presenta la sucursal (RDA): en vez de documentación, cuándo se presentó */}
           <PresentaLaSucursal c={c} />
@@ -1316,7 +1318,7 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
                   <span className={p.fecha ? '' : 'text-slate-400'}>{p.etiqueta}</span>
                   <span className="font-medium">
                     {formatoFecha(p.fecha)}
-                    {p.fecha && p.desde && <span className="ml-1 text-xs text-slate-500">({diffDias(p.desde, p.fecha)} días)</span>}
+                    {p.fecha && p.desde && <span className="ml-1 text-xs text-slate-500">({diasHabiles(p.desde, p.fecha)} {diasHabiles(p.desde, p.fecha) === 1 ? 'día hábil' : 'días hábiles'})</span>}
                   </span>
                 </li>
               ))}

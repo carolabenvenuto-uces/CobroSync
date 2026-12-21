@@ -653,6 +653,23 @@ prueba('eliminar cargados por error: vacía la fila, guarda la copia y no toca l
   void antes
 })
 
+prueba('deshacer una presentación marcada por error: vuelve a Presentar (solo Cobranzas)', () => {
+  como('auditoria@svaauto.com.ar')
+  const c = gs('obtenerDatos').datos.comprobantes.find((x) => x.tipo === 'FC' && x.fechaPresentacion && x.estado === 'presentada')
+  const r = gs('deshacerPresentacion', c.id, 'Era de otra compañía')
+  const d = gs('obtenerDatos').datos.comprobantes.find((x) => x.id === c.id)
+  esperar(!d.fechaPresentacion && !d.vencimiento && d.estado === 'en_gestion', JSON.stringify(d))
+  esperar(r.comprobantes[0].id === c.id && /Se deshizo la presentación/.test(d.eventos.at(-1).texto), 'no quedó en la conversación')
+  let error = ''
+  try { gs('deshacerPresentacion', c.id) } catch (e) { error = e.message }
+  esperar(/no está presentada/.test(error), error)
+  como('rocamora@svaauto.com.ar')
+  error = ''
+  try { gs('deshacerPresentacion', c.id) } catch (e) { error = e.message }
+  esperar(/Solo Cobranzas/.test(error), error)
+  como('auditoria@svaauto.com.ar')
+})
+
 prueba('reclamo por mail: un mail con la tabla y el reclamo queda en cada factura', () => {
   como('auditoria@svaauto.com.ar')
   const d = gs('obtenerDatos').datos
@@ -1137,6 +1154,7 @@ prueba('pendiente de las sucursales: documentación y rechazos o pedidos sin res
   esperar(Array.isArray(lista) && lista.length > 0, 'no armó la lista')
   esperar(lista.every((s) => s.sucursal && Array.isArray(s.documentacion) && Array.isArray(s.rechazo)), 'faltan partes')
   esperar(lista.some((s) => s.documentacion.length > 0), 'no encontró facturas sin documentación')
+  esperar(lista.every((s) => s.documentacion.concat(s.rechazo).every((f) => 'ref' in f)), 'falta la referencia en el detalle')
   const html = vm.runInContext("htmlPendientesSucursales_(datosPendientesSucursales_('2026-12-03'), '2026-12-03')", contexto)
   esperar(html.includes('Pendiente de las sucursales') && html.includes('Facturas pendientes') && html.includes('Importe'), 'el PDF no tiene las partes')
   // El detalle va en un Excel aparte, una solapa por sucursal

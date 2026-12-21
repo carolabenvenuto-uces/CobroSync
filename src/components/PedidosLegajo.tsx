@@ -21,6 +21,7 @@ export function PedidosLegajo({ c }: { c: Comprobante }) {
   const [detalle, setDetalle] = useState('')
   const [respuestas, setRespuestas] = useState<Record<string, string>>({})
   const [informarNc, setInformarNc] = useState(false)
+  const [editando, setEditando] = useState<{ id: string; texto: string } | null>(null)
   const pedidos = c.pedidos ?? []
   const abiertos = pedidos.filter((p) => !p.cerrado)
   const sinAviso = ncSinAviso(c)
@@ -63,6 +64,25 @@ export function PedidosLegajo({ c }: { c: Comprobante }) {
     registrarEvento(c.id, 'mensaje', `Pedido "${NOMBRE_PEDIDO[p.tipo].toLowerCase()}": vuelve a la sucursal. ${texto}`)
     setRespuestas({ ...respuestas, [p.id]: '' })
   }
+  // Lo último que escribió Cobranzas (el pedido o lo que le volvió a pedir), mientras la sucursal no contestó
+  const ultimoDeCobranzas = (p: Pedido) => {
+    const ultimo = (p.conversacion ?? []).at(-1)
+    return ultimo?.de === 'cobranzas' ? ultimo.texto : p.detalle
+  }
+  function guardarEdicion(p: Pedido) {
+    const texto = (editando?.texto ?? '').trim()
+    if (!texto || texto === ultimoDeCobranzas(p)) return setEditando(null)
+    guardar(
+      pedidos.map((x) => {
+        if (x.id !== p.id) return x
+        const conv = x.conversacion ?? []
+        if (conv.at(-1)?.de === 'cobranzas') return { ...x, conversacion: [...conv.slice(0, -1), { ...conv.at(-1)!, texto }], editado: hoy }
+        return { ...x, detalle: texto, editado: hoy }
+      }),
+    )
+    registrarEvento(c.id, 'mensaje', `Pedido "${NOMBRE_PEDIDO[p.tipo].toLowerCase()}" corregido: ${texto}`)
+    setEditando(null)
+  }
   function cerrar(p: Pedido) {
     guardar(pedidos.map((x) => (x.id === p.id ? { ...x, cerrado: { fecha: hoy, autor: usuario || 'Cobranzas' } } : x)))
     registrarEvento(c.id, 'mensaje', `Pedido resuelto: ${NOMBRE_PEDIDO[p.tipo].toLowerCase()}`)
@@ -99,6 +119,7 @@ export function PedidosLegajo({ c }: { c: Comprobante }) {
                 {formatoFecha(p.fecha)} · {p.autor}
                 {!p.cerrado && !p.respuesta && ` · hace ${diffDias(p.reabierto || p.fecha, hoy)} ${diffDias(p.reabierto || p.fecha, hoy) === 1 ? 'día' : 'días'}`}
                 {!p.cerrado && !p.respuesta && p.reabierto && ' · se lo volvieron a pedir'}
+                {p.editado && ' · corregido'}
                 {p.cerrado && ' · resuelto'}
               </span>
             </div>
@@ -151,10 +172,30 @@ export function PedidosLegajo({ c }: { c: Comprobante }) {
                 </button>
               </div>
             )}
-            {rol === 'auditoria' && !p.cerrado && (
-              <button type="button" onClick={() => cerrar(p)} className="mt-2 text-xs font-semibold text-marca hover:underline">
-                Dar por resuelto
-              </button>
+            {rol === 'auditoria' && !p.cerrado && editando?.id === p.id && (
+              <div className="mt-2 space-y-2">
+                <textarea value={editando.texto} onChange={(e) => setEditando({ id: p.id, texto: e.target.value })} rows={3} className={`${claseSelect} w-full font-normal`} aria-label="Corregir el pedido" />
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => guardarEdicion(p)} disabled={!editando.texto.trim()} className="rounded-lg bg-marca px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
+                    Guardar
+                  </button>
+                  <button type="button" onClick={() => setEditando(null)} className="rounded-lg px-3 py-1.5 text-sm text-slate-600 hover:bg-fondo">
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            )}
+            {rol === 'auditoria' && !p.cerrado && editando?.id !== p.id && (
+              <div className="mt-2 flex gap-4">
+                {!p.respuesta && (
+                  <button type="button" onClick={() => setEditando({ id: p.id, texto: ultimoDeCobranzas(p) })} className="text-xs font-semibold text-marca hover:underline">
+                    Editar
+                  </button>
+                )}
+                <button type="button" onClick={() => cerrar(p)} className="text-xs font-semibold text-marca hover:underline">
+                  Dar por resuelto
+                </button>
+              </div>
             )}
           </li>
         ))}

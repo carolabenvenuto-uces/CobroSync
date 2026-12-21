@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useMensajeTemporal } from '../lib/useMensajeTemporal'
+import { DeshacerPresentacion } from '../components/DeshacerPresentacion'
 import { ArrowLeft, CalendarCheck, Check, ChevronDown, ChevronRight, Copy, Download, ExternalLink, Mail, MonitorUp, Search, X } from 'lucide-react'
 import { EtiquetaMipyme } from '../components/ui/Badges'
 import { EncabezadoPagina } from '../components/ui/Card'
@@ -14,7 +15,7 @@ import { unirPdf } from '../lib/unirPdf'
 import { avisarSiniestroEnGoogle, bajarDocumentoDeGoogle, listarDocumentosDeGoogle, presentarPorMailEnGoogle } from '../services/google'
 import { armarMailPresentacion, armarMailSiniestro } from '../domain/mailPresentacion'
 import { NOMBRE_VIA, otrasPlataformas, plataformaDe, seEligeLaVia, viaDe, type Via } from '../domain/canal'
-import { diffDias, sumarDias } from '../lib/fechas'
+import { diasHabiles, sumarDias } from '../lib/fechas'
 import { enlacesDe, separarLista } from '../lib/listas'
 import { descargarExcel, fechaExcel } from '../lib/exportar'
 import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
@@ -47,6 +48,16 @@ export default function Presentar() {
       comprobantes.filter(
         (c) => c.tipo === 'FC' && !c.pausa && (c.reenviar || (calcularSemaforo(c, hoy).etapa === 'pres_pendiente' && c.documentos.length > 0 && c.documentos.every((d) => d.url || d.archivo))),
       ),
+    [comprobantes, hoy],
+  )
+  // Las que se marcaron presentadas hoy (por cualquiera de Cobranzas): para deshacer la que se marcó por error
+  const [verHoy, setVerHoy] = useState(false)
+  const presentadasHoy = useMemo(
+    () =>
+      comprobantes
+        .filter((c) => c.tipo === 'FC' && c.fechaPresentacion && c.estado === 'presentada')
+        .map((c) => ({ c, e: [...c.eventos].reverse().find((e) => e.tipo === 'presentacion' && e.fecha === hoy) }))
+        .filter((x): x is { c: Comprobante; e: NonNullable<typeof x.e> } => !!x.e),
     [comprobantes, hoy],
   )
   const texto = buscar.trim().toLowerCase()
@@ -346,6 +357,10 @@ export default function Presentar() {
 
   const boton = 'inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold hover:bg-fondo disabled:opacity-50'
   const [abierta, setAbiertaSola] = useState<string | null>(null)
+  // Dentro de una compañía: buscar por siniestro (en Utrace las de un mismo siniestro se cargan juntas)
+  const [busquedaAca, setBusquedaAca] = useState<{ en: string | null; texto: string }>({ en: null, texto: '' })
+  const buscarAca = busquedaAca.en === abierta ? busquedaAca.texto : ''
+  const setBuscarAca = (texto: string) => setBusquedaAca({ en: abierta, texto })
   // Al abrir o cerrar una compañía, el aviso de lo último que se hizo (de otra compañía) se va
   const setAbierta = (id: string | null) => {
     setAbiertaSola(id)
@@ -435,13 +450,55 @@ export default function Presentar() {
         )}
       </div>
 
+      {presentadasHoy.length > 0 && (
+        <div className="mt-6">
+          <button type="button" onClick={() => setVerHoy(!verHoy)} className="inline-flex items-center gap-1 text-sm font-semibold text-slate-600 hover:underline">
+            <ChevronRight className={`h-4 w-4 transition ${verHoy ? 'rotate-90' : ''}`} /> Presentadas hoy ({presentadasHoy.length})
+          </button>
+          {verHoy && (
+            <ul className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+              {presentadasHoy.map(({ c, e }) => (
+                <li key={c.id} className="flex flex-wrap items-start justify-between gap-2 px-4 py-2.5 text-sm">
+                  <span className="min-w-0">
+                    <button type="button" onClick={() => abrirLegajo(c.id)} className="font-semibold text-marca hover:underline">
+                      {formatoComprobante(c)}
+                    </button>
+                    <span className="text-slate-600"> · {compania(c.aseguradoraId)?.nombre ?? c.aseguradoraId}{c.siniestro ? ` · ${c.siniestro}` : ''}</span>
+                    <span className="block text-xs text-slate-500">
+                      {e.texto} · {e.autor}
+                    </span>
+                  </span>
+                  <DeshacerPresentacion c={c} compacto onListo={(t, error) => setMensaje({ texto: `${formatoComprobante(c)}: ${t}`, error })} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
       {/* Pantalla de una compañía: elegir, descargar, enviar y marcar */}
       {grupo &&
         (() => {
           const { a, id, via, dividida, lista, plataforma } = grupo
           // las que todavía se están reservando no cuentan: no se puede hacer nada con ellas hasta que el servidor confirme
           const elegidasAca = elegidasDe(lista).filter((c) => !reservando.has(c.id))
-          const disponibles = lista.filter((c) => !ocupadaPor(c))
+          // El siniestro sin guiones ni ceros adelante, para que coincidan aunque estén escritos distinto
+          const claveSiniestro = (t: string | null | undefined) => String(t ?? '').replace(/\D/g, '').replace(/^0+/, '')
+          const porSiniestro = new Map<string, number>()
+          for (const c of lista) {
+            const k = claveSiniestro(c.siniestro)
+            if (k) porSiniestro.set(k, (porSiniestro.get(k) ?? 0) + 1)
+          }
+          const busca = buscarAca.trim().toLowerCase()
+          const buscaNumero = claveSiniestro(busca)
+          const vista = busca
+            ? lista.filter(
+                (c) =>
+                  (!!buscaNumero && claveSiniestro(c.siniestro).includes(buscaNumero)) ||
+                  [formatoComprobante(c), c.siniestro, c.patente, c.ref, c.sucursal].join(' ').toLowerCase().includes(busca),
+              )
+            : lista
+          const disponibles = vista.filter((c) => !ocupadaPor(c))
           const todas = disponibles.length > 0 && disponibles.every((c) => elegidas.has(c.id))
           return (
             <div className="fixed inset-0 z-40 flex items-stretch justify-center bg-noche/40 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="titulo-compania">
@@ -565,24 +622,45 @@ export default function Presentar() {
                 )}
 
                 <div className="flex-1 overflow-y-auto p-3 sm:p-6">
+                  <div className="mb-3 flex flex-wrap items-center gap-3">
+                    <label className="relative min-w-0 flex-1 basis-64">
+                      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      <input
+                        type="search"
+                        value={buscarAca}
+                        onChange={(e) => setBuscarAca(e.target.value)}
+                        placeholder="Buscar por siniestro, número o patente"
+                        className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm focus:border-marca focus:outline-none focus:ring-2 focus:ring-marca/20"
+                      />
+                    </label>
+                    {busca && (
+                      <span className="text-sm text-slate-600">
+                        {vista.length} de {lista.length} ·{' '}
+                        <button type="button" onClick={() => setBuscarAca('')} className="font-semibold text-marca hover:underline">
+                          Ver todas
+                        </button>
+                      </span>
+                    )}
+                  </div>
                   <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
                     <table className="w-full text-left text-[13px]">
                       <thead className="text-[11px] uppercase tracking-wide text-slate-500">
                         <tr>
                           <th className="w-10 px-4 py-2">
-                            <input type="checkbox" aria-label="Elegir todas" checked={todas} onChange={(e) => elegirTodas(lista, e.target.checked)} />
+                            <input type="checkbox" aria-label="Elegir todas" checked={todas} onChange={(e) => elegirTodas(vista, e.target.checked)} />
                           </th>
                           <th className="px-2 py-2">Comprobante</th>
                           <th className="hidden px-2 py-2 sm:table-cell">Sucursal</th>
                           <th className="hidden px-2 py-2 md:table-cell">Siniestro</th>
                           <th className="px-2 py-2 text-right">Total</th>
                           <th className="hidden px-2 py-2 md:table-cell">Doc. aprobada</th>
-                          <th className="hidden px-4 py-2 text-right sm:table-cell">Días</th>
+                          <th className="hidden px-4 py-2 text-right sm:table-cell" title="Días hábiles desde la factura">Días háb.</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {lista.map((c) => {
+                        {vista.map((c) => {
                           const otra = ocupadaPor(c)
+                          const pares = porSiniestro.get(claveSiniestro(c.siniestro)) ?? 0
                           return (
                             <tr key={c.id} onClick={() => abrirLegajo(c.id)} className={`cursor-pointer hover:bg-marca/5 ${otra ? 'bg-slate-50 text-slate-400' : ''}`}>
                               <td className="px-4 py-2" onClick={(e) => e.stopPropagation()}>
@@ -606,14 +684,29 @@ export default function Presentar() {
                                 {reservando.has(c.id) && <span className="ml-1.5 text-[11px] text-slate-500">Reservando…</span>}
                                 {/* en el celular, la sucursal va debajo del número */}
                                 <span className="block text-xs font-normal text-slate-500 sm:hidden">
-                                  {c.sucursal} · {diffDias(c.fecha, hoy)} días
+                                  {c.sucursal} · {diasHabiles(c.fecha, hoy)} días hábiles
                                 </span>
                               </td>
                               <td className="hidden whitespace-nowrap px-2 py-2 sm:table-cell">{c.sucursal}</td>
-                              <td className="hidden whitespace-nowrap px-2 py-2 text-slate-600 md:table-cell">{c.siniestro}</td>
+                              <td className="hidden whitespace-nowrap px-2 py-2 text-slate-600 md:table-cell">
+                                {c.siniestro}
+                                {pares > 1 && !busca && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      setBuscarAca(c.siniestro)
+                                    }}
+                                    title="Ver solo las de este siniestro"
+                                    className="ml-1.5 rounded bg-slate-500/10 px-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-500/20"
+                                  >
+                                    {pares} con este siniestro
+                                  </button>
+                                )}
+                              </td>
                               <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">{formatoPesos(c.total)}</td>
                               <td className="hidden whitespace-nowrap px-2 py-2 md:table-cell">{formatoFecha(c.fechaAprobacion ?? null)}</td>
-                              <td className="hidden px-4 py-2 text-right tabular-nums sm:table-cell">{diffDias(c.fecha, hoy)}</td>
+                              <td className="hidden px-4 py-2 text-right tabular-nums sm:table-cell">{diasHabiles(c.fecha, hoy)}</td>
                             </tr>
                           )
                         })}

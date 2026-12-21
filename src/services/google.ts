@@ -162,6 +162,15 @@ export function eliminarCargadosEnGoogle(
   return llamar('eliminarCargadosPorError', ids, motivo)
 }
 
+/** Deshace una presentación marcada por error (también borra la fecha en la pestaña Diario de la planilla). */
+export async function deshacerPresentacionEnGoogle(
+  id: string,
+  motivo: string,
+): Promise<{ comprobantes: Comprobante[]; planilla: { configurada: boolean; borrada: boolean; error?: string } }> {
+  const r = await llamar<{ comprobantes: Comprobante[]; planilla: { configurada: boolean; borrada: boolean; error?: string } }>('deshacerPresentacion', id, motivo)
+  return { ...r, comprobantes: (r.comprobantes ?? []).map(completarComprobante) }
+}
+
 export async function obtenerCambiosDeGoogle(
   desde: string,
 ): Promise<{ comprobantes: Comprobante[]; ahora: string; eliminados?: string[]; reservas?: Record<string, { por: string; hasta: string }> }> {

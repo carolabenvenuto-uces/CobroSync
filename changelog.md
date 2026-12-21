@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.36.2] - 2026-12-21
+- Los días que se muestran desde la factura (legajo, Control diario y su Excel, columna Días de Presentar) ahora son hábiles: de lunes a viernes, sin descontar feriados. Los plazos del semáforo no cambian.
+
 ## [0.36.1] - 2026-12-21
 - Presentar, dentro de una compañía: buscador por siniestro, número o patente (el siniestro coincide aunque tenga guiones o ceros de menos). Las facturas que comparten siniestro muestran "N con este siniestro": al tocarlo quedan solo esas, para tildarlas y cargarlas juntas (Utrace). "Elegir todas" toma solo las que se ven.
 

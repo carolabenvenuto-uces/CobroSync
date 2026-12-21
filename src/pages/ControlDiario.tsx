@@ -12,7 +12,7 @@ import { calcularSemaforo, enGrupo, GRUPOS_SALDO, type GrupoSaldo } from '../dom
 import { saldoFactura } from '../domain/importes'
 import { claveSiniestro, contarPorSiniestro } from '../domain/siniestros'
 import type { Comprobante, Etapa } from '../domain/tipos'
-import { diffDias } from '../lib/fechas'
+import { diasHabiles } from '../lib/fechas'
 import { descargarExcel, fechaExcel } from '../lib/exportar'
 import { formatoComprobante, formatoFecha, formatoPesos, MESES } from '../lib/formato'
 import { filasDeDatosErp, importarErp } from '../services/erp'
@@ -134,7 +134,7 @@ export default function ControlDiario() {
   }
 
   const diasHasta = (desde: string, hasta: string | null) =>
-    hasta ? <span className="block text-[11px] text-slate-400">{diffDias(desde, hasta)} {diffDias(desde, hasta) === 1 ? 'día' : 'días'}</span> : null
+    hasta ? <span className="block text-[11px] text-slate-400">{diasHabiles(desde, hasta)} {diasHabiles(desde, hasta) === 1 ? 'día hábil' : 'días hábiles'}</span> : null
 
   const columnas: Columna<Fila>[] = [
     {
@@ -257,7 +257,7 @@ export default function ControlDiario() {
   function exportar(lista: Fila[]) {
     descargarExcel(
       `control-diario-${hoy}`,
-      ['Fecha', 'Ref.', 'Sucursal', 'CTE.', 'Número', 'Compañía', 'Siniestro', 'Patente', 'Total', 'Subida', 'Doc. aprobada', 'Días', 'Presentación', 'Días', 'Vto.', 'Fecha de cobro', 'Estado', 'Le toca a', 'Aviso de NC', 'Reclamos', 'Último reclamo', 'Observaciones'],
+      ['Fecha', 'Ref.', 'Sucursal', 'CTE.', 'Número', 'Compañía', 'Siniestro', 'Patente', 'Total', 'Subida', 'Doc. aprobada', 'Días hábiles', 'Presentación', 'Días hábiles', 'Vto.', 'Fecha de cobro', 'Estado', 'Le toca a', 'Aviso de NC', 'Reclamos', 'Último reclamo', 'Observaciones'],
       lista.map(({ c, s }) => [
         fechaExcel(c.fecha),
         c.ref,
@@ -270,9 +270,9 @@ export default function ControlDiario() {
         c.total,
         fechaExcel(c.fechaDrive),
         fechaExcel(c.fechaAprobacion ?? null),
-        c.fechaAprobacion ? diffDias(c.fecha, c.fechaAprobacion) : null,
+        c.fechaAprobacion ? diasHabiles(c.fecha, c.fechaAprobacion) : null,
         fechaExcel(c.fechaPresentacion),
-        c.fechaPresentacion ? diffDias(c.fecha, c.fechaPresentacion) : null,
+        c.fechaPresentacion ? diasHabiles(c.fecha, c.fechaPresentacion) : null,
         fechaExcel(c.vencimiento),
         fechaExcel(c.fechaCobro),
         nombreEtapa(s.etapa),

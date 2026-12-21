@@ -23,6 +23,24 @@ export function diffDias(desde: string, hasta: string): number {
   return Math.round((Date.parse(hasta) - Date.parse(desde)) / MS_POR_DIA)
 }
 
+/**
+ * Días hábiles entre dos fechas: de lunes a viernes, sin contar el día de `desde` y sí el de `hasta`
+ * (de un viernes al lunes siguiente es 1). Los feriados se cuentan como hábiles.
+ */
+export function diasHabiles(desde: string, hasta: string): number {
+  const total = diffDias(desde, hasta)
+  if (total <= 0) return 0
+  const semanas = Math.floor(total / 7)
+  let habiles = semanas * 5
+  // el resto (menos de una semana), día por día; 0 = domingo y 6 = sábado
+  let dia = (new Date(Date.parse(desde)).getUTCDay() + semanas * 7) % 7
+  for (let i = 0; i < total % 7; i++) {
+    dia = (dia + 1) % 7
+    if (dia !== 0 && dia !== 6) habiles++
+  }
+  return habiles
+}
+
 export function sumarDias(iso: string, dias: number): string {
   return new Date(Date.parse(iso) + dias * MS_POR_DIA).toISOString().slice(0, 10)
 }

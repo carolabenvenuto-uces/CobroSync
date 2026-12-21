@@ -15,7 +15,7 @@ import { unirPdf } from '../lib/unirPdf'
 import { avisarSiniestroEnGoogle, bajarDocumentoDeGoogle, listarDocumentosDeGoogle, presentarPorMailEnGoogle } from '../services/google'
 import { armarMailPresentacion, armarMailSiniestro } from '../domain/mailPresentacion'
 import { NOMBRE_VIA, otrasPlataformas, plataformaDe, seEligeLaVia, viaDe, type Via } from '../domain/canal'
-import { diffDias, sumarDias } from '../lib/fechas'
+import { diasHabiles, sumarDias } from '../lib/fechas'
 import { enlacesDe, separarLista } from '../lib/listas'
 import { descargarExcel, fechaExcel } from '../lib/exportar'
 import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
@@ -654,7 +654,7 @@ export default function Presentar() {
                           <th className="hidden px-2 py-2 md:table-cell">Siniestro</th>
                           <th className="px-2 py-2 text-right">Total</th>
                           <th className="hidden px-2 py-2 md:table-cell">Doc. aprobada</th>
-                          <th className="hidden px-4 py-2 text-right sm:table-cell">Días</th>
+                          <th className="hidden px-4 py-2 text-right sm:table-cell" title="Días hábiles desde la factura">Días háb.</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -684,7 +684,7 @@ export default function Presentar() {
                                 {reservando.has(c.id) && <span className="ml-1.5 text-[11px] text-slate-500">Reservando…</span>}
                                 {/* en el celular, la sucursal va debajo del número */}
                                 <span className="block text-xs font-normal text-slate-500 sm:hidden">
-                                  {c.sucursal} · {diffDias(c.fecha, hoy)} días
+                                  {c.sucursal} · {diasHabiles(c.fecha, hoy)} días hábiles
                                 </span>
                               </td>
                               <td className="hidden whitespace-nowrap px-2 py-2 sm:table-cell">{c.sucursal}</td>
@@ -706,7 +706,7 @@ export default function Presentar() {
                               </td>
                               <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">{formatoPesos(c.total)}</td>
                               <td className="hidden whitespace-nowrap px-2 py-2 md:table-cell">{formatoFecha(c.fechaAprobacion ?? null)}</td>
-                              <td className="hidden px-4 py-2 text-right tabular-nums sm:table-cell">{diffDias(c.fecha, hoy)}</td>
+                              <td className="hidden px-4 py-2 text-right tabular-nums sm:table-cell">{diasHabiles(c.fecha, hoy)}</td>
                             </tr>
                           )
                         })}

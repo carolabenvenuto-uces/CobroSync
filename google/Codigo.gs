@@ -644,7 +644,8 @@ function obtenerCambios(desde) {
   var eliminados = leerJson_(PropertiesService.getScriptProperties().getProperty('eliminados'), [])
     .filter(function (x) { return String(x.en) > String(desde); })
     .map(function (x) { return x.id; });
-  return { comprobantes: lista, ahora: ahora, eliminados: eliminados };
+  var reservas = usuario.rol === 'auditoria' ? reservasVigentes_() : {};
+  return { comprobantes: lista, ahora: ahora, eliminados: eliminados, reservas: reservas };
 }
 
 /** Las notificaciones leídas se guardan en la cuenta: valen en cualquier computadora o celular. */
@@ -1316,37 +1317,60 @@ function tomarFactura(id, minutos) {
 }
 
 /**
- * Presentar: Cobranzas tilda facturas y quedan a su nombre en el momento (en el servidor, con el
- * bloqueo): si otra persona ya tiene alguna, esa no se le da y se le dice quién la tiene.
- * `soltar`: las que se destildan (solo las propias).
+ * Presentar: Cobranzas tilda facturas y quedan a su nombre en el momento. Si otra persona ya tiene
+ * alguna, esa no se le da y se le dice quién la tiene. `soltar`: las que se destildan (solo las propias).
+ * Las reservas NO van en la planilla: van en las propiedades del script, con su propio bloqueo (el del
+ * documento). Así son rápidas y no esperan a la actualización de cada hora, que tiene el otro bloqueo
+ * por varios minutos (por eso "CobroSync ocupado" no dejaba tildar).
  */
 function tomarFacturas(ids, minutos, soltar) {
   var usuario = usuarioActual_();
   if (usuario.rol !== 'auditoria') throw new Error('Solo Cobranzas presenta.');
-  return conBloqueo_(function () {
-    var hoja = hoja_(HOJAS.comprobantes);
-    var hasta = new Date(Date.now() + (Number(minutos) || 20) * 60000).toISOString();
-    var tomadas = {}, deOtra = {};
+  var lock = LockService.getDocumentLock() || LockService.getUserLock();
+  if (!lock.tryLock(10000)) throw new Error('No se pudo reservar en este momento. Probá de nuevo.');
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var ahora = Date.now();
+    var hasta = new Date(ahora + (Number(minutos) || 20) * 60000).toISOString();
+    var tomadas = {}, deOtra = {}, nuevas = {}, borrar = [];
+    var todas = props.getProperties();
     (ids || []).slice(0, 300).forEach(function (id) {
-      var fila = buscarFila_(hoja, id);
-      if (!fila) return;
-      var c = leerFila_(hoja, fila);
-      var a = c.atendiendo;
-      if (a && a.por && a.por !== usuario.nombre && new Date(a.hasta) > new Date()) { deOtra[id] = a; return; }
-      c.atendiendo = { por: usuario.nombre, hasta: hasta };
-      escribirFila_(hoja, HOJAS.comprobantes, fila, c);
-      tomadas[id] = c.atendiendo;
+      var r = leerJson_(todas[PREFIJO_RESERVA_ + id], null);
+      if (r && r.por && r.por !== usuario.nombre && Date.parse(r.hasta) > ahora) { deOtra[id] = r; return; }
+      tomadas[id] = { por: usuario.nombre, hasta: hasta };
+      nuevas[PREFIJO_RESERVA_ + id] = JSON.stringify(tomadas[id]);
     });
     (soltar || []).slice(0, 300).forEach(function (id) {
-      var fila = buscarFila_(hoja, id);
-      if (!fila) return;
-      var c = leerFila_(hoja, fila);
-      if (!c.atendiendo || c.atendiendo.por !== usuario.nombre) return;
-      c.atendiendo = null;
-      escribirFila_(hoja, HOJAS.comprobantes, fila, c);
+      var r = leerJson_(todas[PREFIJO_RESERVA_ + id], null);
+      if (r && r.por === usuario.nombre) borrar.push(PREFIJO_RESERVA_ + id);
     });
+    // las vencidas se limpian de paso
+    Object.keys(todas).forEach(function (k) {
+      if (k.indexOf(PREFIJO_RESERVA_) !== 0 || nuevas[k]) return;
+      var r = leerJson_(todas[k], null);
+      if (!r || Date.parse(r.hasta) <= ahora) borrar.push(k);
+    });
+    if (Object.keys(nuevas).length) props.setProperties(nuevas);
+    borrar.forEach(function (k) { props.deleteProperty(k); });
     return { tomadas: tomadas, deOtra: deOtra };
-  }, 15000);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+var PREFIJO_RESERVA_ = 'reserva:';
+
+/** Las reservas vigentes de Presentar (de todos): van con cada consulta de cambios. */
+function reservasVigentes_() {
+  var todas = PropertiesService.getScriptProperties().getProperties();
+  var ahora = Date.now();
+  var r = {};
+  Object.keys(todas).forEach(function (k) {
+    if (k.indexOf(PREFIJO_RESERVA_) !== 0) return;
+    var x = leerJson_(todas[k], null);
+    if (x && Date.parse(x.hasta) > ahora) r[k.slice(PREFIJO_RESERVA_.length)] = x;
+  });
+  return r;
 }
 
 /**

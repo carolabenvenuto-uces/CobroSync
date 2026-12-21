@@ -162,8 +162,10 @@ export function eliminarCargadosEnGoogle(
   return llamar('eliminarCargadosPorError', ids, motivo)
 }
 
-export async function obtenerCambiosDeGoogle(desde: string): Promise<{ comprobantes: Comprobante[]; ahora: string; eliminados?: string[] }> {
-  const r = await llamar<{ comprobantes: Comprobante[]; ahora: string; eliminados?: string[] }>('obtenerCambios', desde)
+export async function obtenerCambiosDeGoogle(
+  desde: string,
+): Promise<{ comprobantes: Comprobante[]; ahora: string; eliminados?: string[]; reservas?: Record<string, { por: string; hasta: string }> }> {
+  const r = await llamar<{ comprobantes: Comprobante[]; ahora: string; eliminados?: string[]; reservas?: Record<string, { por: string; hasta: string }> }>('obtenerCambios', desde)
   return { ...r, comprobantes: (r.comprobantes ?? []).map(completarComprobante) }
 }
 

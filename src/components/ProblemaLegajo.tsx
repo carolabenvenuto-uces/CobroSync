@@ -22,6 +22,7 @@ export function ProblemaLegajo({ c }: { c: Comprobante }) {
   const [comentario, setComentario] = useState('')
   const [notaReanudar, setNotaReanudar] = useState('')
   const [reanudando, setReanudando] = useState(false)
+  const [editando, setEditando] = useState<string | null>(null)
 
   if (c.tipo !== 'FC' || c.estado === 'anulada' || c.estado === 'cobrada') return null
 
@@ -61,6 +62,15 @@ export function ProblemaLegajo({ c }: { c: Comprobante }) {
     setNotaReanudar('')
   }
 
+  function guardarComentario() {
+    if (!c.pausa || editando === null) return
+    const nuevo = editando.trim()
+    setEditando(null)
+    if (nuevo === (c.pausa.comentario ?? '').trim() || (c.pausa.motivo === OTRO_PROBLEMA && !nuevo)) return
+    actualizarComprobante(c.id, { pausa: { ...c.pausa, comentario: nuevo } })
+    registrarEvento(c.id, 'mensaje', `En pausa (corregido): ${textoProblema(c.pausa.motivo, nuevo)}`, false, true)
+  }
+
   if (c.pausa) {
     const dias = diffDias(c.pausa.fecha, hoy)
     return (
@@ -71,7 +81,26 @@ export function ProblemaLegajo({ c }: { c: Comprobante }) {
             desde el {formatoFecha(c.pausa.fecha)} ({dias} {dias === 1 ? 'día' : 'días'}) · {c.pausa.autor}
           </span>
         </div>
-        {c.pausa.comentario && <p className="mt-1 whitespace-pre-wrap text-slate-700">{c.pausa.comentario}</p>}
+        {editando !== null ? (
+          <div className="mt-2 space-y-2">
+            <textarea value={editando} onChange={(e) => setEditando(e.target.value)} rows={3} className={`${claseSelect} w-full font-normal`} aria-label="Corregir el comentario" />
+            <div className="flex gap-2">
+              <button type="button" onClick={guardarComentario} disabled={c.pausa.motivo === OTRO_PROBLEMA && !editando.trim()} className="rounded-lg bg-marca px-3 py-1.5 text-xs font-semibold text-white hover:bg-marca-oscuro disabled:opacity-50">
+                Guardar
+              </button>
+              <button type="button" onClick={() => setEditando(null)} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700">
+                Cancelar
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            {c.pausa.comentario && <p className="mt-1 whitespace-pre-wrap text-slate-700">{c.pausa.comentario}</p>}
+            <button type="button" onClick={() => setEditando(c.pausa?.comentario ?? '')} className="mt-1 text-xs font-semibold text-sky-900 hover:underline">
+              {c.pausa.comentario ? 'Editar el comentario' : 'Agregar un comentario'}
+            </button>
+          </>
+        )}
         <p className="mt-1 text-[11px] text-slate-500">No sale en Presentar ni en Reclamos. La sucursal ve solo "En revisión de Cobranzas".</p>
         {reanudando ? (
           <div className="mt-2 space-y-2">

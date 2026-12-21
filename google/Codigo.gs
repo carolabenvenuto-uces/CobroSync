@@ -754,6 +754,62 @@ function eliminarCargadosPorError(ids, motivo) {
   return { eliminados: resultado.map(function (c) { return c.id; }), planilla: planilla };
 }
 
+/**
+ * Deshace una presentación marcada por error: la factura vuelve a Presentar como estaba.
+ * También se borra la fecha de presentación de la pestaña Diario de la planilla de control (si es la
+ * misma fecha y no es una fórmula): si no, la actualización de cada hora la volvería a marcar presentada.
+ * El mail que ya salió no se puede recuperar. Solo Cobranzas.
+ */
+function deshacerPresentacion(id, motivo) {
+  var usuario = usuarioActual_();
+  if (usuario.rol !== 'auditoria') throw new Error('Solo Cobranzas puede deshacer una presentación.');
+  var c = conBloqueo_(function () {
+    var hoja = hoja_(HOJAS.comprobantes);
+    var f = buscarFila_(hoja, id);
+    if (!f) throw new Error('No se encontró la factura.');
+    var x = leerFila_(hoja, f);
+    if (!x.fechaPresentacion) throw new Error('La factura no está presentada.');
+    if (x.estado === 'cobrada' || x.estado === 'anulada') throw new Error('La factura está ' + x.estado + ': no se puede deshacer la presentación.');
+    x._fechaDeshecha = x.fechaPresentacion;
+    x.fechaPresentacion = null;
+    x.vencimiento = null;
+    x.estado = 'en_gestion';
+    x.pasos = null;
+    x.atendiendo = null;
+    var nota = String(motivo || '').trim();
+    (x.eventos = x.eventos || []).push({ fecha: hoy_(), autor: usuario.nombre, area: usuario.rol, tipo: 'mensaje', interno: true, texto: 'Se deshizo la presentación del ' + String(x._fechaDeshecha).split('-').reverse().join('/') + ': vuelve a Presentar' + (nota ? '. ' + nota : '') });
+    escribirFila_(hoja, HOJAS.comprobantes, f, x);
+    return x;
+  }, 30000);
+  var fecha = c._fechaDeshecha;
+  delete c._fechaDeshecha;
+  var planilla = { configurada: false, borrada: false };
+  var libro = planillaDeControl_();
+  if (libro && c.ref) {
+    planilla.configurada = true;
+    try {
+      var diario = libro.getSheetByName(config_('pestanaDiario') || 'Diario');
+      if (diario && diario.getLastRow() > 0) {
+        var refs = diario.getRange(1, COLUMNAS_DIARIO.ref, diario.getLastRow(), 1).getValues();
+        var ref = refTexto_(c.ref);
+        for (var i = 0; i < refs.length; i++) {
+          if (refTexto_(refs[i][0]) !== ref) continue;
+          var celda = diario.getRange(i + 1, COLUMNAS_DIARIO.presentacion);
+          if (!celda.getFormula() && fechaDeCelda_(celda.getValue()) === fecha) {
+            celda.clearContent();
+            planilla.borrada = true;
+          }
+        }
+      }
+    } catch (e) {
+      planilla.error = explicarErrorPlanilla_(e);
+    }
+  }
+  try { prepararIngreso(); } catch (e) { console.warn('Foto: ' + e); }
+  try { CacheService.getScriptCache().remove(CACHE_INGRESO_ + ':suc-' + slugPlanilla_(c.sucursal)); } catch (e) { /* nada */ }
+  return { comprobantes: [c], planilla: planilla };
+}
+
 /** Agrega facturas nuevas (por ejemplo, desde la exportación del ERP). Solo Cobranzas. */
 function agregarComprobantes(lista) {
   var usuario = usuarioActual_();
@@ -2307,7 +2363,7 @@ function datosPendientesSucursales_(hoy) {
     if (atrasada) s.atrasadas++;
     s.total += Number(c.total) || 0;
     s[tipo].push({
-      numero: c.tipo + ' ' + Number(c.puntoVenta) + '-' + Number(c.numero), compania: (cias[c.aseguradoraId] || {}).nombre || c.aseguradoraId,
+      numero: c.tipo + ' ' + Number(c.puntoVenta) + '-' + Number(c.numero), ref: refTexto_(c.ref), compania: (cias[c.aseguradoraId] || {}).nombre || c.aseguradoraId,
       siniestro: c.siniestro || '', fecha: c.fecha, dias: dias, total: Number(c.total) || 0, motivo: motivo, atrasada: atrasada,
       compromiso: compromisoVigente_(c, hoy) ? c.compromiso.fecha : '',
     });
@@ -2407,13 +2463,13 @@ function excelPendientesSucursales_() {
   if (!lista.length) return null;
   var fecha = function (f) { return String(f || '').split('-').reverse().join('/'); };
   var hojas = lista.map(function (s) {
-    var filas = [['Factura', 'Compañía', 'Siniestro / OT', 'Fecha', 'Días', 'Total', 'Qué necesitamos', 'Fuera de plazo']];
-    s.rechazo.forEach(function (f) { filas.push([f.numero, f.compania, f.siniestro, fecha(f.fecha), f.dias, f.total, 'Rechazo: ' + f.motivo, '']); });
+    var filas = [['Factura', 'Ref.', 'Compañía', 'Siniestro / OT', 'Fecha', 'Días', 'Total', 'Qué necesitamos', 'Fuera de plazo']];
+    s.rechazo.forEach(function (f) { filas.push([f.numero, f.ref, f.compania, f.siniestro, fecha(f.fecha), f.dias, f.total, 'Rechazo: ' + f.motivo, '']); });
     s.documentacion.forEach(function (f) {
       var m = String(f.motivo);
-      filas.push([f.numero, f.compania, f.siniestro, fecha(f.fecha), f.dias, f.total, m.charAt(0).toUpperCase() + m.slice(1) + (f.compromiso ? ' · fecha estimada ' + fecha(f.compromiso) : ''), f.atrasada ? 'Sí' : '']);
+      filas.push([f.numero, f.ref, f.compania, f.siniestro, fecha(f.fecha), f.dias, f.total, m.charAt(0).toUpperCase() + m.slice(1) + (f.compromiso ? ' · fecha estimada ' + fecha(f.compromiso) : ''), f.atrasada ? 'Sí' : '']);
     });
-    return { nombre: s.sucursal, filas: filas };
+    return { nombre: s.sucursal, filas: filas, enteros: [5] };
   });
   return xlsx_(hojas, 'Detalle pendiente de las sucursales ' + hoy + '.xlsx');
 }

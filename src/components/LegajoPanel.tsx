@@ -27,6 +27,7 @@ import { cambiosPorErrorCorregido, cambiosPorRespuesta, estadoReclamo, finDeEspe
 import { atendidaPorOtra } from '../domain/pedidos'
 import { PedidosLegajo } from './PedidosLegajo'
 import { ProblemaLegajo } from './ProblemaLegajo'
+import { DeshacerPresentacion } from './DeshacerPresentacion'
 import { PresentarEn } from './PresentarEn'
 import { PresentaLaSucursal } from './PresentaLaSucursal'
 import { destinoDe, seEligeLaVia } from '../domain/canal'
@@ -639,6 +640,7 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
 
           <ProblemaLegajo c={c} />
           <PedidosLegajo c={c} />
+          <DeshacerPresentacion c={c} compacto />
 
           {/* La presenta la sucursal (RDA): en vez de documentación, cuándo se presentó */}
           <PresentaLaSucursal c={c} />

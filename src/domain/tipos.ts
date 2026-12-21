@@ -213,6 +213,8 @@ export interface Pedido {
   conversacion?: { fecha: string; autor: string; de: 'cobranzas' | 'sucursal'; texto: string }[]
   /** cuándo Cobranzas se lo volvió a pedir (los días de espera se cuentan desde ahí) */
   reabierto?: string | null
+  /** cuándo Cobranzas corrigió lo último que le escribió (antes de que la sucursal conteste) */
+  editado?: string | null
 }
 
 export interface Compromiso {

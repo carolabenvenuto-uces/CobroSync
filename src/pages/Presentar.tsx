@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useMensajeTemporal } from '../lib/useMensajeTemporal'
+import { DeshacerPresentacion } from '../components/DeshacerPresentacion'
 import { ArrowLeft, CalendarCheck, Check, ChevronDown, ChevronRight, Copy, Download, ExternalLink, Mail, MonitorUp, Search, X } from 'lucide-react'
 import { EtiquetaMipyme } from '../components/ui/Badges'
 import { EncabezadoPagina } from '../components/ui/Card'
@@ -47,6 +48,16 @@ export default function Presentar() {
       comprobantes.filter(
         (c) => c.tipo === 'FC' && !c.pausa && (c.reenviar || (calcularSemaforo(c, hoy).etapa === 'pres_pendiente' && c.documentos.length > 0 && c.documentos.every((d) => d.url || d.archivo))),
       ),
+    [comprobantes, hoy],
+  )
+  // Las que se marcaron presentadas hoy (por cualquiera de Cobranzas): para deshacer la que se marcó por error
+  const [verHoy, setVerHoy] = useState(false)
+  const presentadasHoy = useMemo(
+    () =>
+      comprobantes
+        .filter((c) => c.tipo === 'FC' && c.fechaPresentacion && c.estado === 'presentada')
+        .map((c) => ({ c, e: [...c.eventos].reverse().find((e) => e.tipo === 'presentacion' && e.fecha === hoy) }))
+        .filter((x): x is { c: Comprobante; e: NonNullable<typeof x.e> } => !!x.e),
     [comprobantes, hoy],
   )
   const texto = buscar.trim().toLowerCase()
@@ -434,6 +445,32 @@ export default function Presentar() {
           </p>
         )}
       </div>
+
+      {presentadasHoy.length > 0 && (
+        <div className="mt-6">
+          <button type="button" onClick={() => setVerHoy(!verHoy)} className="inline-flex items-center gap-1 text-sm font-semibold text-slate-600 hover:underline">
+            <ChevronRight className={`h-4 w-4 transition ${verHoy ? 'rotate-90' : ''}`} /> Presentadas hoy ({presentadasHoy.length})
+          </button>
+          {verHoy && (
+            <ul className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+              {presentadasHoy.map(({ c, e }) => (
+                <li key={c.id} className="flex flex-wrap items-start justify-between gap-2 px-4 py-2.5 text-sm">
+                  <span className="min-w-0">
+                    <button type="button" onClick={() => abrirLegajo(c.id)} className="font-semibold text-marca hover:underline">
+                      {formatoComprobante(c)}
+                    </button>
+                    <span className="text-slate-600"> · {compania(c.aseguradoraId)?.nombre ?? c.aseguradoraId}{c.siniestro ? ` · ${c.siniestro}` : ''}</span>
+                    <span className="block text-xs text-slate-500">
+                      {e.texto} · {e.autor}
+                    </span>
+                  </span>
+                  <DeshacerPresentacion c={c} compacto onListo={(t, error) => setMensaje({ texto: `${formatoComprobante(c)}: ${t}`, error })} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       {/* Pantalla de una compañía: elegir, descargar, enviar y marcar */}
       {grupo &&

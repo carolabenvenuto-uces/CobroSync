@@ -85,12 +85,22 @@ export default function Ingresos() {
       .catch((e: Error) => setError(e.message))
   }, [conGoogle])
 
+  const ingresosActuales = ingresos
   async function leerArchivo(f: File | undefined) {
     if (!f) return
     setError('')
     setAviso('')
     setLeyendo(true)
     try {
+      // Lo último del servidor (por ejemplo, un pago esperado que cargó otra persona hace un rato)
+      let ingresos = ingresosActuales
+      try {
+        const r = await obtenerIngresosConInicioDeGoogle()
+        ingresos = r.ingresos
+        setIngresos(r.ingresos)
+      } catch {
+        /* sigue con lo que hay en pantalla */
+      }
       const datosArchivo = await f.arrayBuffer()
       const inicio = new Uint8Array(datosArchivo.slice(0, 2))
       // .xlsx (Galicia) empieza con "PK"; el .xls del BBVA, con la hoja de los últimos 60 días
@@ -166,7 +176,11 @@ export default function Ingresos() {
         const ing = m.unirA ? r.ingresos.find((x) => x.id === m.unirA && x.banco !== 'Esperado') : undefined
         if (ing) for (const id of ing.facturas) actualizarComprobante(id, { fechaPago: ing.fecha })
       }
-      setAviso(`${previa.banco}: ${r.nuevos} ${r.nuevos === 1 ? 'pago nuevo' : 'pagos nuevos'}${r.unidos ? ` · ${r.unidos} ${r.unidos === 1 ? 'pago esperado completado' : 'pagos esperados completados'}` : ''}${r.repetidos ? ` · ${r.repetidos} ya estaban cargados` : ''}${r.anteriores ? ` · ${r.anteriores} anteriores al ${formatoFecha(desde ?? '')}, no se cargan` : ''}.`)
+      // Cuáles entraron, para que se vea qué se sumó
+      const detalle = (r.nuevosDetalle ?? []).map((n) => `${n.aseguradoraId ? nombre(n.aseguradoraId) : 'Sin identificar'} ${formatoPesos(n.importe)}${n.unido ? ' (con su pago esperado)' : ''}`)
+      setAviso(
+        `${previa.banco}: ${r.nuevos} ${r.nuevos === 1 ? 'pago nuevo' : 'pagos nuevos'}${r.unidos ? ` · ${r.unidos} ${r.unidos === 1 ? 'pago esperado completado' : 'pagos esperados completados'}` : ''}${r.repetidos ? ` · ${r.repetidos} ya estaban cargados` : ''}${r.anteriores ? ` · ${r.anteriores} anteriores al ${formatoFecha(desde ?? '')}, no se cargan` : ''}.${detalle.length ? ` ${detalle.join(' · ')}.` : ''}`,
+      )
       setPrevia(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -178,7 +192,19 @@ export default function Ingresos() {
   function cambiarLocal(id: string, cambios: Partial<Ingreso>) {
     setIngresos((l) => (l ?? []).map((i) => (i.id === id ? { ...i, ...cambios } : i)))
   }
-  async function cambiar(id: string, cambios: Parameters<typeof cambiarIngresoEnGoogle>[1]) {
+  async function cambiar(id: string, cambiosPedidos: Parameters<typeof cambiarIngresoEnGoogle>[1]) {
+    // Pago esperado: se guarda lo que tiene que ingresar, para que se una solo cuando entra al banco
+    const ing = (ingresos ?? []).find((x) => x.id === id)
+    let cambios = cambiosPedidos
+    if (ing?.banco === 'Esperado' && ('facturas' in cambios || 'retenciones' in cambios)) {
+      const ids = cambios.facturas ?? ing.facturas
+      const total = ids.reduce((t, f) => {
+        const c = porId.get(f)
+        return t + (c ? saldoFactura(c) : 0)
+      }, 0)
+      const ret = 'retenciones' in cambios ? (cambios.retenciones ?? 0) : (ing.retenciones ?? 0)
+      cambios = { ...cambios, importe: Math.round((total - ret) * 100) / 100 }
+    }
     const { aprender: _a, ...locales } = cambios
     cambiarLocal(id, locales as Partial<Ingreso>)
     setCambiosEnCurso((n) => n + 1)
@@ -239,7 +265,7 @@ export default function Ingresos() {
   const visibles = conCuenta.filter((x) => x.estado !== 'descartado')
   const mes = hoy.slice(0, 7)
   const tarjetas = [
-    { titulo: `Ingresado en ${['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][Number(mes.slice(5)) - 1]}`, valor: formatoPesos(visibles.filter((x) => x.i.aseguradoraId && (x.i.fechaAcreditacion || x.i.fecha).startsWith(mes) && (x.i.fechaAcreditacion || x.i.fecha) <= hoy).reduce((t, x) => t + x.i.importe, 0)) },
+    { titulo: `Ingresado en ${['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][Number(mes.slice(5)) - 1]}`, valor: formatoPesos(visibles.filter((x) => x.i.aseguradoraId && x.i.banco !== 'Esperado' && (x.i.fechaAcreditacion || x.i.fecha).startsWith(mes) && (x.i.fechaAcreditacion || x.i.fecha) <= hoy).reduce((t, x) => t + x.i.importe, 0)) },
     // Los eCheqs recibidos que todavía no llegaron a su fecha de pago (antes no se pueden depositar)
     { titulo: 'eCheqs con pago a futuro', valor: formatoPesos(visibles.filter((x) => x.i.aseguradoraId && x.i.fechaAcreditacion && x.i.fechaAcreditacion > hoy).reduce((t, x) => t + x.i.importe, 0)) },
     { titulo: 'Esperando el ingreso', valor: String(visibles.filter((x) => x.estado === 'esperando').length) },

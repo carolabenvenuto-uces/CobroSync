@@ -770,6 +770,11 @@ prueba('ingresos: un extracto subido dos veces no se repite; al asignar la compa
   const conUnion = gs('guardarIngresos', [{ clave: 'BBVA|2026-12-20|77.00|983', banco: 'BBVA', fecha: '2026-12-20', importe: 77, texto: '', aseguradoraId: a.id, unirA: esp.id }])
   const unido = conUnion.ingresos.find((i) => i.id === esp.id)
   esperar(conUnion.unidos === 1 && conUnion.nuevos === 0 && unido.banco === 'BBVA' && unido.importe === 77 && unido.facturas[0] === c.id && unido.retenciones === 5, JSON.stringify(unido))
+  // Sin que la pantalla lo sepa (la de quien sube el extracto no tenía el esperado): lo une el servidor por compañía e importe
+  const esp3 = gs('crearPagoEsperado', a.id)
+  gs('cambiarIngreso', esp3.id, { importe: 1000, retenciones: 50 })
+  const solo = gs('guardarIngresos', [{ clave: 'GAL|2026-12-22|1000.04|Z', banco: 'Galicia', fecha: '2026-12-22', importe: 1000.04, texto: '', aseguradoraId: a.id }])
+  esperar(solo.unidos === 1 && solo.nuevos === 0 && solo.ingresos.find((i) => i.id === esp3.id).banco === 'Galicia', JSON.stringify({ u: solo.unidos, n: solo.nuevos }))
   // Con "Unir": el del banco ya cargado pasa al esperado y se borra
   const esp2 = gs('crearPagoEsperado', a.id)
   gs('cambiarIngreso', esp2.id, { retenciones: 3 })

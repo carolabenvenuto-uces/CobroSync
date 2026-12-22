@@ -273,11 +273,11 @@ export default function Ingresos() {
     { titulo: `Ingresado en ${['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][Number(mes.slice(5)) - 1]}`, valor: formatoPesos(visibles.filter((x) => x.i.aseguradoraId && x.i.banco !== 'Esperado' && (x.i.fechaAcreditacion || x.i.fecha).startsWith(mes) && (x.i.fechaAcreditacion || x.i.fecha) <= hoy).reduce((t, x) => t + x.i.importe, 0)) },
     // Los eCheqs recibidos que todavía no llegaron a su fecha de pago (antes no se pueden depositar)
     { titulo: 'eCheqs con pago a futuro', valor: formatoPesos(visibles.filter((x) => x.i.aseguradoraId && x.i.fechaAcreditacion && x.i.fechaAcreditacion > hoy).reduce((t, x) => t + x.i.importe, 0)) },
-    { titulo: 'Esperando el ingreso', valor: String(visibles.filter((x) => x.estado === 'esperando').length) },
+    { titulo: 'Esperando el ingreso del pago', valor: String(visibles.filter((x) => x.estado === 'esperando').length) },
     { titulo: 'Sin identificar', valor: String(visibles.filter((x) => x.estado === 'sin_identificar').length) },
     { titulo: 'Sin facturas', valor: String(visibles.filter((x) => x.estado === 'sin_facturas').length) },
-    { titulo: 'Falta retenciones', valor: formatoPesos(visibles.filter((x) => x.estado === 'falta_retenciones' || x.estado === 'diferencia').reduce((t, x) => t + x.i.importe, 0)) },
-    { titulo: 'Listos para cobrar', valor: String(visibles.filter((x) => x.estado === 'para_cobrar').length) },
+    { titulo: 'Esperando retenciones', valor: formatoPesos(visibles.filter((x) => x.estado === 'falta_retenciones' || x.estado === 'diferencia').reduce((t, x) => t + x.i.importe, 0)) },
+    { titulo: 'Listos para conciliar', valor: String(visibles.filter((x) => x.estado === 'para_cobrar').length) },
   ]
 
   const columnas: Columna<(typeof conCuenta)[number]>[] = [
@@ -961,7 +961,7 @@ function FichaIngreso({
             )}
             {x.estado === 'para_cobrar' && (
               <button type="button" onClick={cobrar} className="mt-2 w-full rounded-lg bg-esmeralda px-3 py-2 text-sm font-semibold text-white hover:bg-teal-600">
-                Pasar las facturas a cobradas ({formatoFecha(i.fecha)})
+                Conciliar: pasar las facturas a cobradas ({formatoFecha(i.fecha)})
               </button>
             )}
             {x.estado === 'cobrado' && <p className="text-xs font-semibold text-teal-800">Las facturas ya están cobradas.</p>}

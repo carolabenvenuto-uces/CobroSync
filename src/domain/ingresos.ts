@@ -23,6 +23,8 @@ export interface MovimientoBanco {
   concepto: string
   /** compañía reconocida ('' = sin identificar) */
   aseguradoraId: string
+  /** eCheq: el día que la plata entra al banco (fecha de pago del cheque); la fecha es cuando se recibió */
+  fechaAcreditacion?: string
 }
 
 export interface Ingreso extends MovimientoBanco {
@@ -110,8 +112,10 @@ export function leerExtracto(filas: string[][]): { banco: Banco; movimientos: Om
         const nro = (f[cNro] ?? '').trim()
         return {
           banco: 'eCheq' as const,
-          // Cuenta como cobro el día en que se cobra el cheque, no cuando se recibe
-          fecha: fechaIso(f[cPago]),
+          // La factura queda cobrada el día que se recibe el cheque (el archivo trae la fecha de emisión);
+          // la plata entra al banco en la fecha de pago del cheque
+          fecha: fechaIso(f[cEmision] ?? '') || fechaIso(f[cPago]),
+          fechaAcreditacion: fechaIso(f[cPago]),
           importe: importe(f[cMonto]),
           texto: (f[cEmisor] ?? '').trim(),
           cuit: cuit.length === 11 ? cuit : '',

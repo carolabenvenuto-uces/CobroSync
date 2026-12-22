@@ -106,15 +106,28 @@ export default function Ingresos() {
       const lista = movimientos.filter((m) => !desde || m.fecha >= desde).map((m) => {
         const aseguradoraId = reconocer(m, aseguradoras)
         // La acreditación en el banco de un eCheq ya cargado: no se carga otra vez
-        const esEcheq = m.banco !== 'eCheq' && (ingresos ?? []).some((i) => i.banco === 'eCheq' && !i.descartado && i.fecha === m.fecha && Math.abs(i.importe - m.importe) < 0.01)
+        const esEcheq = m.banco !== 'eCheq' && (ingresos ?? []).some((i) => i.banco === 'eCheq' && !i.descartado && (i.fechaAcreditacion || i.fecha) === m.fecha && Math.abs(i.importe - m.importe) < 0.01)
         const grupo: Grupo = esEcheq ? 'echeq' : aseguradoraId ? 'compania' : pareceCompania(m.texto, m.concepto) ? 'parece' : 'otro'
         return { ...m, aseguradoraId, grupo, elegido: grupo === 'compania' || grupo === 'parece' }
       })
+      if (!lista.length && banco !== 'eCheq') {
+        setAviso(`${banco}: no hay movimientos desde el ${formatoFecha(desde ?? '')}.`)
+        return
+      }
+      // eCheqs que ya estaban cargados: se mandan igual para corregir sus fechas (y ocultar los recibidos antes)
+      const cargadas = new Set((ingresos ?? []).map((i) => i.clave))
+      const correcciones = banco === 'eCheq' ? movimientos.filter((m) => cargadas.has(m.clave)) : []
+      if (!lista.length && correcciones.length) {
+        const r = await guardarIngresosEnGoogle(correcciones.map((m) => ({ ...m, aseguradoraId: '' })))
+        setIngresos(r.ingresos)
+        setAviso('eCheqs: no hay cheques nuevos desde la fecha de inicio. Se corrigieron las fechas de los que ya estaban cargados.')
+        return
+      }
       if (!lista.length) {
         setAviso(`${banco}: no hay movimientos desde el ${formatoFecha(desde ?? '')}.`)
         return
       }
-      setPrevia({ banco, movimientos: lista })
+      setPrevia({ banco, movimientos: lista, correcciones })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -129,7 +142,8 @@ export default function Ingresos() {
     const elegidos = previa.movimientos.filter((m) => m.elegido).map(({ elegido: _e, grupo, ...m }) => ({ ...m, aprender: grupo !== 'compania' && !!m.aseguradoraId && !!m.texto && !m.cuit }))
     setGuardando(true)
     try {
-      const r = await guardarIngresosEnGoogle(elegidos)
+      const yaEnLista = new Set(elegidos.map((m) => m.clave))
+      const r = await guardarIngresosEnGoogle([...elegidos, ...(previa.correcciones ?? []).filter((m) => !yaEnLista.has(m.clave)).map((m) => ({ ...m, aseguradoraId: '' }))])
       setIngresos(r.ingresos)
       setAviso(`${previa.banco}: ${r.nuevos} ${r.nuevos === 1 ? 'pago nuevo' : 'pagos nuevos'}${r.repetidos ? ` · ${r.repetidos} ya estaban cargados` : ''}${r.anteriores ? ` · ${r.anteriores} anteriores al ${formatoFecha(desde ?? '')}, no se cargan` : ''}.`)
       setPrevia(null)
@@ -178,7 +192,9 @@ export default function Ingresos() {
   const visibles = conCuenta.filter((x) => x.estado !== 'descartado')
   const mes = hoy.slice(0, 7)
   const tarjetas = [
-    { titulo: `Ingresado en ${['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][Number(mes.slice(5)) - 1]}`, valor: formatoPesos(visibles.filter((x) => x.i.aseguradoraId && x.i.fecha.startsWith(mes)).reduce((t, x) => t + x.i.importe, 0)) },
+    { titulo: `Ingresado en ${['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][Number(mes.slice(5)) - 1]}`, valor: formatoPesos(visibles.filter((x) => x.i.aseguradoraId && (x.i.fechaAcreditacion || x.i.fecha).startsWith(mes) && (x.i.fechaAcreditacion || x.i.fecha) <= hoy).reduce((t, x) => t + x.i.importe, 0)) },
+    // Los eCheqs recibidos cuya plata todavía no entró al banco
+    { titulo: 'eCheqs a acreditar', valor: formatoPesos(visibles.filter((x) => x.i.aseguradoraId && x.i.fechaAcreditacion && x.i.fechaAcreditacion > hoy).reduce((t, x) => t + x.i.importe, 0)) },
     { titulo: 'Sin identificar', valor: String(visibles.filter((x) => x.estado === 'sin_identificar').length) },
     { titulo: 'Sin facturas', valor: String(visibles.filter((x) => x.estado === 'sin_facturas').length) },
     { titulo: 'Falta retenciones', valor: formatoPesos(visibles.filter((x) => x.estado === 'falta_retenciones' || x.estado === 'diferencia').reduce((t, x) => t + x.i.importe, 0)) },
@@ -186,7 +202,17 @@ export default function Ingresos() {
   ]
 
   const columnas: Columna<(typeof conCuenta)[number]>[] = [
-    { clave: 'fecha', titulo: 'Fecha', orden: (x) => x.i.fecha, celda: (x) => <span className="whitespace-nowrap">{formatoFecha(x.i.fecha)}</span> },
+    {
+      clave: 'fecha',
+      titulo: 'Fecha',
+      orden: (x) => x.i.fecha,
+      celda: (x) => (
+        <div className="whitespace-nowrap">
+          {formatoFecha(x.i.fecha)}
+          {x.i.fechaAcreditacion && x.i.fechaAcreditacion !== x.i.fecha && <div className="text-[11px] text-slate-500">se acredita el {formatoFecha(x.i.fechaAcreditacion)}</div>}
+        </div>
+      ),
+    },
     { clave: 'banco', titulo: 'Banco', filtro: (x) => x.i.banco, celda: (x) => x.i.banco },
     {
       clave: 'compania',
@@ -273,7 +299,7 @@ export default function Ingresos() {
       {error && <p className="mb-4 rounded-lg border border-sem-rojo/30 bg-sem-rojo/5 px-4 py-3 text-sm text-red-900">{error}</p>}
       {aviso && <p className="mb-4 rounded-lg border border-esmeralda/30 bg-esmeralda/5 px-4 py-3 text-sm text-teal-900">{aviso}</p>}
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
+      <div className="mb-4 grid gap-3 sm:grid-cols-3 xl:grid-cols-6">
         {tarjetas.map((t) => (
           <div key={t.titulo} className="rounded-xl border border-slate-200 bg-white p-4">
             <div className="text-xs font-semibold text-slate-500">{t.titulo}</div>
@@ -312,7 +338,12 @@ export default function Ingresos() {
 }
 
 type Grupo = 'compania' | 'parece' | 'echeq' | 'otro'
-type Previa = { banco: string; movimientos: (MovimientoBanco & { elegido: boolean; grupo: Grupo })[] }
+type Previa = {
+  banco: string
+  movimientos: (MovimientoBanco & { elegido: boolean; grupo: Grupo })[]
+  /** eCheqs ya cargados (con la fecha vieja) que se corrigen sin mostrarse */
+  correcciones?: Omit<MovimientoBanco, 'aseguradoraId'>[]
+}
 
 /** Lo que se leyó del extracto, antes de guardarlo: los de compañías van elegidos; el resto, a elección. */
 function VistaPrevia({
@@ -512,8 +543,13 @@ function FichaIngreso({
   function cobrar() {
     for (const c of x.facturas) {
       if (c.estado === 'cobrada') continue
-      actualizarComprobante(c.id, { estado: 'cobrada', fechaCobro: i.fecha, importeCobrado: null })
-      registrarEvento(c.id, 'mensaje', `Cobro registrado el ${formatoFecha(i.fecha)}: pago del ${i.banco} por ${formatoPesos(i.importe)}, con las retenciones recibidas`)
+      const acredita = i.fechaAcreditacion && i.fechaAcreditacion !== i.fecha ? i.fechaAcreditacion : null
+      actualizarComprobante(c.id, { estado: 'cobrada', fechaCobro: i.fecha, importeCobrado: null, fechaAcreditacion: acredita })
+      registrarEvento(
+        c.id,
+        'mensaje',
+        `Cobro registrado el ${formatoFecha(i.fecha)}: ${i.banco === 'eCheq' ? 'eCheq' : `pago del ${i.banco}`} por ${formatoPesos(i.importe)}, con las retenciones recibidas${acredita ? `. La plata entra al banco el ${formatoFecha(acredita)}` : ''}`,
+      )
     }
   }
 
@@ -705,10 +741,12 @@ function FichaIngreso({
                 </p>
               )
             )}
-            {x.estado === 'para_cobrar' && i.fecha > hoy && (
-              <p className="mt-2 rounded-lg bg-fondo px-3 py-2 text-xs text-slate-600">Se pasan a cobradas el {formatoFecha(i.fecha)}, cuando se cobra el cheque.</p>
+            {i.fechaAcreditacion && i.fechaAcreditacion !== i.fecha && (
+              <p className="mt-2 rounded-lg bg-fondo px-3 py-2 text-xs text-slate-600">
+                La plata entra al banco el <strong>{formatoFecha(i.fechaAcreditacion)}</strong> (fecha de pago del cheque).
+              </p>
             )}
-            {x.estado === 'para_cobrar' && i.fecha <= hoy && (
+            {x.estado === 'para_cobrar' && (
               <button type="button" onClick={cobrar} className="mt-2 w-full rounded-lg bg-esmeralda px-3 py-2 text-sm font-semibold text-white hover:bg-teal-600">
                 Pasar las facturas a cobradas ({formatoFecha(i.fecha)})
               </button>

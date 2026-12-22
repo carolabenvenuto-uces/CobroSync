@@ -55,6 +55,8 @@ var HOJAS = {
       'pasos',
       // Compañías que van por mail o por plataforma según la orden (La Caja: mail o CLAIMS): la elegida en Revisar
       'viaElegida',
+      // Cobrada con un eCheq: el día que la plata entra al banco (la fecha de pago del cheque)
+      'fechaAcreditacion',
     ],
   },
   lecturas: { nombre: 'Lecturas', columnas: ['email', 'ids', 'actualizado'] },
@@ -70,7 +72,7 @@ var HOJAS = {
   // Pagos de las compañías en los bancos (de los extractos del BBVA y del Galicia)
   ingresos: {
     nombre: 'Ingresos',
-    columnas: ['id', 'clave', 'banco', 'fecha', 'importe', 'aseguradoraId', 'texto', 'cuit', 'referencia', 'concepto', 'facturas', 'retenciones', 'descartado', 'cargadoPor', 'cargadoEl', 'notas', 'retencionesDetalle'],
+    columnas: ['id', 'clave', 'banco', 'fecha', 'importe', 'aseguradoraId', 'texto', 'cuit', 'referencia', 'concepto', 'facturas', 'retenciones', 'descartado', 'cargadoPor', 'cargadoEl', 'notas', 'retencionesDetalle', 'fechaAcreditacion'],
   },
 };
 
@@ -2104,7 +2106,7 @@ function ingresoDeFila_(o) {
   if (typeof det === 'string') { try { det = det ? JSON.parse(det) : null; } catch (e) { det = null; } }
   o.retencionesDetalle = det && typeof det === 'object' && !Array.isArray(det) ? det : null;
   o.facturas = Array.isArray(o.facturas) ? o.facturas : [];
-  ['aseguradoraId', 'texto', 'cuit', 'referencia', 'concepto', 'notas'].forEach(function (k) { if (o[k] === null || o[k] === undefined) o[k] = ''; });
+  ['aseguradoraId', 'texto', 'cuit', 'referencia', 'concepto', 'notas', 'fechaAcreditacion'].forEach(function (k) { if (o[k] === null || o[k] === undefined) o[k] = ''; });
   return o;
 }
 
@@ -2175,13 +2177,16 @@ function guardarIngresos(lista) {
     var repetidos = 0;
     var anteriores = 0;
     (lista || []).forEach(function (m) {
-      if (desde && String(m.fecha || '') < desde) { anteriores++; return; }
       var clave = String(m.clave || '');
+      // Un eCheq ya cargado: se corrigen sus fechas (la de recepción y la de acreditación)
+      if (clave && claves[clave] && m.banco === 'eCheq') { actualizarFechasEcheq_(hoja, clave, m); repetidos++; return; }
+      if (desde && String(m.fecha || '') < desde) { anteriores++; return; }
       if (!clave || claves[clave]) { repetidos++; return; }
       claves[clave] = true;
       if (m.aprender && m.aseguradoraId && m.texto) aprenderNombreBanco_(m.aseguradoraId, m.texto);
       var o = {
         id: 'ing-' + Utilities.getUuid().slice(0, 8), clave: clave, banco: m.banco, fecha: m.fecha, importe: Number(m.importe) || 0,
+        fechaAcreditacion: m.fechaAcreditacion || '',
         aseguradoraId: m.aseguradoraId || '', texto: m.texto || '', cuit: m.cuit || '', referencia: m.referencia || '', concepto: m.concepto || '',
         facturas: [], retenciones: '', retencionesDetalle: '', descartado: '', cargadoPor: u.nombre || u.email, cargadoEl: hoy_(), notas: '',
       };
@@ -2190,6 +2195,19 @@ function guardarIngresos(lista) {
     if (filas.length) hoja.getRange(hoja.getLastRow() + 1, 1, filas.length, HOJAS.ingresos.columnas.length).setValues(filas);
     return { nuevos: filas.length, repetidos: repetidos, anteriores: anteriores, desde: desde, ingresos: leerIngresos_().filter(function (i) { return !desde || String(i.fecha) >= desde; }) };
   });
+}
+
+/** Corrige la fecha y la fecha de acreditación de un eCheq ya cargado (se cargaban con la de pago). */
+function actualizarFechasEcheq_(hoja, clave, m) {
+  var cols = HOJAS.ingresos.columnas;
+  var cClave = cols.indexOf('clave'), cFecha = cols.indexOf('fecha'), cAcred = cols.indexOf('fechaAcreditacion');
+  var datos = hoja.getRange(2, 1, Math.max(0, hoja.getLastRow() - 1), cols.length).getValues();
+  for (var i = 0; i < datos.length; i++) {
+    if (String(datos[i][cClave]) !== clave) continue;
+    if (m.fecha && String(datos[i][cFecha]) !== m.fecha) hoja.getRange(i + 2, cFecha + 1).setValue(m.fecha);
+    if (m.fechaAcreditacion && String(datos[i][cAcred]) !== m.fechaAcreditacion) hoja.getRange(i + 2, cAcred + 1).setValue(m.fechaAcreditacion);
+    return;
+  }
 }
 
 /**

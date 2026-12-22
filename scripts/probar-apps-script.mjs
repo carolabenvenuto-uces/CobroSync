@@ -756,6 +756,11 @@ prueba('ingresos: un extracto subido dos veces no se repite; al asignar la compa
   esperar(conInicio.desde === '2026-12-02' && conInicio.ingresos.every((i) => i.fecha >= '2026-12-02'), JSON.stringify(conInicio.ingresos.map((i) => i.fecha)))
   const viejo = gs('guardarIngresos', [{ clave: 'BBVA|2026-11-30|10.00|X|0', banco: 'BBVA', fecha: '2026-11-30', importe: 10, texto: '', aseguradoraId: a.id }])
   esperar(viejo.nuevos === 0 && viejo.anteriores === 1, JSON.stringify({ n: viejo.nuevos, a: viejo.anteriores }))
+  // Un eCheq cargado con la fecha de pago: al volver a subirlo se corrige con la de recepción y queda afuera si es anterior
+  gs('guardarIngresos', [{ clave: 'eCheq|PRUEBA1', banco: 'eCheq', fecha: '2026-12-05', fechaAcreditacion: '2026-12-05', importe: 50, texto: '', aseguradoraId: a.id }])
+  const otraVez = gs('guardarIngresos', [{ clave: 'eCheq|PRUEBA1', banco: 'eCheq', fecha: '2026-11-20', fechaAcreditacion: '2026-12-05', importe: 50, texto: '', aseguradoraId: a.id }])
+  esperar(otraVez.nuevos === 0 && !otraVez.ingresos.some((i) => i.clave === 'eCheq|PRUEBA1'), 'el eCheq recibido antes del inicio sigue a la vista')
+  esperar(gs('obtenerIngresos').find((i) => i.clave === 'eCheq|PRUEBA1').fechaAcreditacion === '2026-12-05', 'sin fecha de acreditación')
   gs('fijarInicioIngresos', '')
   esperar(gs('obtenerIngresosConInicio').desde === '', 'no se borró el inicio')
   como('rocamora@svaauto.com.ar')

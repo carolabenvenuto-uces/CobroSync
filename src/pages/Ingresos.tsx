@@ -339,7 +339,7 @@ function VistaPrevia({
     onCambiar({ ...previa, movimientos: previa.movimientos.map((m) => (m.clave === clave ? { ...m, ...c } : m)) })
   const elegidos = previa.movimientos.filter((m) => m.elegido)
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-noche/30 p-4" role="dialog" aria-modal="true" onClick={onCerrar}>
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-noche/30 p-2 sm:p-4" role="dialog" aria-modal="true" onClick={onCerrar}>
       <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -500,8 +500,8 @@ function FichaIngreso({
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-noche/30 p-4" role="dialog" aria-modal="true" onClick={onCerrar}>
-      <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-noche/30 p-2 sm:p-4" role="dialog" aria-modal="true" onClick={onCerrar}>
+      <div className="max-h-[94vh] w-full max-w-[min(96rem,96vw)] overflow-y-auto overflow-x-hidden rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="flex items-center gap-2 text-lg font-extrabold text-noche">
@@ -529,8 +529,8 @@ function FichaIngreso({
           </div>
         </div>
 
-        <div className="mt-5 grid items-start gap-4 md:grid-cols-[1fr_18rem]">
-          <section className="space-y-3 rounded-xl border border-slate-200 p-4">
+        <div className="mt-5 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+          <section className="min-w-0 space-y-3 rounded-xl border border-slate-200 p-4">
             <label className="block text-xs font-semibold text-slate-600">
               Compañía
               <select
@@ -600,7 +600,7 @@ function FichaIngreso({
                     </button>
                   </div>
                 )}
-                <ul className="max-h-[26rem] divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 text-sm">
+                <ul className="max-h-[55vh] divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 text-sm">
                   {vistas.map((c) => (
                     <li key={c.id}>
                       <label className="flex cursor-pointer items-center gap-2 px-3 py-1.5 hover:bg-fondo">

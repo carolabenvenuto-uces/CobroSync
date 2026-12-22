@@ -251,6 +251,14 @@ export interface Comprobante {
   ncReferencia: string | null
   /** en una NC: si la sucursal avisó a cobranzas (o cobranzas ya la revisó) */
   ncInformada: boolean | null
+  /** en una NC (caso revisado por Cobranzas): la factura que motivó la NC */
+  ncFacturaOriginal?: string | null
+  /** en una NC: la factura nueva, si se refacturó */
+  ncRefactura?: string | null
+  /** en una NC: qué se hizo con ella (cruce con la nueva, presentar, interna) */
+  ncResolucion?: ResolucionNc | null
+  /** en una NC cruzada con la factura nueva: lo que no coincide (diferencia por anulación / refacturación) */
+  ncDiferencia?: number | null
   compromiso: Compromiso | null
   /**
    * la sucursal avisó una nota de crédito para esta factura (la NC llega después con Quiter):
@@ -361,6 +369,9 @@ export interface DatosApp {
 }
 
 /** Si lo que anuló una nota de crédito se vuelve a facturar: sí (por cuánto, si se sabe) o no (por qué). */
+/** Qué se hace con una nota de crédito, una vez revisado el caso. */
+export type ResolucionNc = 'cruzar' | 'presentar_ambas' | 'presentar_nc' | 'interna'
+
 export interface Refacturacion {
   decision: 'si' | 'no'
   importe?: number | null

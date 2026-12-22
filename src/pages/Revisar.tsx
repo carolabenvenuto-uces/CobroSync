@@ -10,7 +10,8 @@ import { atendidaPorOtra } from '../domain/pedidos'
 import { aprobar, documentosDe, linkVistaPrevia, nombreDocumento, noSePuedeMover, observar, paraRevisar } from '../domain/revision'
 import { calcularSemaforo, NOMBRE_ESTADO_DOCUMENTO } from '../domain/semaforo'
 import { ElegirMotivo, motivoListo } from '../components/ElegirMotivo'
-import type { Comprobante, TipoDocumento } from '../domain/tipos'
+import type { Comprobante, ResolucionNc, TipoDocumento } from '../domain/tipos'
+import { posiblesNuevas, posiblesOriginales, RESOLUCIONES_NC, resolverCaso } from '../domain/casoNc'
 import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
 
 const COLOR_ESTADO: Record<string, string> = {
@@ -177,6 +178,11 @@ export default function Revisar() {
   // Compañías con otra plataforma (Allianz y Utrace): hay que elegir a cuál va, según la orden, antes de aprobar
   const [ordenElegida, setOrdenElegida] = useState(false)
   const [viaElegidaAca, setViaElegidaAca] = useState(false)
+  // Caso de nota de crédito: a qué factura corresponde, la refacturación y qué se hace (se elige acá)
+  const [ncOriginal, setNcOriginal] = useState('')
+  const [ncNueva, setNcNueva] = useState('')
+  const [ncResolucion, setNcResolucion] = useState<ResolucionNc | ''>('')
+  const [ncUsarOrden, setNcUsarOrden] = useState(false)
 
   const enRevision = useMemo(
     () => (datos?.comprobantes ?? []).filter((c) => !c.pausa && calcularSemaforo(c, hoy).etapa === 'en_revision'),
@@ -215,7 +221,14 @@ export default function Revisar() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [c?.id])
   const aseguradora = c ? datos?.aseguradoras.find((a) => a.id === c.aseguradoraId) : undefined
-  const vistas = c ? vistasDe(c) : []
+  const todas = datos?.comprobantes ?? []
+  const esNc = c?.tipo === 'NC'
+  const original = esNc ? todas.find((x) => x.id === ncOriginal) : undefined
+  const nueva = esNc ? todas.find((x) => x.id === ncNueva) : undefined
+  // En una NC se ven también los PDF de la factura que cancela y de la nueva (con sus órdenes)
+  const conPrefijo = (f: Comprobante | undefined, prefijo: string, etiqueta: string) =>
+    f ? vistasDe(f).map((v) => ({ ...v, clave: `${prefijo}-${v.clave}`, titulo: `${etiqueta}: ${v.titulo}` })) : []
+  const vistas = c ? [...vistasDe(c), ...conPrefijo(original, 'orig', 'Cancela'), ...conPrefijo(nueva, 'nueva', 'Nueva')] : []
   const vista = vistas.find((v) => v.clave === vistaElegida) ?? vistas.find((v) => documentosDe(c!).find((d) => d.tipo === v.tipo)?.estado === 'en_revision') ?? vistas[0]
   const revisables = c ? paraRevisar(c, usuario, administradora) : []
 
@@ -281,6 +294,11 @@ export default function Revisar() {
     setPasando(null)
     setOrdenElegida(false)
     setViaElegidaAca(false)
+    setNcOriginal(c?.ncFacturaOriginal ?? c?.ncReferencia ?? '')
+    setNcNueva(c?.ncRefactura ?? '')
+    setNcResolucion(c?.ncResolucion ?? '')
+    setNcUsarOrden(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [c?.id])
 
   function siguiente(id: string) {
@@ -291,11 +309,20 @@ export default function Revisar() {
   // La Caja (mail o CLAIMS según la orden): hay que elegir la vía antes de aprobar
   const eligeVia = !!c && c.tipo === 'FC' && seEligeLaVia(companiaDeC)
   const faltaVia = eligeVia && !viaElegidaAca
+  const necesitaNueva = !!RESOLUCIONES_NC.find((r) => r.clave === ncResolucion)?.necesitaNueva
+  const faltaCaso = esNc && (!original || !ncResolucion || (necesitaNueva && !nueva))
   function aprobarTodo() {
-    if (!c || !lista || !revisables.length || faltaPlataforma || faltaVia) return
+    if (!c || !lista || !revisables.length || faltaPlataforma || faltaVia || faltaCaso) return
     const r = aprobar(c, revisables, hoy)
     actualizarComprobante(c.id, r.campos)
     registrarEvento(c.id, r.evento.tipo, r.evento.texto)
+    // Nota de crédito: se resuelve el caso entero (la NC, la factura que la motivó y la nueva)
+    if (esNc && original && ncResolucion) {
+      for (const x of resolverCaso({ nc: c, original, nueva: necesitaNueva || ncNueva ? nueva : undefined, resolucion: ncResolucion, usarOrdenDeLaOriginal: ncUsarOrden, hoy, autor: usuario })) {
+        actualizarComprobante(x.id, x.campos)
+        if (x.evento) registrarEvento(x.id, 'nota_credito', x.evento)
+      }
+    }
     siguiente(c.id)
   }
   function empezarObservacion() {
@@ -455,6 +482,63 @@ export default function Revisar() {
                 ))}
               </dl>
               {editando && <EditarDatos c={c} onListo={() => setEditando(false)} />}
+              {esNc && (
+                <div className="mt-3 space-y-3 border-t border-slate-200 pt-3">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    Factura que motivó la NC
+                    <select value={ncOriginal} onChange={(e) => setNcOriginal(e.target.value)} className={`${claseSelect} mt-1 w-full font-normal normal-case tracking-normal`}>
+                      <option value="">Elegí la factura…</option>
+                      {posiblesOriginales(c, todas).map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {formatoComprobante(f)} · {formatoFecha(f.fecha)} · {formatoPesos(f.total)} · {f.estado === 'cobrada' ? 'cobrada' : f.estado === 'anulada' ? 'anulada' : f.fechaPresentacion ? 'presentada' : 'sin presentar'}
+                          {f.anulacionInformada ? ' · avisó NC' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    Factura nueva (si se refacturó)
+                    <select value={ncNueva} onChange={(e) => setNcNueva(e.target.value)} className={`${claseSelect} mt-1 w-full font-normal normal-case tracking-normal`}>
+                      <option value="">No se refacturó</option>
+                      {posiblesNuevas(c, original, todas).map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {formatoComprobante(f)} · {formatoFecha(f.fecha)} · {formatoPesos(f.total)}
+                          {original?.siniestro && f.siniestro === original.siniestro ? ' · mismo siniestro' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {nueva && original?.documentos.some((d) => d.tipo === 'orden' && d.estado !== 'faltante') && (
+                    <label className="flex items-start gap-2 text-xs">
+                      <input type="checkbox" checked={ncUsarOrden} onChange={(e) => setNcUsarOrden(e.target.checked)} className="mt-0.5" />
+                      La factura nueva usa la orden firmada de la original
+                      {nueva.documentos.some((d) => d.tipo === 'orden' && d.estado !== 'faltante') ? ' (reemplaza la que tiene)' : ''}
+                    </label>
+                  )}
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Qué se hace</div>
+                    <div className="mt-1 space-y-1.5">
+                      {RESOLUCIONES_NC.map((r) => {
+                        const deshabilitada = r.necesitaNueva && !nueva
+                        return (
+                          <label key={r.clave} className={`flex gap-2 rounded-lg border p-2 text-xs ${ncResolucion === r.clave ? 'border-marca bg-marca/5' : 'border-slate-200'} ${deshabilitada ? 'opacity-50' : 'cursor-pointer'}`}>
+                            <input type="radio" name="resolucion-nc" disabled={deshabilitada} checked={ncResolucion === r.clave} onChange={() => setNcResolucion(r.clave)} className="mt-0.5" />
+                            <span>
+                              <span className="font-semibold text-noche">{r.titulo}</span>
+                              <span className="block text-slate-500">{r.detalle}</span>
+                            </span>
+                          </label>
+                        )
+                      })}
+                    </div>
+                    {ncResolucion === 'cruzar' && nueva && (
+                      <p className="mt-1.5 text-xs text-slate-600">
+                        Diferencia por anulación / refacturación: <strong>{formatoPesos(Math.round((nueva.total - (nueva.acreditado ?? 0) - Math.abs(c.total)) * 100) / 100)}</strong>
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
               <div className="mt-3">
                 <PresentarEn c={c} alRevisar elegido={ordenElegida} onElegir={() => setOrdenElegida(true)} />
                 {eligeVia && (
@@ -543,9 +627,10 @@ export default function Revisar() {
               </div>
             ) : (
               <div className="space-y-2">
+                {faltaCaso && <p className="text-center text-xs font-semibold text-orange-700">Antes de aprobar, elegí la factura que motivó la NC y qué se hace{necesitaNueva && !nueva ? ' (y la factura nueva)' : ''}.</p>}
                 {(faltaPlataforma || faltaVia) && <p className="text-center text-xs font-semibold text-orange-700">Antes de aprobar, elegí {faltaVia && !faltaPlataforma ? 'por dónde' : 'a quién'} se presenta según la orden.</p>}
-                <button type="button" disabled={!lista || faltaPlataforma || faltaVia} onClick={aprobarTodo} className="flex w-full items-center justify-center gap-2 rounded-lg bg-esmeralda px-4 py-2.5 font-semibold text-white hover:bg-teal-600 disabled:opacity-50">
-                  <Check className="h-4 w-4" /> {!lista ? 'Verificando…' : revisables.length > 1 ? 'Aprobar todo' : 'Aprobar'}
+                <button type="button" disabled={!lista || faltaPlataforma || faltaVia || faltaCaso} onClick={aprobarTodo} className="flex w-full items-center justify-center gap-2 rounded-lg bg-esmeralda px-4 py-2.5 font-semibold text-white hover:bg-teal-600 disabled:opacity-50">
+                  <Check className="h-4 w-4" /> {!lista ? 'Verificando…' : esNc ? 'Aprobar el caso' : revisables.length > 1 ? 'Aprobar todo' : 'Aprobar'}
                 </button>
                 <div className="flex gap-2">
                   <button type="button" disabled={!lista} onClick={empezarObservacion} className="flex-1 rounded-lg border border-orange-300 bg-white px-3 py-2 font-semibold text-orange-700 hover:bg-orange-50 disabled:opacity-50">

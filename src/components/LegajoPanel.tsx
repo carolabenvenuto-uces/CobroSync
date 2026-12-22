@@ -1,3 +1,4 @@
+import { RESOLUCIONES_NC } from '../domain/casoNc'
 import { limpiarSiniestro } from '../domain/siniestros'
 import { ResponderRefacturacion } from './ResponderRefacturacion'
 import { textoRefacturacion, tieneNotaDeCredito } from '../domain/refacturacion'
@@ -924,6 +925,36 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
                     </p>
                   )}
                   {aviso && <p className="mt-1 text-xs text-slate-600">Motivo que informó la sucursal: {aviso.texto}</p>}
+                  {/* El caso revisado por Cobranzas: de qué factura es, la refacturación y qué se hizo */}
+                  {c.ncResolucion &&
+                    (() => {
+                      const orig = datos?.comprobantes.find((x) => x.id === c.ncFacturaOriginal)
+                      const nva = datos?.comprobantes.find((x) => x.id === c.ncRefactura)
+                      return (
+                        <div className="mt-2 space-y-0.5 border-t border-red-200 pt-2 text-xs text-slate-700">
+                          <p>
+                            <strong>{RESOLUCIONES_NC.find((r) => r.clave === c.ncResolucion)?.titulo}</strong>
+                          </p>
+                          {orig && (
+                            <p>
+                              Corresponde a{' '}
+                              <button type="button" onClick={() => abrirLegajo(orig.id)} className="font-semibold text-marca hover:underline">
+                                {formatoComprobante(orig)}
+                              </button>
+                            </p>
+                          )}
+                          {nva && (
+                            <p>
+                              Refacturada en{' '}
+                              <button type="button" onClick={() => abrirLegajo(nva.id)} className="font-semibold text-marca hover:underline">
+                                {formatoComprobante(nva)}
+                              </button>
+                            </p>
+                          )}
+                          {typeof c.ncDiferencia === 'number' && c.ncDiferencia !== 0 && <p>Diferencia por anulación / refacturación: {formatoPesos(c.ncDiferencia)}</p>}
+                        </div>
+                      )
+                    })()}
                 </section>
               )
             })()}

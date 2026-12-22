@@ -237,9 +237,10 @@ export type EstadoIngreso = 'sin_identificar' | 'sin_facturas' | 'esperando' | '
 
 export const NOMBRE_ESTADO_INGRESO: Record<EstadoIngreso, string> = {
   sin_identificar: 'Sin identificar',
-  sin_facturas: 'Sin facturas',
+  // Sin el detalle del pago (llega con las retenciones) todavía no se pueden elegir las facturas
+  sin_facturas: 'Esperando retenciones',
   esperando: 'Esperando el ingreso del pago',
-  falta_retenciones: 'Esperando retenciones',
+  falta_retenciones: 'Faltan cargar las retenciones',
   para_cobrar: 'Listo para conciliar',
   cobrado: 'Conciliado',
   diferencia: 'No cierra',

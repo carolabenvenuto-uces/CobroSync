@@ -908,11 +908,33 @@ function EnviarPorMail({
   const sinPdf = (c: Comprobante) => !c.documentos.some((d) => d.url || d.adjuntos?.some((x) => x.url))
   // El mail que se ve abierto (el primero, de entrada): para revisar exactamente lo que sale
   const [abierto, setAbierto] = useState<string | null>(lista[0]?.id ?? null)
+  // Siniestro no habilitado: el nombre de la plataforma donde no figura (se recuerda por compañía)
+  const claveNombre = `cobrosync.plataformaSiniestro.${(plataforma ?? a)?.id ?? ''}`
+  const [nombrePlataforma, setNombrePlataforma] = useState(() => {
+    try {
+      const guardado = localStorage.getItem(claveNombre)
+      if (guardado) return guardado
+    } catch {
+      /* sin almacenamiento */
+    }
+    if (plataforma) return plataforma.nombre
+    return enlacesDe(a?.portalUrl).find((e) => !esEnlaceDeConsulta(e.nombre) && !/^Plataforma( \d+)?$/.test(e.nombre))?.nombre ?? ''
+  })
+  // Siniestro no habilitado: imágenes que se suman a cada mail (la captura del error), con el botón o pegándolas
+  const [imagenes, setImagenes] = useState<Map<string, File[]>>(new Map())
+  const sumarImagenes = (id: string, archivos: File[]) => {
+    const validas = archivos.filter((f) => f.type.startsWith('image/'))
+    if (!validas.length) return
+    setImagenes((m) => new Map(m).set(id, [...(m.get(id) ?? []), ...validas].slice(0, 5)))
+  }
+  const quitarImagen = (id: string, i: number) => setImagenes((m) => new Map(m).set(id, (m.get(id) ?? []).filter((_, j) => j !== i)))
   // Los PDF que van adjuntos: cada archivo una vez (la factura y la orden en el mismo PDF van juntas)
   const adjuntos = (c: Comprobante) => {
     const vistos = new Map<string, string>()
     for (const d of c.documentos) {
       if (d.estado === 'faltante') continue
+      // Siniestro no habilitado: va solo la factura
+      if (siniestro && d.tipo !== 'factura') continue
       const partes = d.adjuntos?.length ? d.adjuntos : d.url ? [{ url: d.url, archivo: d.archivo ?? '' }] : []
       for (const x of partes) if (x.url && !vistos.has(x.url)) vistos.set(x.url, x.archivo || `${formatoComprobante(c)}.pdf`)
     }
@@ -922,8 +944,25 @@ function EnviarPorMail({
   async function enviar() {
     setEnviando(true)
     try {
+      if (siniestro) {
+        try {
+          localStorage.setItem(claveNombre, nombrePlataforma.trim())
+        } catch {
+          /* sin almacenamiento */
+        }
+      }
+      const conImagenes: Record<string, { nombre: string; tipo: string; base64: string }[]> = {}
+      if (siniestro) {
+        for (const [id, archivos] of imagenes) {
+          if (archivos.length) conImagenes[id] = await Promise.all(archivos.map(async (f, i) => ({ nombre: f.name && f.name !== 'image.png' ? f.name : `captura${archivos.length > 1 ? `-${i + 1}` : ''}.png`, tipo: f.type || 'image/png', base64: aBase64(new Uint8Array(await f.arrayBuffer())) })))
+        }
+      }
       const r = siniestro
-        ? await avisarSiniestroEnGoogle(lista.map((c) => c.id))
+        ? await avisarSiniestroEnGoogle(
+            lista.map((c) => c.id),
+            nombrePlataforma.trim(),
+            conImagenes,
+          )
         : await presentarPorMailEnGoogle(
             lista.map((c) => c.id),
             fecha,
@@ -968,7 +1007,20 @@ function EnviarPorMail({
   return (
     <>
       <div className="fixed inset-0 z-50 bg-noche/40" onClick={() => !enviando && onCerrar()} aria-hidden="true" />
-      <div className="fixed inset-x-0 top-6 z-50 mx-auto flex max-h-[90vh] w-[min(46rem,95vw)] flex-col rounded-xl bg-white shadow-2xl" role="dialog" aria-label={siniestro ? 'Siniestro no habilitado' : 'Enviar por mail'}>
+      <div
+        className="fixed inset-x-0 top-6 z-50 mx-auto flex max-h-[90vh] w-[min(46rem,95vw)] flex-col rounded-xl bg-white shadow-2xl"
+        role="dialog"
+        aria-label={siniestro ? 'Siniestro no habilitado' : 'Enviar por mail'}
+        onPaste={(e) => {
+          // Una captura pegada (Ctrl+V) va al mail que está abierto
+          if (!siniestro || resultados || !abierto) return
+          const archivos = [...e.clipboardData.files]
+          if (archivos.some((f) => f.type.startsWith('image/'))) {
+            e.preventDefault()
+            sumarImagenes(abierto, archivos)
+          }
+        }}
+      >
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 p-5">
           <div>
             <h2 className="text-lg font-extrabold">
@@ -976,7 +1028,7 @@ function EnviarPorMail({
             </h2>
             <p className="mt-0.5 text-sm text-slate-600">
               {siniestro
-                ? 'Un mail por factura, desde la cuenta de Cobranzas, para que habiliten el siniestro en la plataforma. Las facturas quedan en pausa: cuando lo habiliten, se reanudan desde Seguimiento → En pausa y vuelven a Presentar.'
+                ? 'Un mail por factura, desde la cuenta de Cobranzas, con la factura adjunta, para que habiliten el siniestro en la plataforma. Las facturas quedan en pausa: cuando lo habiliten, se reanudan desde Seguimiento → En pausa y vuelven a Presentar.'
                 : dosPasos
                   ? 'Un mail por factura, desde la cuenta de Cobranzas, con sus PDF adjuntos. Queda marcado el mail: se dan por presentadas cuando también se marquen subidas a la plataforma.'
                   : `Un mail por factura, desde la cuenta de Cobranzas, con sus PDF adjuntos. Quedan presentadas el ${formatoFecha(fecha)}.`}
@@ -991,6 +1043,18 @@ function EnviarPorMail({
                 </span>
               )}
             </p>
+            {siniestro && (
+              <label className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                <span className="font-semibold">Plataforma donde no figura:</span>
+                <input
+                  value={nombrePlataforma}
+                  onChange={(e) => setNombrePlataforma(e.target.value)}
+                  disabled={enviando || !!resultados}
+                  placeholder="Por ejemplo, Grant"
+                  className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1 text-sm focus:border-marca focus:outline-none"
+                />
+              </label>
+            )}
             {!siniestro && !plataforma && otrasDeLaCompania.length > 0 && (
               <p className="mt-2 rounded-lg bg-orange-50 px-3 py-2 text-sm text-orange-950">
                 {a?.nombre} también se presenta por <strong>{otrasDeLaCompania.map((p) => p.nombre).join(', ')}</strong>. Si alguna va por ahí, cerrá y pasala antes con <strong>Más → Pasar a {otrasDeLaCompania[0].nombre}</strong>.
@@ -1004,7 +1068,7 @@ function EnviarPorMail({
         <ul className="flex-1 divide-y divide-slate-100 overflow-y-auto px-5">
           {lista.map((c) => {
             const r = resultados?.get(c.id)
-            const mail = siniestro ? armarMailSiniestro(datos?.meta.plantillaSiniestro, c, a) : armarMailPresentacion(datos?.meta.plantillaPresentacion, c, a)
+            const mail = siniestro ? armarMailSiniestro(datos?.meta.plantillaSiniestro, c, a, nombrePlataforma) : armarMailPresentacion(datos?.meta.plantillaPresentacion, c, a)
             const abierta = abierto === c.id
             return (
               <li key={c.id} className="py-2.5 text-sm">
@@ -1019,7 +1083,11 @@ function EnviarPorMail({
                     {r ? (
                       r.ok ? <span className="font-semibold text-teal-700">{siniestro ? 'Enviado · en pausa' : dosPasos ? 'Mail enviado' : 'Enviada'}</span> : <span className="font-semibold text-red-800">{r.error}</span>
                     ) : siniestro ? (
-                      !c.siniestro && <span className="font-semibold text-amber-700">Sin siniestro</span>
+                      !c.siniestro ? (
+                        <span className="font-semibold text-amber-700">Sin siniestro</span>
+                      ) : (
+                        !adjuntos(c).length && <span className="font-semibold text-amber-700">Sin PDF de la factura</span>
+                      )
                     ) : sinPdf(c) ? (
                       <span className="font-semibold text-amber-700">Sin PDF</span>
                     ) : null}
@@ -1035,7 +1103,7 @@ function EnviarPorMail({
                       <dt className="w-16 shrink-0 font-semibold text-slate-500">Asunto</dt>
                       <dd className="font-semibold">{mail.asunto}</dd>
                     </div>
-                    {!siniestro && <div className="flex gap-2">
+                    <div className="flex gap-2">
                       <dt className="w-16 shrink-0 font-semibold text-slate-500">Adjuntos</dt>
                       <dd>
                         {adjuntos(c).length
@@ -1046,7 +1114,42 @@ function EnviarPorMail({
                             ))
                           : '—'}
                       </dd>
-                    </div>}
+                    </div>
+                    {siniestro && (
+                      <div className="flex gap-2">
+                        <dt className="w-16 shrink-0 font-semibold text-slate-500">Imágenes</dt>
+                        <dd className="space-y-1">
+                          {(imagenes.get(c.id) ?? []).map((f, i) => (
+                            <span key={i} className="mr-2 inline-flex items-center gap-1 rounded bg-white px-1.5 py-0.5 ring-1 ring-slate-200">
+                              {f.name || 'captura.png'}
+                              {!resultados && (
+                                <button type="button" onClick={() => quitarImagen(c.id, i)} aria-label="Quitar la imagen" className="text-slate-400 hover:text-red-700">
+                                  <X className="h-3 w-3" />
+                                </button>
+                              )}
+                            </span>
+                          ))}
+                          {!resultados && (
+                            <span className="block text-slate-500">
+                              <label className="cursor-pointer font-semibold text-marca hover:underline">
+                                Agregar una imagen
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  multiple
+                                  className="hidden"
+                                  onChange={(e) => {
+                                    sumarImagenes(c.id, [...(e.target.files ?? [])])
+                                    e.target.value = ''
+                                  }}
+                                />
+                              </label>{' '}
+                              o pegá una captura con Ctrl+V (opcional)
+                            </span>
+                          )}
+                        </dd>
+                      </div>
+                    )}
                     <div className="flex gap-2">
                       <dt className="w-16 shrink-0 font-semibold text-slate-500">Texto</dt>
                       <dd className="whitespace-pre-wrap">{mail.texto}</dd>
@@ -1072,7 +1175,7 @@ function EnviarPorMail({
           ) : (
             <button
               type="button"
-              disabled={enviando || !para.length}
+              disabled={enviando || !para.length || (siniestro && !nombrePlataforma.trim())}
               onClick={() => void enviar()}
               className="inline-flex items-center gap-1.5 rounded-lg bg-marca px-3 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro disabled:opacity-50"
             >

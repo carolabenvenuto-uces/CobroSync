@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ExternalLink, X } from 'lucide-react'
+import { Check, Copy, ExternalLink, X } from 'lucide-react'
 import { completarEnlace, partesEnlace, separarLista, unirEnlace, unirLista } from '../lib/listas'
 
 /**
@@ -26,6 +26,14 @@ export function ListaEditable({
   const [nuevo, setNuevo] = useState('')
   const [nombreNuevo, setNombreNuevo] = useState('')
   const [error, setError] = useState('')
+  // El que se acaba de copiar (muestra el tilde un momento)
+  const [copiado, setCopiado] = useState<string | null>(null)
+  const copiar = (clave: string, texto: string) => {
+    void navigator.clipboard?.writeText(texto).then(() => {
+      setCopiado(clave)
+      setTimeout(() => setCopiado((x) => (x === clave ? null : x)), 1500)
+    })
+  }
   const urlDe = (x: string) => (tipo === 'enlace' ? partesEnlace(x).url : x)
   const renombrar = (x: string, nombre: string) => {
     const p = partesEnlace(x)
@@ -45,7 +53,14 @@ export function ListaEditable({
   }
   return (
     <div className="text-xs font-semibold text-slate-600">
-      {titulo}
+      <span className="flex items-center gap-2">
+        {titulo}
+        {tipo === 'mail' && lista.length > 1 && (
+          <button type="button" onClick={() => copiar('*', lista.join(', '))} className="inline-flex items-center gap-1 text-[11px] font-semibold text-marca hover:underline">
+            {copiado === '*' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />} {copiado === '*' ? 'Copiados' : 'Copiar todos'}
+          </button>
+        )}
+      </span>
       {lista.length > 0 ? (
         <ul className="mt-1 min-w-0 space-y-1">
           {lista.map((x) => (
@@ -66,8 +81,19 @@ export function ListaEditable({
                   </a>
                 </>
               ) : (
-                <span className="min-w-0 flex-1 truncate">{x}</span>
+                <span className="min-w-0 flex-1 select-text truncate" title={x}>
+                  {x}
+                </span>
               )}
+              <button
+                type="button"
+                onClick={() => copiar(x, urlDe(x))}
+                aria-label={`Copiar ${urlDe(x)}`}
+                title={copiado === x ? 'Copiado' : 'Copiar'}
+                className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-white hover:text-marca"
+              >
+                {copiado === x ? <Check className="h-4 w-4 text-teal-600" /> : <Copy className="h-4 w-4" />}
+              </button>
               <button
                 type="button"
                 onClick={() => onCambiar(unirLista(lista.filter((y) => y !== x)))}

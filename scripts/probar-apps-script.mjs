@@ -768,16 +768,26 @@ prueba('siniestro no habilitado: sale el mail a quien lo habilita y la factura q
   como('auditoria@svaauto.com.ar')
   const d = gs('obtenerDatos').datos
   const c = d.comprobantes.find((x) => x.tipo === 'FC' && x.siniestro && x.estado !== 'cobrada' && x.estado !== 'anulada' && !x.pausa)
-  falla(() => gs('avisarSiniestroNoHabilitado', [c.id]).resultados[0].ok || (() => { throw new Error('a quién avisar') })(), 'a quién avisar')
+  falla(() => gs('avisarSiniestroNoHabilitado', [c.id]), 'nombre de la plataforma')
+  falla(() => gs('avisarSiniestroNoHabilitado', [c.id], 'Grant').resultados[0].ok || (() => { throw new Error('a quién avisar') })(), 'a quién avisar')
   gs('guardarContactosCompania', c.aseguradoraId, { mailSiniestros: 'habilita@plataforma.example' })
+  // Sin el PDF de la factura no sale
+  const docsAntes = c.documentos
+  const ponerDocs = (docs) => vm.runInContext(`(function(){var h=hoja_(HOJAS.comprobantes);var f=buscarFila_(h,${JSON.stringify(c.id)});var x=leerFila_(h,f);x.documentos=${JSON.stringify(docs)};escribirFila_(h,HOJAS.comprobantes,f,x)})()`, contexto)
+  ponerDocs([{ tipo: 'orden', estado: 'aprobado', url: 'https://drive.google.com/file/d/ordenordenordenordenorden1/view', archivo: 'or.pdf' }])
   mails.length = 0
-  const r = gs('avisarSiniestroNoHabilitado', [c.id])
+  const sin = gs('avisarSiniestroNoHabilitado', [c.id], 'Grant').resultados[0]
+  esperar(/PDF de la factura/.test(sin.error) && mails.length === 0, 'salió sin la factura: ' + JSON.stringify(sin))
+  ponerDocs([{ tipo: 'factura', estado: 'aprobado', url: 'https://drive.google.com/file/d/facturafacturafacturafactu1/view', archivo: 'fc.pdf' }, { tipo: 'orden', estado: 'aprobado', url: 'https://drive.google.com/file/d/ordenordenordenordenorden1/view', archivo: 'or.pdf' }])
+  const r = gs('avisarSiniestroNoHabilitado', [c.id], 'Grant', { [c.id]: [{ nombre: 'error.png', tipo: 'image/png', base64: 'iVBORw0KGgo=' }] })
   esperar(r.resultados[0].ok && mails.length === 1 && mails[0].to === 'habilita@plataforma.example', JSON.stringify(r.resultados))
-  esperar(mails[0].subject.includes(String(c.siniestro).trim()) && mails[0].body.includes('Por favor, informarnos cómo proceder'), mails[0].subject)
+  esperar(mails[0].subject.includes(String(c.siniestro).trim()) && mails[0].subject.includes('Grant') && mails[0].body.includes('plataforma Grant'), mails[0].subject)
+  esperar((mails[0].attachments || []).length === 2, 'adjuntos: ' + (mails[0].attachments || []).length)
   const ahora = gs('obtenerDatos').datos.comprobantes.find((x) => x.id === c.id)
   esperar(ahora.pausa && ahora.pausa.motivo === 'Siniestro inhabilitado' && ahora.eventos.at(-1).interno === true, JSON.stringify(ahora.pausa))
   // Una vez habilitado, se reanuda y vuelve a Presentar
   gs('aplicarCambios', [{ id: c.id, campos: { pausa: null } }])
+  ponerDocs(docsAntes)
 })
 prueba('un reporte técnico le llega solo a la desarrolladora', () => {
   como('rocamora@svaauto.com.ar')

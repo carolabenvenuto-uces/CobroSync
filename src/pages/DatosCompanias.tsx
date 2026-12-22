@@ -1,3 +1,4 @@
+import { copiarTexto } from '../lib/copiar'
 import { useState, type ReactNode } from 'react'
 import { Check, Copy, Eye, EyeOff, X } from 'lucide-react'
 import { BadgeCanal, CeldaQueAbre, CeldaQuieta, EnlacesPlataforma, TextoAcceso, TITULO_DATO, textoCanal, type DatoCompania } from '../components/BadgeCanal'
@@ -22,7 +23,7 @@ export default function DatosCompanias() {
   const [copiado, setCopiado] = useState<string | null>(null)
   const copiar = async (texto: string) => {
     try {
-      await navigator.clipboard.writeText(texto)
+      if (!(await copiarTexto(texto))) throw new Error('No se pudo copiar')
       setCopiado(texto)
       window.setTimeout(() => setCopiado(null), 1500)
     } catch {

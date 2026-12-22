@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Check, Copy, ExternalLink, X } from 'lucide-react'
+import { copiarTexto } from '../lib/copiar'
 import { completarEnlace, partesEnlace, separarLista, unirEnlace, unirLista } from '../lib/listas'
 
 /**
@@ -29,7 +30,8 @@ export function ListaEditable({
   // El que se acaba de copiar (muestra el tilde un momento)
   const [copiado, setCopiado] = useState<string | null>(null)
   const copiar = (clave: string, texto: string) => {
-    void navigator.clipboard?.writeText(texto).then(() => {
+    void copiarTexto(texto).then((ok) => {
+      if (!ok) return
       setCopiado(clave)
       setTimeout(() => setCopiado((x) => (x === clave ? null : x)), 1500)
     })

@@ -1,3 +1,4 @@
+import { copiarTexto } from '../lib/copiar'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useMensajeTemporal } from '../lib/useMensajeTemporal'
 import { Info, Pause, Play, Plus, Upload, X } from 'lucide-react'
@@ -296,7 +297,7 @@ function FichaCompania({
   const [copiado, setCopiado] = useState<string | null>(null)
   const copiar = async (texto: string) => {
     try {
-      await navigator.clipboard.writeText(texto)
+      if (!(await copiarTexto(texto))) throw new Error('No se pudo copiar')
       setCopiado(texto)
       window.setTimeout(() => setCopiado(null), 1500)
     } catch {

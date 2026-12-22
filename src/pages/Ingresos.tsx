@@ -29,6 +29,7 @@ import { enOrden } from '../lib/enOrden'
 import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
 import { xlsAFilas } from '../lib/xls'
 import { diffDias, sumarDias } from '../lib/fechas'
+import { copiarTexto } from '../lib/copiar'
 import { descargarExcel } from '../lib/exportar'
 import { xlsxAFilas } from '../lib/xlsx'
 import { cambiarIngresoEnGoogle, crearPagoEsperadoEnGoogle, fijarInicioIngresosEnGoogle, guardarIngresosEnGoogle, obtenerIngresosConInicioDeGoogle, unirConEsperadoEnGoogle } from '../services/google'
@@ -603,6 +604,8 @@ function FichaIngreso({
   // Como en la planilla: filtrar por al día / vencida, marcar las que entraron y tener sus referencias
   const [ver, setVer] = useState<'todas' | 'vencidas' | 'al_dia' | 'sin_presentar' | 'cobradas' | 'marcadas'>('todas')
   const [copiadas, setCopiadas] = useState(false)
+  // Si el navegador no deja copiar: se muestran para copiarlas a mano (Ctrl+C)
+  const [verReferencias, setVerReferencias] = useState<string | null>(null)
   // Cada retención con su certificado; si había solo un total (de antes), queda en "Otras"
   const aTexto = (n: number | undefined | null) => (typeof n === 'number' && Number.isFinite(n) ? n.toLocaleString('es-AR', { maximumFractionDigits: 2 }) : '')
   const [retTextos, setRetTextos] = useState<Record<TipoRetencion, string>>(() => {
@@ -621,9 +624,11 @@ function FichaIngreso({
   // Las referencias de las marcadas, una por renglón: para conciliar el pago en Quiter
   function copiarReferencias() {
     const texto = marcadas.map((c) => c.ref || formatoComprobante(c)).join('\n')
-    void navigator.clipboard?.writeText(texto).then(() => {
-      setCopiadas(true)
-      setTimeout(() => setCopiadas(false), 2000)
+    void copiarTexto(texto).then((ok) => {
+      if (ok) {
+        setCopiadas(true)
+        setTimeout(() => setCopiadas(false), 2000)
+      } else setVerReferencias(texto)
     })
   }
   function excelDelPago() {
@@ -841,6 +846,19 @@ function FichaIngreso({
                     <button type="button" onClick={excelDelPago} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50">
                       <Download className="h-3.5 w-3.5" /> Excel
                     </button>
+                  </div>
+                )}
+                {verReferencias !== null && (
+                  <div className="space-y-1 rounded-lg border border-orange-200 bg-orange-50 p-2 text-xs text-orange-900">
+                    <p>El navegador no dejó copiar. Están seleccionadas: apretá Ctrl+C.</p>
+                    <textarea
+                      readOnly
+                      value={verReferencias}
+                      rows={Math.min(8, verReferencias.split('\n').length)}
+                      ref={(el) => el?.select()}
+                      onBlur={() => setVerReferencias(null)}
+                      className="w-full rounded border border-orange-200 bg-white p-1.5 font-mono text-xs"
+                    />
                   </div>
                 )}
               </>

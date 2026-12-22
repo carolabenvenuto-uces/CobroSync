@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.40.6] - 2026-12-22
+- Ingresos: los avisos de "Listo" se borran solos a los 8 segundos, y los de error a los 20.
+
 ## [0.40.5] - 2026-12-22
 - Ingresos: un pago identificado sin facturas figura "Esperando retenciones" (el detalle del pago llega con ellas). Con facturas marcadas y sin las retenciones cargadas: "Faltan cargar las retenciones".
 

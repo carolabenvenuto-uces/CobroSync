@@ -26,6 +26,7 @@ import {
 } from '../domain/ingresos'
 import type { Comprobante } from '../domain/tipos'
 import { cuandoTermine, enOrden } from '../lib/enOrden'
+import { useMensajeTemporal } from '../lib/useMensajeTemporal'
 import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
 import { xlsAFilas } from '../lib/xls'
 import { diffDias, sumarDias } from '../lib/fechas'
@@ -62,8 +63,13 @@ export default function Ingresos() {
   const [desde, setDesde] = useState<string | null>(null)
   const [cambiandoDesde, setCambiandoDesde] = useState(false)
   const [fechaDesde, setFechaDesde] = useState('')
-  const [error, setError] = useState('')
-  const [aviso, setAviso] = useState('')
+  // Los avisos se borran solos (los de "listo" a los 8 segundos; los errores a los 20)
+  const [errorAviso, setErrorAviso] = useMensajeTemporal<{ texto: string; error: boolean }>()
+  const error = errorAviso?.texto ?? ''
+  const setError = (texto: string) => setErrorAviso(texto ? { texto, error: true } : null)
+  const [avisoTexto, setAvisoTexto] = useMensajeTemporal<string>()
+  const aviso = avisoTexto ?? ''
+  const setAviso = (texto: string) => setAvisoTexto(texto || null)
   const [abierto, setAbierto] = useState<string | null>(null)
   const [previa, setPrevia] = useState<Previa | null>(null)
   // Para que se vea que está trabajando: leyendo el archivo, guardando el extracto, la fecha o un cambio

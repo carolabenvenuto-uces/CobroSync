@@ -23,14 +23,18 @@ export interface MovimientoBanco {
   concepto: string
   /** compañía reconocida ('' = sin identificar) */
   aseguradoraId: string
+  /** eCheq: la fecha de pago del cheque (desde ese día se puede depositar); la fecha es cuando se recibió */
+  fechaAcreditacion?: string
 }
 
 export interface Ingreso extends MovimientoBanco {
   id: string
   /** ids de las facturas que paga */
   facturas: string[]
-  /** retenciones que mandó la compañía (null = todavía no llegaron) */
+  /** retenciones que mandó la compañía (null = todavía no llegaron): el total */
   retenciones: number | null
+  /** las mismas, por impuesto */
+  retencionesDetalle?: Partial<Record<TipoRetencion, number>> | null
   descartado: boolean
   cargadoPor?: string
   cargadoEl?: string
@@ -108,8 +112,10 @@ export function leerExtracto(filas: string[][]): { banco: Banco; movimientos: Om
         const nro = (f[cNro] ?? '').trim()
         return {
           banco: 'eCheq' as const,
-          // Cuenta como cobro el día en que se cobra el cheque, no cuando se recibe
-          fecha: fechaIso(f[cPago]),
+          // La factura queda cobrada el día que se recibe el cheque (el archivo trae la fecha de emisión);
+          // se puede depositar desde su fecha de pago (y hasta 30 días después)
+          fecha: fechaIso(f[cEmision] ?? '') || fechaIso(f[cPago]),
+          fechaAcreditacion: fechaIso(f[cPago]),
           importe: importe(f[cMonto]),
           texto: (f[cEmisor] ?? '').trim(),
           cuit: cuit.length === 11 ? cuit : '',
@@ -208,6 +214,25 @@ export function unirHojasBbva(historicos: Omit<MovimientoBanco, 'aseguradoraId'>
   return [...historicos, ...delDia.filter((m) => m.fecha > ultima)]
 }
 
+/** Las retenciones que suelen mandar las compañías, cada una con su certificado. */
+export const TIPOS_RETENCION = [
+  ['ganancias', 'Ganancias'],
+  ['iibb', 'Ingresos Brutos'],
+  ['suss', 'SUSS (contribuciones)'],
+  ['iva', 'IVA'],
+  ['otras', 'Otras'],
+] as const
+export type TipoRetencion = (typeof TIPOS_RETENCION)[number][0]
+
+/** El total de las retenciones por impuesto (null si no se cargó ninguna). */
+export function sumaRetenciones(d: Partial<Record<TipoRetencion, number>> | null | undefined): number | null {
+  const valores = Object.values(d ?? {}).filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
+  return valores.length ? Math.round(valores.reduce((t, v) => t + v, 0) * 100) / 100 : null
+}
+
+/** Una diferencia chica entre las retenciones y lo que falta (un redondeo de la compañía) no frena el cobro. */
+export const TOLERANCIA_RETENCIONES = 100
+
 export type EstadoIngreso = 'sin_identificar' | 'sin_facturas' | 'falta_retenciones' | 'para_cobrar' | 'cobrado' | 'diferencia' | 'descartado'
 
 export const NOMBRE_ESTADO_INGRESO: Record<EstadoIngreso, string> = {
@@ -229,16 +254,17 @@ export function cuentaIngreso(i: Ingreso, porId: Map<string, Comprobante>) {
   const total = facturas.reduce((t, c) => t + saldoFactura(c), 0)
   const diferencia = Math.round((total - i.importe) * 100) / 100
   const falta = Math.round((diferencia - (i.retenciones ?? 0)) * 100) / 100
+  const sinRetenciones = i.retenciones === null || i.retenciones === undefined
   const cobradas = facturas.length > 0 && facturas.every((c) => c.estado === 'cobrada')
   let estado: EstadoIngreso
   if (i.descartado) estado = 'descartado'
   else if (!i.aseguradoraId) estado = 'sin_identificar'
   else if (!facturas.length) estado = 'sin_facturas'
   else if (cobradas) estado = 'cobrado'
-  else if (Math.abs(falta) <= 1) estado = 'para_cobrar'
-  else if (i.retenciones === null) estado = 'falta_retenciones'
+  else if (Math.abs(falta) <= TOLERANCIA_RETENCIONES) estado = 'para_cobrar'
+  else if (sinRetenciones) estado = 'falta_retenciones'
   else estado = 'diferencia'
-  return { facturas, total, diferencia, falta, estado }
+  return { facturas, total, diferencia, falta, estado, sinRetenciones }
 }
 
 /** Las facturas que puede pagar un ingreso de esa compañía (o de su otra plataforma, como Iutrace). */

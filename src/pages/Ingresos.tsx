@@ -15,6 +15,10 @@ import {
   reconocer,
   unirHojasBbva,
   saldoFactura,
+  sumaRetenciones,
+  TIPOS_RETENCION,
+  TOLERANCIA_RETENCIONES,
+  type TipoRetencion,
   type EstadoIngreso,
   type Ingreso,
   type MovimientoBanco,
@@ -23,6 +27,7 @@ import type { Comprobante } from '../domain/tipos'
 import { enOrden } from '../lib/enOrden'
 import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
 import { xlsAFilas } from '../lib/xls'
+import { diffDias } from '../lib/fechas'
 import { descargarExcel } from '../lib/exportar'
 import { xlsxAFilas } from '../lib/xlsx'
 import { cambiarIngresoEnGoogle, fijarInicioIngresosEnGoogle, guardarIngresosEnGoogle, obtenerIngresosConInicioDeGoogle } from '../services/google'
@@ -102,15 +107,34 @@ export default function Ingresos() {
       const lista = movimientos.filter((m) => !desde || m.fecha >= desde).map((m) => {
         const aseguradoraId = reconocer(m, aseguradoras)
         // La acreditación en el banco de un eCheq ya cargado: no se carga otra vez
-        const esEcheq = m.banco !== 'eCheq' && (ingresos ?? []).some((i) => i.banco === 'eCheq' && !i.descartado && i.fecha === m.fecha && Math.abs(i.importe - m.importe) < 0.01)
+        // (el eCheq se deposita desde su fecha de pago y se acredita después de la compensación: unos días de margen)
+        const esEcheq =
+          m.banco !== 'eCheq' &&
+          (ingresos ?? []).some((i) => {
+            const desdePago = i.fechaAcreditacion || i.fecha
+            return i.banco === 'eCheq' && !i.descartado && Math.abs(i.importe - m.importe) < 0.01 && m.fecha >= desdePago && diffDias(desdePago, m.fecha) <= 40
+          })
         const grupo: Grupo = esEcheq ? 'echeq' : aseguradoraId ? 'compania' : pareceCompania(m.texto, m.concepto) ? 'parece' : 'otro'
         return { ...m, aseguradoraId, grupo, elegido: grupo === 'compania' || grupo === 'parece' }
       })
+      if (!lista.length && banco !== 'eCheq') {
+        setAviso(`${banco}: no hay movimientos desde el ${formatoFecha(desde ?? '')}.`)
+        return
+      }
+      // eCheqs que ya estaban cargados: se mandan igual para corregir sus fechas (y ocultar los recibidos antes)
+      const cargadas = new Set((ingresos ?? []).map((i) => i.clave))
+      const correcciones = banco === 'eCheq' ? movimientos.filter((m) => cargadas.has(m.clave)) : []
+      if (!lista.length && correcciones.length) {
+        const r = await guardarIngresosEnGoogle(correcciones.map((m) => ({ ...m, aseguradoraId: '' })))
+        setIngresos(r.ingresos)
+        setAviso('eCheqs: no hay cheques nuevos desde la fecha de inicio. Se corrigieron las fechas de los que ya estaban cargados.')
+        return
+      }
       if (!lista.length) {
         setAviso(`${banco}: no hay movimientos desde el ${formatoFecha(desde ?? '')}.`)
         return
       }
-      setPrevia({ banco, movimientos: lista })
+      setPrevia({ banco, movimientos: lista, correcciones })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -125,7 +149,8 @@ export default function Ingresos() {
     const elegidos = previa.movimientos.filter((m) => m.elegido).map(({ elegido: _e, grupo, ...m }) => ({ ...m, aprender: grupo !== 'compania' && !!m.aseguradoraId && !!m.texto && !m.cuit }))
     setGuardando(true)
     try {
-      const r = await guardarIngresosEnGoogle(elegidos)
+      const yaEnLista = new Set(elegidos.map((m) => m.clave))
+      const r = await guardarIngresosEnGoogle([...elegidos, ...(previa.correcciones ?? []).filter((m) => !yaEnLista.has(m.clave)).map((m) => ({ ...m, aseguradoraId: '' }))])
       setIngresos(r.ingresos)
       setAviso(`${previa.banco}: ${r.nuevos} ${r.nuevos === 1 ? 'pago nuevo' : 'pagos nuevos'}${r.repetidos ? ` · ${r.repetidos} ya estaban cargados` : ''}${r.anteriores ? ` · ${r.anteriores} anteriores al ${formatoFecha(desde ?? '')}, no se cargan` : ''}.`)
       setPrevia(null)
@@ -174,7 +199,9 @@ export default function Ingresos() {
   const visibles = conCuenta.filter((x) => x.estado !== 'descartado')
   const mes = hoy.slice(0, 7)
   const tarjetas = [
-    { titulo: `Ingresado en ${['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][Number(mes.slice(5)) - 1]}`, valor: formatoPesos(visibles.filter((x) => x.i.aseguradoraId && x.i.fecha.startsWith(mes)).reduce((t, x) => t + x.i.importe, 0)) },
+    { titulo: `Ingresado en ${['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][Number(mes.slice(5)) - 1]}`, valor: formatoPesos(visibles.filter((x) => x.i.aseguradoraId && (x.i.fechaAcreditacion || x.i.fecha).startsWith(mes) && (x.i.fechaAcreditacion || x.i.fecha) <= hoy).reduce((t, x) => t + x.i.importe, 0)) },
+    // Los eCheqs recibidos que todavía no llegaron a su fecha de pago (antes no se pueden depositar)
+    { titulo: 'eCheqs con pago a futuro', valor: formatoPesos(visibles.filter((x) => x.i.aseguradoraId && x.i.fechaAcreditacion && x.i.fechaAcreditacion > hoy).reduce((t, x) => t + x.i.importe, 0)) },
     { titulo: 'Sin identificar', valor: String(visibles.filter((x) => x.estado === 'sin_identificar').length) },
     { titulo: 'Sin facturas', valor: String(visibles.filter((x) => x.estado === 'sin_facturas').length) },
     { titulo: 'Falta retenciones', valor: formatoPesos(visibles.filter((x) => x.estado === 'falta_retenciones' || x.estado === 'diferencia').reduce((t, x) => t + x.i.importe, 0)) },
@@ -182,7 +209,17 @@ export default function Ingresos() {
   ]
 
   const columnas: Columna<(typeof conCuenta)[number]>[] = [
-    { clave: 'fecha', titulo: 'Fecha', orden: (x) => x.i.fecha, celda: (x) => <span className="whitespace-nowrap">{formatoFecha(x.i.fecha)}</span> },
+    {
+      clave: 'fecha',
+      titulo: 'Fecha',
+      orden: (x) => x.i.fecha,
+      celda: (x) => (
+        <div className="whitespace-nowrap">
+          {formatoFecha(x.i.fecha)}
+          {x.i.fechaAcreditacion && x.i.fechaAcreditacion !== x.i.fecha && <div className="text-[11px] text-slate-500">fecha de pago {formatoFecha(x.i.fechaAcreditacion)}</div>}
+        </div>
+      ),
+    },
     { clave: 'banco', titulo: 'Banco', filtro: (x) => x.i.banco, celda: (x) => x.i.banco },
     {
       clave: 'compania',
@@ -209,7 +246,7 @@ export default function Ingresos() {
       clave: 'retenciones',
       titulo: 'Retenciones',
       derecha: true,
-      celda: (x) => (x.facturas.length ? <span className="whitespace-nowrap tabular-nums">{x.i.retenciones === null ? `esperadas ${formatoPesos(x.diferencia)}` : formatoPesos(x.i.retenciones)}</span> : <span className="text-slate-400">—</span>),
+      celda: (x) => (x.facturas.length ? <span className="whitespace-nowrap tabular-nums">{x.sinRetenciones ? `esperadas ${formatoPesos(x.diferencia)}` : formatoPesos(x.i.retenciones ?? 0)}</span> : <span className="text-slate-400">—</span>),
     },
     { clave: 'estado', titulo: 'Estado', filtro: (x) => NOMBRE_ESTADO_INGRESO[x.estado], celda: (x) => <Chip tono={TONO[x.estado]}>{NOMBRE_ESTADO_INGRESO[x.estado]}</Chip> },
   ]
@@ -269,7 +306,7 @@ export default function Ingresos() {
       {error && <p className="mb-4 rounded-lg border border-sem-rojo/30 bg-sem-rojo/5 px-4 py-3 text-sm text-red-900">{error}</p>}
       {aviso && <p className="mb-4 rounded-lg border border-esmeralda/30 bg-esmeralda/5 px-4 py-3 text-sm text-teal-900">{aviso}</p>}
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
+      <div className="mb-4 grid gap-3 sm:grid-cols-3 xl:grid-cols-6">
         {tarjetas.map((t) => (
           <div key={t.titulo} className="rounded-xl border border-slate-200 bg-white p-4">
             <div className="text-xs font-semibold text-slate-500">{t.titulo}</div>
@@ -308,7 +345,12 @@ export default function Ingresos() {
 }
 
 type Grupo = 'compania' | 'parece' | 'echeq' | 'otro'
-type Previa = { banco: string; movimientos: (MovimientoBanco & { elegido: boolean; grupo: Grupo })[] }
+type Previa = {
+  banco: string
+  movimientos: (MovimientoBanco & { elegido: boolean; grupo: Grupo })[]
+  /** eCheqs ya cargados (con la fecha vieja) que se corrigen sin mostrarse */
+  correcciones?: Omit<MovimientoBanco, 'aseguradoraId'>[]
+}
 
 /** Lo que se leyó del extracto, antes de guardarlo: los de compañías van elegidos; el resto, a elección. */
 function VistaPrevia({
@@ -332,7 +374,7 @@ function VistaPrevia({
   const grupos = [
     { clave: 'compania', titulo: 'De compañías (reconocidas)' },
     { clave: 'parece', titulo: 'Parecen de compañías, sin identificar' },
-    { clave: 'echeq', titulo: 'Acreditación de eCheqs ya cargados (no se vuelven a cargar)' },
+    { clave: 'echeq', titulo: 'Depósito de eCheqs ya cargados (no se vuelven a cargar)' },
     { clave: 'otro', titulo: 'Otros créditos (clientes, tarjetas, cuentas propias…)' },
   ] as const
   const cambiarMov = (clave: string, c: Partial<Previa['movimientos'][number]>) =>
@@ -446,7 +488,12 @@ function FichaIngreso({
   // Como en la planilla: filtrar por al día / vencida, marcar las que entraron y tener sus referencias
   const [ver, setVer] = useState<'todas' | 'vencidas' | 'al_dia' | 'sin_presentar' | 'marcadas'>('todas')
   const [copiadas, setCopiadas] = useState(false)
-  const [retTexto, setRetTexto] = useState(i.retenciones === null ? '' : String(i.retenciones).replace('.', ','))
+  // Cada retención con su certificado; si había solo un total (de antes), queda en "Otras"
+  const aTexto = (n: number | undefined | null) => (typeof n === 'number' && Number.isFinite(n) ? n.toLocaleString('es-AR', { maximumFractionDigits: 2 }) : '')
+  const [retTextos, setRetTextos] = useState<Record<TipoRetencion, string>>(() => {
+    const d = i.retencionesDetalle ?? (typeof i.retenciones === 'number' ? { otras: i.retenciones } : {})
+    return Object.fromEntries(TIPOS_RETENCION.map(([k]) => [k, aTexto(d[k])])) as Record<TipoRetencion, string>
+  })
   const candidatas = useMemo(() => facturasParaIngreso(i, comprobantes).sort((a, b) => a.fecha.localeCompare(b.fecha)), [i, comprobantes])
   const elegidas = new Set(i.facturas)
   const situacion = (c: Comprobante): 'vencidas' | 'al_dia' | 'sin_presentar' => (!c.fechaPresentacion || !c.vencimiento ? 'sin_presentar' : c.vencimiento < hoy ? 'vencidas' : 'al_dia')
@@ -485,17 +532,31 @@ function FichaIngreso({
     ponerFacturas([...new Set([...i.facturas, ...r.ids])])
     setNumeros('')
   }
+  const leerNumero = (t: string) => (t.trim() ? Number(t.trim().replace(/\./g, '').replace(',', '.')) : null)
+  const detalleActual = (): Partial<Record<TipoRetencion, number>> =>
+    Object.fromEntries(
+      TIPOS_RETENCION.map(([k]) => [k, leerNumero(retTextos[k])]).filter((e): e is [TipoRetencion, number] => typeof e[1] === 'number' && Number.isFinite(e[1])),
+    )
+  const totalRetenciones = sumaRetenciones(detalleActual())
   function guardarRetenciones() {
-    const t = retTexto.trim()
-    const n = t ? Number(t.replace(/\./g, '').replace(',', '.')) : null
-    if (n !== null && !Number.isFinite(n)) return
-    if (n !== i.retenciones) onCambiar({ retenciones: n })
+    if (TIPOS_RETENCION.some(([k]) => { const n = leerNumero(retTextos[k]); return n !== null && !Number.isFinite(n) })) return
+    const detalle = detalleActual()
+    const total = sumaRetenciones(detalle)
+    const antes = JSON.stringify(i.retencionesDetalle ?? null)
+    const ahora = JSON.stringify(Object.keys(detalle).length ? detalle : null)
+    if (ahora === antes && total === (i.retenciones ?? null)) return
+    onCambiar({ retencionesDetalle: Object.keys(detalle).length ? detalle : null, retenciones: total })
   }
   function cobrar() {
     for (const c of x.facturas) {
       if (c.estado === 'cobrada') continue
-      actualizarComprobante(c.id, { estado: 'cobrada', fechaCobro: i.fecha, importeCobrado: null })
-      registrarEvento(c.id, 'mensaje', `Cobro registrado el ${formatoFecha(i.fecha)}: pago del ${i.banco} por ${formatoPesos(i.importe)}, con las retenciones recibidas`)
+      const acredita = i.fechaAcreditacion && i.fechaAcreditacion !== i.fecha ? i.fechaAcreditacion : null
+      actualizarComprobante(c.id, { estado: 'cobrada', fechaCobro: i.fecha, importeCobrado: null, fechaAcreditacion: acredita })
+      registrarEvento(
+        c.id,
+        'mensaje',
+        `Cobro registrado el ${formatoFecha(i.fecha)}: ${i.banco === 'eCheq' ? 'eCheq' : `pago del ${i.banco}`} por ${formatoPesos(i.importe)}, con las retenciones recibidas${acredita ? `. Fecha de pago del cheque: ${formatoFecha(acredita)}` : ''}`,
+      )
     }
   }
 
@@ -655,25 +716,44 @@ function FichaIngreso({
               <span className="tabular-nums">{formatoPesos(x.diferencia)}</span>
             </div>
             <p className="text-[11px] text-slate-500">Lo que descontó la compañía: retenciones y percepciones.</p>
-            <label className="block pt-2 text-xs font-semibold text-slate-600">
-              Retenciones recibidas
-              <input
-                value={retTexto}
-                onChange={(e) => setRetTexto(e.target.value)}
-                onBlur={guardarRetenciones}
-                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-                placeholder="Total de los certificados"
-                inputMode="decimal"
-                className={`${claseSelect} mt-1 block w-full text-right tabular-nums`}
-              />
-            </label>
-            {x.facturas.length > 0 && i.retenciones !== null && Math.abs(x.falta) > 1 && (
-              <p className="text-xs font-semibold text-orange-800">No cierra por {formatoPesos(x.falta)}.</p>
+            <div className="pt-2 text-xs font-semibold text-slate-600">Retenciones recibidas</div>
+            {TIPOS_RETENCION.map(([k, t]) => (
+              <label key={k} className="flex items-center justify-between gap-2 text-xs text-slate-600">
+                <span>{t}</span>
+                <input
+                  value={retTextos[k]}
+                  onChange={(e) => setRetTextos({ ...retTextos, [k]: e.target.value })}
+                  onBlur={guardarRetenciones}
+                  onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                  inputMode="decimal"
+                  aria-label={`Retención de ${t}`}
+                  className={`${claseSelect} w-36 py-1 text-right tabular-nums`}
+                />
+              </label>
+            ))}
+            <div className="flex justify-between border-t border-slate-200 pt-2 font-semibold">
+              <span>Total retenciones</span>
+              <span className="tabular-nums">{totalRetenciones === null ? '—' : formatoPesos(totalRetenciones)}</span>
+            </div>
+            {/* Con lo que se va escribiendo: tiene que dar la diferencia */}
+            {x.facturas.length > 0 && totalRetenciones !== null && (
+              Math.abs(x.diferencia - totalRetenciones) <= TOLERANCIA_RETENCIONES ? (
+                <p className="text-xs font-semibold text-teal-700">
+                  Cierra con la diferencia
+                  {Math.abs(x.diferencia - totalRetenciones) > 0.01 ? ` (diferencia chica de ${formatoPesos(Math.abs(x.diferencia - totalRetenciones))}, se acepta)` : ''}.
+                </p>
+              ) : (
+                <p className="text-xs font-semibold text-orange-800">
+                  No cierra: {x.diferencia - totalRetenciones > 0 ? 'faltan' : 'sobran'} {formatoPesos(Math.abs(x.diferencia - totalRetenciones))}.
+                </p>
+              )
             )}
-            {x.estado === 'para_cobrar' && i.fecha > hoy && (
-              <p className="mt-2 rounded-lg bg-fondo px-3 py-2 text-xs text-slate-600">Se pasan a cobradas el {formatoFecha(i.fecha)}, cuando se cobra el cheque.</p>
+            {i.fechaAcreditacion && i.fechaAcreditacion !== i.fecha && (
+              <p className="mt-2 rounded-lg bg-fondo px-3 py-2 text-xs text-slate-600">
+                Fecha de pago del cheque: <strong>{formatoFecha(i.fechaAcreditacion)}</strong>. Desde ese día se puede depositar, hasta 30 días después; se acredita cuando el banco lo compensa.
+              </p>
             )}
-            {x.estado === 'para_cobrar' && i.fecha <= hoy && (
+            {x.estado === 'para_cobrar' && (
               <button type="button" onClick={cobrar} className="mt-2 w-full rounded-lg bg-esmeralda px-3 py-2 text-sm font-semibold text-white hover:bg-teal-600">
                 Pasar las facturas a cobradas ({formatoFecha(i.fecha)})
               </button>

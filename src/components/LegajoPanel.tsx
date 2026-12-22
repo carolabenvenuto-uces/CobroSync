@@ -495,7 +495,7 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
     { etiqueta: 'Documentación aprobada', fecha: c.fechaAprobacion ?? null, desde: c.fecha },
     { etiqueta: 'Presentación', fecha: c.fechaPresentacion, desde: c.fecha },
     { etiqueta: 'Vencimiento', fecha: c.vencimiento, desde: null },
-    { etiqueta: 'Cobro', fecha: c.fechaCobro, desde: c.fecha },
+    { etiqueta: c.fechaAcreditacion && c.estado === 'cobrada' ? `Cobro (eCheq con fecha de pago ${formatoFecha(c.fechaAcreditacion)})` : 'Cobro', fecha: c.fechaCobro, desde: c.fecha },
   ]
   const abierta = c.tipo === 'FC' && c.estado !== 'anulada' && c.estado !== 'cobrada'
   // La NC: se puede subir y revisar su PDF

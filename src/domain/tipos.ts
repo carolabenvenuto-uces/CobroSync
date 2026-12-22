@@ -266,6 +266,8 @@ export interface Comprobante {
   /** el pago en el banco que la cubre (Ingresos) y su fecha: pagada, falta recibir las retenciones */
   ingresoId?: string | null
   fechaPago?: string | null
+  /** cobrada con un eCheq: su fecha de pago (desde ese día se puede depositar) */
+  fechaAcreditacion?: string | null
   /** en pausa por un problema que resuelve Cobranzas (null = no está en pausa) */
   pausa?: Pausa | null
   /** mail y plataforma: los pasos ya hechos, con su fecha (null = ninguno; al hacer los dos queda presentada) */

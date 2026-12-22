@@ -379,7 +379,7 @@ const SECCIONES: Seccion[] = [
           reclamos hechos.
         </li>
         <li>
-          <Pantalla>Impacto económico</Pantalla>: cuánto cuesta en plata la demora en subir la documentación (los días de más que tarda en
+          <Pantalla>Impacto económico</Pantalla>: cuánto cuesta en pesos la demora en subir la documentación (los días de más que tarda en
           cobrarse).
         </li>
         <li>

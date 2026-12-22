@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.40.5] - 2026-12-22
+- Ingresos: un pago identificado sin facturas figura "Esperando retenciones" (el detalle del pago llega con ellas). Con facturas marcadas y sin las retenciones cargadas: "Faltan cargar las retenciones".
+
 ## [0.40.4] - 2026-12-22
 - Ingresos: estados con otros nombres: "Esperando el ingreso del pago", "Esperando retenciones", "Listo para conciliar", "Conciliado" y "No cierra" (siguen "Sin identificar" y "Sin facturas"). El botón dice "Conciliar: pasar las facturas a cobradas".
 - Ingresos: después de "Marcar" (números pegados) o "Marcar las que se ven", la lista pasa a "Marcadas" para ver lo que quedó elegido. "Cobrada dd/mm/aa" ya no se superpone con el siniestro.

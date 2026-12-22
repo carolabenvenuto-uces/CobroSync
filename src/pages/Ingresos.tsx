@@ -275,8 +275,8 @@ export default function Ingresos() {
     { titulo: 'eCheqs con pago a futuro', valor: formatoPesos(visibles.filter((x) => x.i.aseguradoraId && x.i.fechaAcreditacion && x.i.fechaAcreditacion > hoy).reduce((t, x) => t + x.i.importe, 0)) },
     { titulo: 'Esperando el ingreso del pago', valor: String(visibles.filter((x) => x.estado === 'esperando').length) },
     { titulo: 'Sin identificar', valor: String(visibles.filter((x) => x.estado === 'sin_identificar').length) },
-    { titulo: 'Sin facturas', valor: String(visibles.filter((x) => x.estado === 'sin_facturas').length) },
-    { titulo: 'Esperando retenciones', valor: formatoPesos(visibles.filter((x) => x.estado === 'falta_retenciones' || x.estado === 'diferencia').reduce((t, x) => t + x.i.importe, 0)) },
+    { titulo: 'Esperando retenciones', valor: String(visibles.filter((x) => x.estado === 'sin_facturas').length) },
+    { titulo: 'Faltan retenciones o no cierra', valor: formatoPesos(visibles.filter((x) => x.estado === 'falta_retenciones' || x.estado === 'diferencia').reduce((t, x) => t + x.i.importe, 0)) },
     { titulo: 'Listos para conciliar', valor: String(visibles.filter((x) => x.estado === 'para_cobrar').length) },
   ]
 

@@ -669,6 +669,9 @@ function FichaIngreso({
     setNoEncontradas(r.noEncontradas)
     ponerFacturas([...new Set([...i.facturas, ...r.ids])])
     setNumeros('')
+    // Para ver enseguida las que quedaron marcadas
+    setVer('marcadas')
+    setBuscar('')
   }
   const leerNumero = (t: string) => (t.trim() ? Number(t.trim().replace(/\./g, '').replace(',', '.')) : null)
   const detalleActual = (): Partial<Record<TipoRetencion, number>> =>
@@ -821,7 +824,15 @@ function FichaIngreso({
                 <input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar por número, ref., siniestro o patente" className={`${claseSelect} w-full`} />
                 {vistas.length > 0 && (
                   <div className="flex flex-wrap gap-3 text-xs font-semibold">
-                    <button type="button" onClick={() => ponerFacturas([...new Set([...i.facturas, ...vistas.map((c) => c.id)])])} className="text-marca hover:underline">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        ponerFacturas([...new Set([...i.facturas, ...vistas.map((c) => c.id)])])
+                        setVer('marcadas')
+                        setBuscar('')
+                      }}
+                      className="text-marca hover:underline"
+                    >
                       Marcar las {vistas.length} que se ven
                     </button>
                     <button type="button" onClick={() => ponerFacturas(i.facturas.filter((id) => !vistas.some((c) => c.id === id)))} className="text-slate-600 hover:underline">

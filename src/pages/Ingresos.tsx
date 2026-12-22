@@ -17,6 +17,7 @@ import {
   saldoFactura,
   sumaRetenciones,
   TIPOS_RETENCION,
+  TOLERANCIA_RETENCIONES,
   type TipoRetencion,
   type EstadoIngreso,
   type Ingreso,
@@ -693,8 +694,11 @@ function FichaIngreso({
             </div>
             {/* Con lo que se va escribiendo: tiene que dar la diferencia */}
             {x.facturas.length > 0 && totalRetenciones !== null && (
-              Math.abs(x.diferencia - totalRetenciones) <= 1 ? (
-                <p className="text-xs font-semibold text-teal-700">Cierra con la diferencia.</p>
+              Math.abs(x.diferencia - totalRetenciones) <= TOLERANCIA_RETENCIONES ? (
+                <p className="text-xs font-semibold text-teal-700">
+                  Cierra con la diferencia
+                  {Math.abs(x.diferencia - totalRetenciones) > 0.01 ? ` (diferencia chica de ${formatoPesos(Math.abs(x.diferencia - totalRetenciones))}, se acepta)` : ''}.
+                </p>
               ) : (
                 <p className="text-xs font-semibold text-orange-800">
                   No cierra: {x.diferencia - totalRetenciones > 0 ? 'faltan' : 'sobran'} {formatoPesos(Math.abs(x.diferencia - totalRetenciones))}.

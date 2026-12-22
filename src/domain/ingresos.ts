@@ -226,6 +226,9 @@ export function sumaRetenciones(d: Partial<Record<TipoRetencion, number>> | null
   return valores.length ? Math.round(valores.reduce((t, v) => t + v, 0) * 100) / 100 : null
 }
 
+/** Una diferencia chica entre las retenciones y lo que falta (un redondeo de la compañía) no frena el cobro. */
+export const TOLERANCIA_RETENCIONES = 100
+
 export type EstadoIngreso = 'sin_identificar' | 'sin_facturas' | 'falta_retenciones' | 'para_cobrar' | 'cobrado' | 'diferencia' | 'descartado'
 
 export const NOMBRE_ESTADO_INGRESO: Record<EstadoIngreso, string> = {
@@ -254,7 +257,7 @@ export function cuentaIngreso(i: Ingreso, porId: Map<string, Comprobante>) {
   else if (!i.aseguradoraId) estado = 'sin_identificar'
   else if (!facturas.length) estado = 'sin_facturas'
   else if (cobradas) estado = 'cobrado'
-  else if (Math.abs(falta) <= 1) estado = 'para_cobrar'
+  else if (Math.abs(falta) <= TOLERANCIA_RETENCIONES) estado = 'para_cobrar'
   else if (sinRetenciones) estado = 'falta_retenciones'
   else estado = 'diferencia'
   return { facturas, total, diferencia, falta, estado, sinRetenciones }

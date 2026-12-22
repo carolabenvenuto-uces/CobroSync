@@ -11,6 +11,12 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.41.0] - 2026-12-22
+- Ingresos, pantalla reorganizada para el uso diario: arriba a la derecha, chicos, "Pago esperado" y "Subir extracto o eCheqs". Las tarjetas pasan a ser solapas que filtran la tabla: Pendientes (la que se abre), Sin identificar, Esperando retenciones, Faltan retenciones o no cierra, Listos para conciliar, Esperando el ingreso del pago, Conciliados y Todos; las que piden hacer algo se resaltan. Los totales (ingresado en el mes, eCheqs con pago a futuro) y la fecha de inicio, con un ícono de calendario, quedan a la derecha en chico.
+
+## [0.40.6] - 2026-12-22
+- Ingresos: los avisos de "Listo" se borran solos a los 8 segundos, y los de error a los 20.
+
 ## [0.40.5] - 2026-12-22
 - Ingresos: un pago identificado sin facturas figura "Esperando retenciones" (el detalle del pago llega con ellas). Con facturas marcadas y sin las retenciones cargadas: "Faltan cargar las retenciones".
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Clock, Copy, Download, Landmark, Link2, Loader2, Upload, X } from 'lucide-react'
+import { CalendarDays, Check, Clock, Copy, Download, Landmark, Link2, Loader2, Upload, X } from 'lucide-react'
 import { EncabezadoPagina } from '../components/ui/Card'
 import { Chip } from '../components/ui/Badges'
 import { claseSelect } from '../components/ui/Estados'
@@ -26,6 +26,7 @@ import {
 } from '../domain/ingresos'
 import type { Comprobante } from '../domain/tipos'
 import { cuandoTermine, enOrden } from '../lib/enOrden'
+import { useMensajeTemporal } from '../lib/useMensajeTemporal'
 import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
 import { xlsAFilas } from '../lib/xls'
 import { diffDias, sumarDias } from '../lib/fechas'
@@ -58,12 +59,18 @@ export default function Ingresos() {
   const conGoogle = fuente.tipo === 'google'
 
   const [ingresos, setIngresos] = useState<Ingreso[] | null>(null)
+  const [vista, setVista] = useState('pendientes')
   // Desde qué fecha se usan (lo anterior ya está conciliado en Quiter): null = todavía no se sabe
   const [desde, setDesde] = useState<string | null>(null)
   const [cambiandoDesde, setCambiandoDesde] = useState(false)
   const [fechaDesde, setFechaDesde] = useState('')
-  const [error, setError] = useState('')
-  const [aviso, setAviso] = useState('')
+  // Los avisos se borran solos (los de "listo" a los 8 segundos; los errores a los 20)
+  const [errorAviso, setErrorAviso] = useMensajeTemporal<{ texto: string; error: boolean }>()
+  const error = errorAviso?.texto ?? ''
+  const setError = (texto: string) => setErrorAviso(texto ? { texto, error: true } : null)
+  const [avisoTexto, setAvisoTexto] = useMensajeTemporal<string>()
+  const aviso = avisoTexto ?? ''
+  const setAviso = (texto: string) => setAvisoTexto(texto || null)
   const [abierto, setAbierto] = useState<string | null>(null)
   const [previa, setPrevia] = useState<Previa | null>(null)
   // Para que se vea que está trabajando: leyendo el archivo, guardando el extracto, la fecha o un cambio
@@ -269,16 +276,26 @@ export default function Ingresos() {
   const conCuenta = lista.map((i) => ({ i, ...cuentaIngreso(i, porId) }))
   const visibles = conCuenta.filter((x) => x.estado !== 'descartado')
   const mes = hoy.slice(0, 7)
-  const tarjetas = [
-    { titulo: `Ingresado en ${['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][Number(mes.slice(5)) - 1]}`, valor: formatoPesos(visibles.filter((x) => x.i.aseguradoraId && x.i.banco !== 'Esperado' && (x.i.fechaAcreditacion || x.i.fecha).startsWith(mes) && (x.i.fechaAcreditacion || x.i.fecha) <= hoy).reduce((t, x) => t + x.i.importe, 0)) },
-    // Los eCheqs recibidos que todavía no llegaron a su fecha de pago (antes no se pueden depositar)
-    { titulo: 'eCheqs con pago a futuro', valor: formatoPesos(visibles.filter((x) => x.i.aseguradoraId && x.i.fechaAcreditacion && x.i.fechaAcreditacion > hoy).reduce((t, x) => t + x.i.importe, 0)) },
-    { titulo: 'Esperando el ingreso del pago', valor: String(visibles.filter((x) => x.estado === 'esperando').length) },
-    { titulo: 'Sin identificar', valor: String(visibles.filter((x) => x.estado === 'sin_identificar').length) },
-    { titulo: 'Esperando retenciones', valor: String(visibles.filter((x) => x.estado === 'sin_facturas').length) },
-    { titulo: 'Faltan retenciones o no cierra', valor: formatoPesos(visibles.filter((x) => x.estado === 'falta_retenciones' || x.estado === 'diferencia').reduce((t, x) => t + x.i.importe, 0)) },
-    { titulo: 'Listos para conciliar', valor: String(visibles.filter((x) => x.estado === 'para_cobrar').length) },
+  // Para el uso diario: los pagos según lo que falta hacer, como solapas que filtran la tabla
+  const VISTAS: { clave: string; titulo: string; estados: EstadoIngreso[] | null }[] = [
+    { clave: 'pendientes', titulo: 'Pendientes', estados: ['sin_identificar', 'sin_facturas', 'falta_retenciones', 'diferencia', 'para_cobrar', 'esperando'] },
+    { clave: 'sin_identificar', titulo: 'Sin identificar', estados: ['sin_identificar'] },
+    { clave: 'sin_facturas', titulo: 'Esperando retenciones', estados: ['sin_facturas'] },
+    { clave: 'faltan', titulo: 'Faltan retenciones o no cierra', estados: ['falta_retenciones', 'diferencia'] },
+    { clave: 'para_cobrar', titulo: 'Listos para conciliar', estados: ['para_cobrar'] },
+    { clave: 'esperando', titulo: 'Esperando el ingreso del pago', estados: ['esperando'] },
+    { clave: 'conciliados', titulo: 'Conciliados', estados: ['cobrado'] },
+    { clave: 'todos', titulo: 'Todos', estados: null },
   ]
+  const enVista = (v: (typeof VISTAS)[number]) => (v.estados ? visibles.filter((x) => v.estados!.includes(x.estado)) : visibles)
+  const vistaActual = VISTAS.find((v) => v.clave === vista) ?? VISTAS[0]
+  const filasVista = enVista(vistaActual)
+  const nombreMes = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][Number(mes.slice(5)) - 1]
+  const ingresadoMes = visibles
+    .filter((x) => x.i.aseguradoraId && x.i.banco !== 'Esperado' && (x.i.fechaAcreditacion || x.i.fecha).startsWith(mes) && (x.i.fechaAcreditacion || x.i.fecha) <= hoy)
+    .reduce((t, x) => t + x.i.importe, 0)
+  // Los eCheqs recibidos que todavía no llegaron a su fecha de pago (antes no se pueden depositar)
+  const echeqsFuturo = visibles.filter((x) => x.i.aseguradoraId && x.i.fechaAcreditacion && x.i.fechaAcreditacion > hoy).reduce((t, x) => t + x.i.importe, 0)
 
   const columnas: Columna<(typeof conCuenta)[number]>[] = [
     {
@@ -344,18 +361,18 @@ export default function Ingresos() {
         acciones={
           conGoogle &&
           !!desde && (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={guardando}
               onClick={() => void nuevoEsperado()}
               title="Las retenciones llegaron antes que el pago: cargá las facturas y las retenciones, y se une cuando entra al banco"
-              className="inline-flex items-center gap-2 rounded-lg border border-marca/40 bg-white px-4 py-2 text-sm font-semibold text-marca hover:bg-marca/5 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
-              <Clock className="h-4 w-4" /> Pago esperado
+              <Clock className="h-3.5 w-3.5" /> Pago esperado
             </button>
-            <label className={`inline-flex items-center gap-2 rounded-lg bg-marca px-4 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro ${leyendo ? 'pointer-events-none opacity-70' : 'cursor-pointer'}`}>
-              {leyendo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} {leyendo ? 'Leyendo el archivo…' : 'Subir extracto o eCheqs'}
+            <label className={`inline-flex items-center gap-1.5 rounded-lg bg-marca px-3 py-1.5 text-xs font-semibold text-white hover:bg-marca-oscuro ${leyendo ? 'pointer-events-none opacity-70' : 'cursor-pointer'}`}>
+              {leyendo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />} {leyendo ? 'Leyendo el archivo…' : 'Subir extracto o eCheqs'}
               <input ref={archivo} type="file" accept=".xls,.xlsx" className="sr-only" onChange={(e) => void leerArchivo(e.target.files?.[0])} />
             </label>
             </div>
@@ -363,50 +380,68 @@ export default function Ingresos() {
         }
       />
       {!conGoogle && <p className="mb-4 rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">Los ingresos funcionan en la versión conectada a la cuenta de la empresa.</p>}
-      {conGoogle && desde !== null && (
+      {conGoogle && desde !== null && (cambiandoDesde || !desde) && (
         <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-700">
-          {cambiandoDesde || !desde ? (
-            <>
-              <span className="font-semibold">{desde ? 'Usar los ingresos desde el' : '¿Desde qué fecha empezás a usar los ingresos? Lo anterior no se carga (ya está conciliado en Quiter).'}</span>
-              <input type="date" value={fechaDesde} onChange={(e) => setFechaDesde(e.target.value)} max={hoy} className={`${claseSelect} py-1`} />
-              <button type="button" disabled={!fechaDesde || guardando} onClick={() => void guardarDesde()} className="rounded-lg bg-marca px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
-                {guardando ? 'Guardando…' : 'Guardar'}
-              </button>
-              {desde && (
-                <button type="button" onClick={() => setCambiandoDesde(false)} className="text-xs font-semibold text-slate-600 hover:underline">
-                  Cancelar
-                </button>
-              )}
-            </>
-          ) : (
-            <>
-              <span>
-                Se usan los pagos desde el <strong>{formatoFecha(desde)}</strong>. Lo anterior no se carga.
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setFechaDesde(desde)
-                  setCambiandoDesde(true)
-                }}
-                className="text-xs font-semibold text-marca hover:underline"
-              >
-                Cambiar
-              </button>
-            </>
+          <CalendarDays className="h-4 w-4 text-slate-500" />
+          <span className="font-semibold">{desde ? 'Usar los pagos desde el' : '¿Desde qué fecha empezás a usar los ingresos? Lo anterior no se carga (ya está conciliado en Quiter).'}</span>
+          <input type="date" value={fechaDesde} onChange={(e) => setFechaDesde(e.target.value)} max={hoy} className={`${claseSelect} py-1`} />
+          <button type="button" disabled={!fechaDesde || guardando} onClick={() => void guardarDesde()} className="rounded-lg bg-marca px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
+            {guardando ? 'Guardando…' : 'Guardar'}
+          </button>
+          {desde && (
+            <button type="button" onClick={() => setCambiandoDesde(false)} className="text-xs font-semibold text-slate-600 hover:underline">
+              Cancelar
+            </button>
           )}
         </div>
       )}
       {error && <p className="mb-4 rounded-lg border border-sem-rojo/30 bg-sem-rojo/5 px-4 py-3 text-sm text-red-900">{error}</p>}
       {aviso && <p className="mb-4 rounded-lg border border-esmeralda/30 bg-esmeralda/5 px-4 py-3 text-sm text-teal-900">{aviso}</p>}
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-3 xl:grid-cols-7">
-        {tarjetas.map((t) => (
-          <div key={t.titulo} className="rounded-xl border border-slate-200 bg-white p-4">
-            <div className="text-xs font-semibold text-slate-500">{t.titulo}</div>
-            <div className="mt-1 text-lg font-extrabold tabular-nums text-noche">{t.valor}</div>
-          </div>
-        ))}
+      {/* Lo que falta hacer: cada solapa filtra la tabla. A la derecha, los totales y desde cuándo se usan */}
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5">
+          {VISTAS.map((v) => {
+            const n = enVista(v).length
+            const activa = v.clave === vistaActual.clave
+            const urgente = !activa && n > 0 && (v.clave === 'sin_identificar' || v.clave === 'faltan' || v.clave === 'para_cobrar')
+            return (
+              <button
+                key={v.clave}
+                type="button"
+                onClick={() => setVista(v.clave)}
+                className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+                  activa ? 'bg-marca text-white' : urgente ? (v.clave === 'para_cobrar' ? 'bg-teal-50 text-teal-800 ring-1 ring-teal-200' : v.clave === 'sin_identificar' ? 'bg-red-50 text-red-800 ring-1 ring-red-200' : 'bg-orange-50 text-orange-800 ring-1 ring-orange-200') : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                {v.titulo} <span className={activa ? 'text-white/80' : 'text-slate-500'}>{n}</span>
+              </button>
+            )
+          })}
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+          <span>
+            Ingresado en {nombreMes}: <strong className="tabular-nums text-noche">{formatoPesos(ingresadoMes)}</strong>
+          </span>
+          {echeqsFuturo > 0 && (
+            <span>
+              eCheqs con pago a futuro: <strong className="tabular-nums text-noche">{formatoPesos(echeqsFuturo)}</strong>
+            </span>
+          )}
+          {conGoogle && desde && !cambiandoDesde && (
+            <button
+              type="button"
+              onClick={() => {
+                setFechaDesde(desde)
+                setCambiandoDesde(true)
+              }}
+              title="Desde qué fecha se cargan los pagos (lo anterior ya está conciliado en Quiter). Tocá para cambiarla."
+              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-slate-500 hover:bg-slate-100 hover:text-marca"
+            >
+              <CalendarDays className="h-3.5 w-3.5" /> Desde {formatoFecha(desde)}
+            </button>
+          )}
+        </div>
       </div>
 
       {ingresos === null && !error ? (
@@ -416,14 +451,14 @@ export default function Ingresos() {
       ) : (
         <Tabla
           id="ingresos"
-          filas={visibles}
+          filas={filasVista}
           columnas={columnas}
           clave={(x) => x.i.id}
           onFila={(x) => setAbierto(x.i.id)}
           buscar={(x) => [nombre(x.i.aseguradoraId), x.i.texto, x.i.concepto, x.i.referencia, x.i.cuit].join(' ')}
           textoBusqueda="Buscar por compañía, texto del banco o referencia"
           ordenInicial={{ clave: 'fecha', dir: 'desc' }}
-          vacio="Todavía no hay ingresos. Subí el extracto del BBVA o del Galicia, o los eCheqs aceptados, tal como los baja el banco."
+          vacio={visibles.length ? `No hay pagos en "${vistaActual.titulo}".` : 'Todavía no hay ingresos. Subí el extracto del BBVA o del Galicia, o los eCheqs aceptados, tal como los baja el banco.'}
           resumen={(l) => (
             <>
               <strong>{l.length}</strong> pagos · {formatoPesos(l.reduce((t, x) => t + x.i.importe, 0))}

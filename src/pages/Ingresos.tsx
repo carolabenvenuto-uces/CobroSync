@@ -852,7 +852,7 @@ function FichaIngreso({
                         <span className="w-28 whitespace-nowrap font-semibold">{formatoComprobante(c)}</span>
                         <span className="w-16 whitespace-nowrap text-xs text-slate-600">{c.ref}</span>
                         <span className="w-16 text-xs text-slate-500">{formatoFecha(c.fecha)}</span>
-                        <span className={`w-20 whitespace-nowrap text-[11px] font-semibold ${situacion(c) === 'vencidas' ? 'text-red-700' : situacion(c) === 'al_dia' ? 'text-teal-700' : 'text-slate-400'}`}>
+                        <span className={`w-28 shrink-0 truncate whitespace-nowrap text-[11px] font-semibold ${situacion(c) === 'vencidas' ? 'text-red-700' : situacion(c) === 'al_dia' ? 'text-teal-700' : 'text-slate-400'}`}>
                           {situacion(c) === 'cobradas' ? `Cobrada ${c.fechaCobro ? formatoFecha(c.fechaCobro) : ''}` : situacion(c) === 'vencidas' ? 'Vencida' : situacion(c) === 'al_dia' ? 'Al día' : 'Sin presentar'}
                         </span>
                         <span className="min-w-0 flex-1 truncate text-xs text-slate-500">{[c.siniestro, c.patente].filter(Boolean).join(' · ')}</span>

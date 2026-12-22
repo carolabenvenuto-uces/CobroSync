@@ -12,7 +12,7 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
 ## [0.40.4] - 2026-12-22
-- Ingresos: después de "Marcar" (números pegados) o "Marcar las que se ven", la lista pasa a "Marcadas" para ver lo que quedó elegido.
+- Ingresos: después de "Marcar" (números pegados) o "Marcar las que se ven", la lista pasa a "Marcadas" para ver lo que quedó elegido. "Cobrada dd/mm/aa" ya no se superpone con el siniestro.
 
 ## [0.40.3] - 2026-12-22
 - Ingresos: la ficha de un pago y la vista previa del extracto se cierran solo con la cruz (ya no al hacer clic afuera, por ejemplo al seleccionar texto). Botón "Guardar y cerrar": espera a que se guarde lo último y confirma que quedó guardado.

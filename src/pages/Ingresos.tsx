@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Landmark, Upload, X } from 'lucide-react'
+import { Check, Copy, Download, Landmark, Upload, X } from 'lucide-react'
 import { EncabezadoPagina } from '../components/ui/Card'
 import { Chip } from '../components/ui/Badges'
 import { claseSelect } from '../components/ui/Estados'
@@ -22,8 +22,9 @@ import type { Comprobante } from '../domain/tipos'
 import { enOrden } from '../lib/enOrden'
 import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
 import { xlsAFilas } from '../lib/xls'
+import { descargarExcel } from '../lib/exportar'
 import { xlsxAFilas } from '../lib/xlsx'
-import { cambiarIngresoEnGoogle, guardarIngresosEnGoogle, obtenerIngresosDeGoogle } from '../services/google'
+import { cambiarIngresoEnGoogle, fijarInicioIngresosEnGoogle, guardarIngresosEnGoogle, obtenerIngresosConInicioDeGoogle } from '../services/google'
 
 const TONO: Record<EstadoIngreso, 'gris' | 'rojo' | 'amarillo' | 'verde' | 'azul' | 'celeste'> = {
   sin_identificar: 'rojo',
@@ -48,6 +49,10 @@ export default function Ingresos() {
   const conGoogle = fuente.tipo === 'google'
 
   const [ingresos, setIngresos] = useState<Ingreso[] | null>(null)
+  // Desde qué fecha se usan (lo anterior ya está conciliado en Quiter): null = todavía no se sabe
+  const [desde, setDesde] = useState<string | null>(null)
+  const [cambiandoDesde, setCambiandoDesde] = useState(false)
+  const [fechaDesde, setFechaDesde] = useState('')
   const [error, setError] = useState('')
   const [aviso, setAviso] = useState('')
   const [abierto, setAbierto] = useState<string | null>(null)
@@ -59,8 +64,11 @@ export default function Ingresos() {
       setIngresos([])
       return
     }
-    obtenerIngresosDeGoogle()
-      .then(setIngresos)
+    obtenerIngresosConInicioDeGoogle()
+      .then((r) => {
+        setIngresos(r.ingresos)
+        setDesde(r.desde)
+      })
       .catch((e: Error) => setError(e.message))
   }, [conGoogle])
 
@@ -74,11 +82,15 @@ export default function Ingresos() {
       // .xlsx (Galicia) empieza con "PK"; el .xls del BBVA, con la hoja de los últimos 60 días
       const filas = inicio[0] === 0x50 && inicio[1] === 0x4b ? await xlsxAFilas(datosArchivo) : xlsAFilas(datosArchivo, /hist/i)
       const { banco, movimientos } = leerExtracto(filas)
-      const lista = movimientos.map((m) => {
+      const lista = movimientos.filter((m) => !desde || m.fecha >= desde).map((m) => {
         const aseguradoraId = reconocer(m, aseguradoras)
         const grupo: 'compania' | 'parece' | 'otro' = aseguradoraId ? 'compania' : pareceCompania(m.texto) ? 'parece' : 'otro'
         return { ...m, aseguradoraId, grupo, elegido: grupo !== 'otro' }
       })
+      if (!lista.length) {
+        setAviso(`${banco}: no hay movimientos desde el ${formatoFecha(desde ?? '')}.`)
+        return
+      }
       setPrevia({ banco, movimientos: lista })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -94,7 +106,7 @@ export default function Ingresos() {
     try {
       const r = await guardarIngresosEnGoogle(elegidos)
       setIngresos(r.ingresos)
-      setAviso(`${previa.banco}: ${r.nuevos} ${r.nuevos === 1 ? 'pago nuevo' : 'pagos nuevos'}${r.repetidos ? ` · ${r.repetidos} ya estaban cargados` : ''}.`)
+      setAviso(`${previa.banco}: ${r.nuevos} ${r.nuevos === 1 ? 'pago nuevo' : 'pagos nuevos'}${r.repetidos ? ` · ${r.repetidos} ya estaban cargados` : ''}${r.anteriores ? ` · ${r.anteriores} anteriores al ${formatoFecha(desde ?? '')}, no se cargan` : ''}.`)
       setPrevia(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -109,6 +121,17 @@ export default function Ingresos() {
     cambiarLocal(id, locales as Partial<Ingreso>)
     try {
       await enOrden(() => cambiarIngresoEnGoogle(id, cambios))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  async function guardarDesde() {
+    try {
+      const r = await fijarInicioIngresosEnGoogle(fechaDesde)
+      setDesde(r.desde)
+      setIngresos(r.ingresos)
+      setCambiandoDesde(false)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     }
@@ -167,7 +190,8 @@ export default function Ingresos() {
         titulo="Ingresos a los bancos"
         subtitulo="Los pagos de las compañías según los extractos del BBVA y del Galicia"
         acciones={
-          conGoogle && (
+          conGoogle &&
+          !!desde && (
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-marca px-4 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro">
               <Upload className="h-4 w-4" /> Subir extracto
               <input ref={archivo} type="file" accept=".xls,.xlsx" className="sr-only" onChange={(e) => void leerArchivo(e.target.files?.[0])} />
@@ -176,6 +200,40 @@ export default function Ingresos() {
         }
       />
       {!conGoogle && <p className="mb-4 rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">Los ingresos funcionan en la versión conectada a la cuenta de la empresa.</p>}
+      {conGoogle && desde !== null && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-700">
+          {cambiandoDesde || !desde ? (
+            <>
+              <span className="font-semibold">{desde ? 'Usar los ingresos desde el' : '¿Desde qué fecha empezás a usar los ingresos? Lo anterior no se carga (ya está conciliado en Quiter).'}</span>
+              <input type="date" value={fechaDesde} onChange={(e) => setFechaDesde(e.target.value)} max={hoy} className={`${claseSelect} py-1`} />
+              <button type="button" disabled={!fechaDesde} onClick={() => void guardarDesde()} className="rounded-lg bg-marca px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
+                Guardar
+              </button>
+              {desde && (
+                <button type="button" onClick={() => setCambiandoDesde(false)} className="text-xs font-semibold text-slate-600 hover:underline">
+                  Cancelar
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <span>
+                Se usan los pagos desde el <strong>{formatoFecha(desde)}</strong>. Lo anterior no se carga.
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setFechaDesde(desde)
+                  setCambiandoDesde(true)
+                }}
+                className="text-xs font-semibold text-marca hover:underline"
+              >
+                Cambiar
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {error && <p className="mb-4 rounded-lg border border-sem-rojo/30 bg-sem-rojo/5 px-4 py-3 text-sm text-red-900">{error}</p>}
       {aviso && <p className="mb-4 rounded-lg border border-esmeralda/30 bg-esmeralda/5 px-4 py-3 text-sm text-teal-900">{aviso}</p>}
 
@@ -337,16 +395,41 @@ function FichaIngreso({
   onCambiar: (c: Parameters<typeof cambiarIngresoEnGoogle>[1]) => void
   onCerrar: () => void
 }) {
-  const { datos, actualizarComprobante, registrarEvento } = useApp()
+  const { datos, hoy, actualizarComprobante, registrarEvento } = useApp()
   const { i } = x
   const aseguradoras = datos?.aseguradoras ?? []
+  const nombreCompania = (id: string) => aseguradoras.find((a) => a.id === id)?.nombre ?? id
   const [numeros, setNumeros] = useState('')
   const [noEncontradas, setNoEncontradas] = useState<string[]>([])
   const [buscar, setBuscar] = useState('')
+  // Como en la planilla: filtrar por al día / vencida, marcar las que entraron y tener sus referencias
+  const [ver, setVer] = useState<'todas' | 'vencidas' | 'al_dia' | 'sin_presentar' | 'marcadas'>('todas')
+  const [copiadas, setCopiadas] = useState(false)
   const [retTexto, setRetTexto] = useState(i.retenciones === null ? '' : String(i.retenciones).replace('.', ','))
   const candidatas = useMemo(() => facturasParaIngreso(i, comprobantes).sort((a, b) => a.fecha.localeCompare(b.fecha)), [i, comprobantes])
   const elegidas = new Set(i.facturas)
-  const vistas = candidatas.filter((c) => !buscar || `${c.puntoVenta}-${c.numero} ${c.siniestro} ${c.patente}`.toLowerCase().includes(buscar.toLowerCase()))
+  const situacion = (c: Comprobante): 'vencidas' | 'al_dia' | 'sin_presentar' => (!c.fechaPresentacion || !c.vencimiento ? 'sin_presentar' : c.vencimiento < hoy ? 'vencidas' : 'al_dia')
+  const cuantas = (v: typeof ver) => (v === 'todas' ? candidatas.length : v === 'marcadas' ? candidatas.filter((c) => elegidas.has(c.id)).length : candidatas.filter((c) => situacion(c) === v).length)
+  const vistas = candidatas
+    .filter((c) => ver === 'todas' || (ver === 'marcadas' ? elegidas.has(c.id) : situacion(c) === ver))
+    .filter((c) => !buscar || `${c.puntoVenta}-${c.numero} ${c.siniestro} ${c.patente} ${c.ref}`.toLowerCase().includes(buscar.toLowerCase()))
+  const marcadas = candidatas.filter((c) => elegidas.has(c.id))
+  // Las referencias de las marcadas, una por renglón: para conciliar el pago en Quiter
+  function copiarReferencias() {
+    const texto = marcadas.map((c) => c.ref || formatoComprobante(c)).join('\n')
+    void navigator.clipboard?.writeText(texto).then(() => {
+      setCopiadas(true)
+      setTimeout(() => setCopiadas(false), 2000)
+    })
+  }
+  function excelDelPago() {
+    descargarExcel(
+      `Pago ${nombreCompania(i.aseguradoraId)} ${i.fecha}`,
+      ['Ref.', 'Factura', 'Fecha', 'Siniestro', 'Patente', 'Vencimiento', 'Saldo'],
+      marcadas.map((c) => [c.ref, formatoComprobante(c), formatoFecha(c.fecha), c.siniestro, c.patente, c.vencimiento ? formatoFecha(c.vencimiento) : '', saldoFactura(c)]),
+      `Pago de ${nombreCompania(i.aseguradoraId)} del ${formatoFecha(i.fecha)} por ${formatoPesos(i.importe)} (${i.banco})`,
+    )
+  }
 
   function ponerFacturas(ids: string[]) {
     const antes = new Set(i.facturas)
@@ -435,8 +518,38 @@ function FichaIngreso({
                   </div>
                   {noEncontradas.length > 0 && <p className="mt-1 font-normal text-orange-800">No están entre las facturas sin cobrar de esta compañía: {noEncontradas.join(', ')}.</p>}
                 </div>
-                <input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar por número, siniestro o patente" className={`${claseSelect} w-full`} />
-                <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 text-sm">
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      ['todas', 'Todas'],
+                      ['vencidas', 'Vencidas'],
+                      ['al_dia', 'Al día'],
+                      ['sin_presentar', 'Sin presentar'],
+                      ['marcadas', 'Marcadas'],
+                    ] as const
+                  ).map(([v, t]) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => setVer(v)}
+                      className={`rounded-full px-2.5 py-1 text-xs font-semibold ${ver === v ? 'bg-marca text-white' : 'bg-fondo text-slate-700 hover:bg-slate-200'}`}
+                    >
+                      {t} ({cuantas(v)})
+                    </button>
+                  ))}
+                </div>
+                <input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar por número, ref., siniestro o patente" className={`${claseSelect} w-full`} />
+                {vistas.length > 0 && (
+                  <div className="flex flex-wrap gap-3 text-xs font-semibold">
+                    <button type="button" onClick={() => ponerFacturas([...new Set([...i.facturas, ...vistas.map((c) => c.id)])])} className="text-marca hover:underline">
+                      Marcar las {vistas.length} que se ven
+                    </button>
+                    <button type="button" onClick={() => ponerFacturas(i.facturas.filter((id) => !vistas.some((c) => c.id === id)))} className="text-slate-600 hover:underline">
+                      Desmarcar las que se ven
+                    </button>
+                  </div>
+                )}
+                <ul className="max-h-[26rem] divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 text-sm">
                   {vistas.map((c) => (
                     <li key={c.id}>
                       <label className="flex cursor-pointer items-center gap-2 px-3 py-1.5 hover:bg-fondo">
@@ -446,15 +559,32 @@ function FichaIngreso({
                           onChange={(e) => ponerFacturas(e.target.checked ? [...i.facturas, c.id] : i.facturas.filter((y) => y !== c.id))}
                         />
                         <span className="w-28 whitespace-nowrap font-semibold">{formatoComprobante(c)}</span>
+                        <span className="w-16 whitespace-nowrap text-xs text-slate-600">{c.ref}</span>
                         <span className="w-16 text-xs text-slate-500">{formatoFecha(c.fecha)}</span>
+                        <span className={`w-20 whitespace-nowrap text-[11px] font-semibold ${situacion(c) === 'vencidas' ? 'text-red-700' : situacion(c) === 'al_dia' ? 'text-teal-700' : 'text-slate-400'}`}>
+                          {situacion(c) === 'vencidas' ? 'Vencida' : situacion(c) === 'al_dia' ? 'Al día' : 'Sin presentar'}
+                        </span>
                         <span className="min-w-0 flex-1 truncate text-xs text-slate-500">{[c.siniestro, c.patente].filter(Boolean).join(' · ')}</span>
                         <span className="whitespace-nowrap tabular-nums">{formatoPesos(saldoFactura(c))}</span>
                         {c.estado === 'cobrada' && <Chip tono="verde">Cobrada</Chip>}
                       </label>
                     </li>
                   ))}
-                  {!vistas.length && <li className="px-3 py-2 text-xs text-slate-500">No hay facturas sin cobrar de esta compañía.</li>}
+                  {!vistas.length && <li className="px-3 py-2 text-xs text-slate-500">{candidatas.length ? 'Ninguna con ese filtro.' : 'No hay facturas sin cobrar de esta compañía.'}</li>}
                 </ul>
+                {marcadas.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-lg bg-fondo px-3 py-2 text-xs">
+                    <span className="mr-auto font-semibold text-slate-700">
+                      {marcadas.length} marcadas · {formatoPesos(x.total)}
+                    </span>
+                    <button type="button" onClick={copiarReferencias} className="inline-flex items-center gap-1 rounded-lg border border-marca/40 bg-white px-2.5 py-1 font-semibold text-marca hover:bg-marca/5">
+                      {copiadas ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />} {copiadas ? 'Copiadas' : 'Copiar las referencias'}
+                    </button>
+                    <button type="button" onClick={excelDelPago} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50">
+                      <Download className="h-3.5 w-3.5" /> Excel
+                    </button>
+                  </div>
+                )}
               </>
             )}
           </section>

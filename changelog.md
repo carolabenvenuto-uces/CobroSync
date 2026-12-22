@@ -11,6 +11,10 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.37.0] - 2026-12-22
+- Ingresos: se elige desde qué fecha se usan; lo anterior (ya conciliado en Quiter) no se carga ni se muestra, aunque venga en el extracto.
+- En cada pago, las facturas se filtran por Vencidas / Al día / Sin presentar / Marcadas, con la Ref. a la vista. "Marcar las que se ven" y "Desmarcar las que se ven". Con las marcadas: "Copiar las referencias" (una por renglón, para conciliar en Quiter) y Excel del pago.
+
 ## [0.36.5] - 2026-12-22
 - Los números del menú cuentan lo mismo que muestra cada pantalla. Presentar: sin las en pausa, sin las que no tienen sus PDF en CobroSync y sin las anuladas o con anulación informada (lo mismo en el aviso de Inicio). Revisar, Seguimiento y Reclamos cuentan todas las sucursales, como sus tablas.
 

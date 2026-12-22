@@ -748,8 +748,16 @@ prueba('ingresos: un extracto subido dos veces no se repite; al asignar la compa
   const conFacturas = gs('cambiarIngreso', sinId.id, { facturas: [c.id], retenciones: 12.5 })
   esperar(conFacturas.facturas[0] === c.id && conFacturas.retenciones === 12.5, JSON.stringify(conFacturas.facturas))
   esperar(gs('obtenerIngresos').find((i) => i.id === sinId.id).facturas.length === 1, 'no quedaron las facturas')
+  // Desde una fecha: lo anterior no se carga ni se muestra
+  const conInicio = gs('fijarInicioIngresos', '2026-12-02')
+  esperar(conInicio.desde === '2026-12-02' && conInicio.ingresos.every((i) => i.fecha >= '2026-12-02'), JSON.stringify(conInicio.ingresos.map((i) => i.fecha)))
+  const viejo = gs('guardarIngresos', [{ clave: 'BBVA|2026-11-30|10.00|X|0', banco: 'BBVA', fecha: '2026-11-30', importe: 10, texto: '', aseguradoraId: a.id }])
+  esperar(viejo.nuevos === 0 && viejo.anteriores === 1, JSON.stringify({ n: viejo.nuevos, a: viejo.anteriores }))
+  gs('fijarInicioIngresos', '')
+  esperar(gs('obtenerIngresosConInicio').desde === '', 'no se borró el inicio')
   como('rocamora@svaauto.com.ar')
   falla(() => gs('obtenerIngresos'), 'solo Cobranzas')
+  falla(() => gs('fijarInicioIngresos', '2026-12-01'), 'solo Cobranzas')
 })
 prueba('en pausa: se guarda con su motivo, la nota interna queda marcada y no cuenta como atrasada', () => {
   como('auditoria@svaauto.com.ar')

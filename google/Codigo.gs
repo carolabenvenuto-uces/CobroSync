@@ -2116,9 +2116,36 @@ function obtenerIngresos() {
   return leerHoja_(HOJAS.ingresos).map(ingresoDeFila_);
 }
 
+/**
+ * Desde qué fecha se usan los ingresos: los movimientos anteriores ya se concilian aparte (en Quiter),
+ * así que no se cargan ni se muestran. Vacío = todos.
+ */
+function inicioIngresos_() {
+  var v = String(PropertiesService.getScriptProperties().getProperty('ingresosDesde') || '');
+  return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
+}
+
+/** Los ingresos y desde qué fecha se usan. */
+function obtenerIngresosConInicio() {
+  exigirCobranzas_();
+  var desde = inicioIngresos_();
+  return { desde: desde, ingresos: obtenerIngresos().filter(function (i) { return !desde || String(i.fecha) >= desde; }) };
+}
+
+/** Fija desde qué fecha se usan los ingresos (Cobranzas). */
+function fijarInicioIngresos(fecha) {
+  exigirCobranzas_();
+  fecha = String(fecha || '');
+  if (fecha && !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) throw new Error('La fecha no es válida.');
+  if (fecha) PropertiesService.getScriptProperties().setProperty('ingresosDesde', fecha);
+  else PropertiesService.getScriptProperties().deleteProperty('ingresosDesde');
+  return obtenerIngresosConInicio();
+}
+
 /** Guarda los movimientos de un extracto; los que ya estaban (misma clave) no se repiten. */
 function guardarIngresos(lista) {
   var u = exigirCobranzas_();
+  var desde = inicioIngresos_();
   return conBloqueo_(function () {
     var hoja = hojaIngresos_();
     var claves = {};
@@ -2128,7 +2155,9 @@ function guardarIngresos(lista) {
     }
     var filas = [];
     var repetidos = 0;
+    var anteriores = 0;
     (lista || []).forEach(function (m) {
+      if (desde && String(m.fecha || '') < desde) { anteriores++; return; }
       var clave = String(m.clave || '');
       if (!clave || claves[clave]) { repetidos++; return; }
       claves[clave] = true;
@@ -2141,7 +2170,7 @@ function guardarIngresos(lista) {
       filas.push(HOJAS.ingresos.columnas.map(function (k) { var v = o[k]; return k === 'facturas' ? JSON.stringify(v) : v === null || v === undefined ? '' : v; }));
     });
     if (filas.length) hoja.getRange(hoja.getLastRow() + 1, 1, filas.length, HOJAS.ingresos.columnas.length).setValues(filas);
-    return { nuevos: filas.length, repetidos: repetidos, ingresos: obtenerIngresos() };
+    return { nuevos: filas.length, repetidos: repetidos, anteriores: anteriores, desde: desde, ingresos: obtenerIngresos().filter(function (i) { return !desde || String(i.fecha) >= desde; }) };
   });
 }
 

@@ -40,7 +40,7 @@ export const conectadoAGoogle = (): boolean => corredor() !== null
 
 /** Llama a una función de google/Codigo.gs y espera la respuesta. */
 /** Lo que se puede pedir al servidor mientras la administradora mira como otro usuario (nada que guarde). */
-const SOLO_LECTURA = new Set(['listarDocumentosParaBajar', 'bajarDocumento', 'listarInformesEnviados', 'bajarInformeEnviado', 'obtenerIngresos', 'obtenerDatosRapidos', 'compararConPlanilla', 'obtenerDatos', 'obtenerDatosComprimidos', 'obtenerCambios', 'descargarDocumentos', 'reportarProblema', 'bajarInformeSemanal', 'verExcelReclamo'])
+const SOLO_LECTURA = new Set(['listarDocumentosParaBajar', 'bajarDocumento', 'listarInformesEnviados', 'bajarInformeEnviado', 'obtenerIngresos', 'obtenerIngresosConInicio', 'obtenerDatosRapidos', 'compararConPlanilla', 'obtenerDatos', 'obtenerDatosComprimidos', 'obtenerCambios', 'descargarDocumentos', 'reportarProblema', 'bajarInformeSemanal', 'verExcelReclamo'])
 let textoSoloMirar: string | null = null
 /** Con un texto, el servidor solo se consulta: todo lo que guarda se rechaza con ese texto. */
 export function fijarSoloMirar(texto: string | null) {
@@ -228,7 +228,16 @@ export function obtenerIngresosDeGoogle(): Promise<Ingreso[]> {
   return llamar('obtenerIngresos')
 }
 
-export function guardarIngresosEnGoogle(lista: (MovimientoBanco & { aprender?: boolean })[]): Promise<{ nuevos: number; repetidos: number; ingresos: Ingreso[] }> {
+/** Los ingresos desde la fecha en que se empezaron a usar (y esa fecha). */
+export function obtenerIngresosConInicioDeGoogle(): Promise<{ desde: string; ingresos: Ingreso[] }> {
+  return llamar('obtenerIngresosConInicio')
+}
+
+export function fijarInicioIngresosEnGoogle(fecha: string): Promise<{ desde: string; ingresos: Ingreso[] }> {
+  return llamar('fijarInicioIngresos', fecha)
+}
+
+export function guardarIngresosEnGoogle(lista: (MovimientoBanco & { aprender?: boolean })[]): Promise<{ nuevos: number; repetidos: number; anteriores?: number; ingresos: Ingreso[] }> {
   return llamar('guardarIngresos', lista)
 }
 

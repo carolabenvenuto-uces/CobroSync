@@ -11,6 +11,10 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.36.3] - 2026-12-22
+- Notas de crédito informadas por la sucursal: el aviso va arriba de todo en el legajo, en naranja, con quién lo informó. Muestra la NC de Quiter que corresponde (número, fecha, importe, PDF y su legajo) o avisa que todavía no entró. "Confirmar anulación" la vincula con esa NC; "No corresponde" pide el motivo y se lo avisa a la sucursal.
+- Presentar: una factura con anulación informada ya no aparece (tampoco si era un reenvío). Arriba se avisa cuántas NC informadas hay para revisar, con la lista.
+
 ## [0.36.2] - 2026-12-21
 - Los días que se muestran desde la factura (legajo, Control diario y su Excel, columna Días de Presentar) ahora son hábiles: de lunes a viernes, sin descontar feriados. Los plazos del semáforo no cambian.
 

@@ -27,6 +27,7 @@ import { cambiosPorErrorCorregido, cambiosPorRespuesta, estadoReclamo, finDeEspe
 import { atendidaPorOtra } from '../domain/pedidos'
 import { PedidosLegajo } from './PedidosLegajo'
 import { ProblemaLegajo } from './ProblemaLegajo'
+import { AnulacionInformada } from './AnulacionInformada'
 import { DeshacerPresentacion } from './DeshacerPresentacion'
 import { PresentarEn } from './PresentarEn'
 import { PresentaLaSucursal } from './PresentaLaSucursal'
@@ -379,14 +380,6 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
   }
 
   // ── Cobranzas: anulación informada por la sucursal ──
-  function confirmarAnulacion() {
-    actualizarComprobante(c.id, { estado: 'anulada' })
-    registrarEvento(c.id, 'nota_credito', 'Cobranzas confirmó la anulación con nota de crédito')
-  }
-  function rechazarAnulacion() {
-    actualizarComprobante(c.id, { anulacionInformada: null })
-    registrarEvento(c.id, 'mensaje', 'Cobranzas indicó que la factura no se anula: sigue vigente')
-  }
 
   // ── Cobranzas: registrar el cobro ──
   function registrarCobro() {
@@ -548,6 +541,7 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
         )}
 
         <div className="space-y-6 p-5 text-sm">
+          <AnulacionInformada c={c} />
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
             <Dato titulo="Compañía" valor={`${aseguradora?.nombre ?? ''} · paga a ${aseguradora?.plazoPagoDias ?? 30} días`} />
             <Dato
@@ -975,34 +969,6 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
                   <p className="text-xs text-slate-500">Las percepciones no se acreditan: una nota de crédito total puede ser algo menor que la factura.</p>
                 </>
               )}
-            </section>
-          )}
-
-          {/* Anulación informada por la sucursal */}
-          {c.anulacionInformada && c.estado !== 'anulada' && (
-            <section className="rounded-lg border border-slate-300 bg-slate-50 p-3 text-sm">
-              <p className="font-semibold text-noche">
-                {c.anulacionInformada.parcial
-                  ? `La sucursal informó una nota de crédito parcial por ${formatoPesos(c.anulacionInformada.importe ?? 0)}`
-                  : 'La sucursal informó que esta factura se anula con nota de crédito'}
-              </p>
-              <p className="mt-0.5 text-slate-600">
-                {formatoFecha(c.anulacionInformada.fecha)} · {c.anulacionInformada.motivo}
-              </p>
-              {rol === 'auditoria' && !c.anulacionInformada.parcial && (
-                <div className="mt-2 flex gap-2">
-                  <button type="button" onClick={confirmarAnulacion} className="rounded-lg bg-noche px-3 py-1.5 text-xs font-semibold text-white hover:bg-noche-claro">
-                    Confirmar anulación
-                  </button>
-                  <button type="button" onClick={rechazarAnulacion} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-white">
-                    No corresponde
-                  </button>
-                </div>
-              )}
-              {rol === 'auditoria' && c.anulacionInformada.parcial && (
-                <p className="mt-1 text-xs text-slate-500">Se descuenta del saldo cuando llega la nota de crédito de Quiter (o al vincularla desde la NC).</p>
-              )}
-              {rol === 'sucursal' && <p className="mt-1 text-xs text-slate-500">Se aplica cuando llega la nota de crédito de Quiter.</p>}
             </section>
           )}
 

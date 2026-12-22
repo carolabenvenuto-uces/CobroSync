@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useMensajeTemporal } from '../lib/useMensajeTemporal'
 import { DeshacerPresentacion } from '../components/DeshacerPresentacion'
-import { ArrowLeft, CalendarCheck, Check, ChevronDown, ChevronRight, Copy, Download, ExternalLink, Mail, MonitorUp, Search, X } from 'lucide-react'
+import { ArrowLeft, CalendarCheck, Check, ChevronDown, ChevronRight, Copy, Download, ExternalLink, Mail, MonitorUp, Receipt, Search, X } from 'lucide-react'
 import { EtiquetaMipyme } from '../components/ui/Badges'
 import { EncabezadoPagina } from '../components/ui/Card'
 import { claseSelect } from '../components/ui/Estados'
@@ -46,10 +46,23 @@ export default function Presentar() {
     // archivo acá) se presentan como siempre, salvo que se les suba el PDF desde la factura
     () =>
       comprobantes.filter(
-        (c) => c.tipo === 'FC' && !c.pausa && (c.reenviar || (calcularSemaforo(c, hoy).etapa === 'pres_pendiente' && c.documentos.length > 0 && c.documentos.every((d) => d.url || d.archivo))),
+        (c) =>
+          c.tipo === 'FC' &&
+          !c.pausa &&
+          // La sucursal avisó que se anula con NC: no se presenta hasta que Cobranzas lo revise
+          !(c.anulacionInformada && !c.anulacionInformada.parcial) &&
+          c.estado !== 'anulada' &&
+          c.estado !== 'cobrada' &&
+          (c.reenviar || (calcularSemaforo(c, hoy).etapa === 'pres_pendiente' && c.documentos.length > 0 && c.documentos.every((d) => d.url || d.archivo))),
       ),
     [comprobantes, hoy],
   )
+  // Avisos de NC de la sucursal que Cobranzas todavía no revisó: arriba de todo, para que no se pasen
+  const ncPorRevisar = useMemo(
+    () => comprobantes.filter((c) => c.tipo === 'FC' && c.anulacionInformada && !c.anulacionInformada.parcial && c.estado !== 'anulada' && c.estado !== 'cobrada'),
+    [comprobantes],
+  )
+  const [verNc, setVerNc] = useState(false)
   // Las que se marcaron presentadas hoy (por cualquiera de Cobranzas): para deshacer la que se marcó por error
   const [verHoy, setVerHoy] = useState(false)
   const presentadasHoy = useMemo(
@@ -383,6 +396,33 @@ export default function Presentar() {
   return (
     <>
       <EncabezadoPagina titulo="Presentar a las compañías" sucursal />
+
+      {ncPorRevisar.length > 0 && (
+        <div className="mb-4 rounded-xl border-2 border-orange-300 bg-orange-50 px-4 py-3 text-sm text-orange-950">
+          <button type="button" onClick={() => setVerNc(!verNc)} className="flex w-full items-center gap-2 text-left font-bold">
+            <Receipt className="h-4 w-4 shrink-0 text-orange-600" />
+            <span className="flex-1">
+              {ncPorRevisar.length === 1 ? 'La sucursal informó 1 nota de crédito para revisar' : `Las sucursales informaron ${ncPorRevisar.length} notas de crédito para revisar`}
+            </span>
+            <ChevronDown className={`h-4 w-4 transition ${verNc ? 'rotate-180' : ''}`} />
+          </button>
+          <p className="mt-0.5 text-xs text-orange-800">Esas facturas no salen acá hasta que confirmes la anulación o indiques que no corresponde.</p>
+          {verNc && (
+            <ul className="mt-2 divide-y divide-orange-200 border-t border-orange-200">
+              {ncPorRevisar.map((c) => (
+                <li key={c.id} className="flex flex-wrap items-baseline gap-x-2 py-1.5">
+                  <button type="button" onClick={() => abrirLegajo(c.id)} className="font-semibold text-marca hover:underline">
+                    {formatoComprobante(c)}
+                  </button>
+                  <span className="text-orange-900">
+                    {c.sucursal} · {compania(c.aseguradoraId)?.nombre ?? c.aseguradoraId} · {formatoFecha(c.anulacionInformada!.fecha)} · {c.anulacionInformada!.motivo}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       {/* Búsqueda y exportar */}
       <div className="mb-4 flex flex-wrap items-center gap-3">

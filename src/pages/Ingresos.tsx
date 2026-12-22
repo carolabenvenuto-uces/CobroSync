@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Copy, Download, Landmark, Upload, X } from 'lucide-react'
+import { Check, Copy, Download, Landmark, Loader2, Upload, X } from 'lucide-react'
 import { EncabezadoPagina } from '../components/ui/Card'
 import { Chip } from '../components/ui/Badges'
 import { claseSelect } from '../components/ui/Estados'
@@ -58,6 +58,11 @@ export default function Ingresos() {
   const [aviso, setAviso] = useState('')
   const [abierto, setAbierto] = useState<string | null>(null)
   const [previa, setPrevia] = useState<Previa | null>(null)
+  // Para que se vea que está trabajando: leyendo el archivo, guardando el extracto, la fecha o un cambio
+  const [leyendo, setLeyendo] = useState(false)
+  const [guardando, setGuardando] = useState(false)
+  const [cambiosEnCurso, setCambiosEnCurso] = useState(0)
+  const [guardadoRecien, setGuardadoRecien] = useState(false)
   const archivo = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -77,6 +82,7 @@ export default function Ingresos() {
     if (!f) return
     setError('')
     setAviso('')
+    setLeyendo(true)
     try {
       const datosArchivo = await f.arrayBuffer()
       const inicio = new Uint8Array(datosArchivo.slice(0, 2))
@@ -108,6 +114,7 @@ export default function Ingresos() {
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
+      setLeyendo(false)
       if (archivo.current) archivo.current.value = ''
     }
   }
@@ -116,6 +123,7 @@ export default function Ingresos() {
     if (!previa) return
     // Los que se identificaron a mano: la compañía aprende cómo figura en el banco
     const elegidos = previa.movimientos.filter((m) => m.elegido).map(({ elegido: _e, grupo, ...m }) => ({ ...m, aprender: grupo !== 'compania' && !!m.aseguradoraId && !!m.texto && !m.cuit }))
+    setGuardando(true)
     try {
       const r = await guardarIngresosEnGoogle(elegidos)
       setIngresos(r.ingresos)
@@ -123,6 +131,8 @@ export default function Ingresos() {
       setPrevia(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setGuardando(false)
     }
   }
 
@@ -132,14 +142,21 @@ export default function Ingresos() {
   async function cambiar(id: string, cambios: Parameters<typeof cambiarIngresoEnGoogle>[1]) {
     const { aprender: _a, ...locales } = cambios
     cambiarLocal(id, locales as Partial<Ingreso>)
+    setCambiosEnCurso((n) => n + 1)
+    setGuardadoRecien(false)
     try {
       await enOrden(() => cambiarIngresoEnGoogle(id, cambios))
+      setGuardadoRecien(true)
+      setTimeout(() => setGuardadoRecien(false), 2500)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setCambiosEnCurso((n) => n - 1)
     }
   }
 
   async function guardarDesde() {
+    setGuardando(true)
     try {
       const r = await fijarInicioIngresosEnGoogle(fechaDesde)
       setDesde(r.desde)
@@ -147,6 +164,8 @@ export default function Ingresos() {
       setCambiandoDesde(false)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setGuardando(false)
     }
   }
 
@@ -205,8 +224,8 @@ export default function Ingresos() {
         acciones={
           conGoogle &&
           !!desde && (
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-marca px-4 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro">
-              <Upload className="h-4 w-4" /> Subir extracto o eCheqs
+            <label className={`inline-flex items-center gap-2 rounded-lg bg-marca px-4 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro ${leyendo ? 'pointer-events-none opacity-70' : 'cursor-pointer'}`}>
+              {leyendo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} {leyendo ? 'Leyendo el archivo…' : 'Subir extracto o eCheqs'}
               <input ref={archivo} type="file" accept=".xls,.xlsx" className="sr-only" onChange={(e) => void leerArchivo(e.target.files?.[0])} />
             </label>
           )
@@ -219,8 +238,8 @@ export default function Ingresos() {
             <>
               <span className="font-semibold">{desde ? 'Usar los ingresos desde el' : '¿Desde qué fecha empezás a usar los ingresos? Lo anterior no se carga (ya está conciliado en Quiter).'}</span>
               <input type="date" value={fechaDesde} onChange={(e) => setFechaDesde(e.target.value)} max={hoy} className={`${claseSelect} py-1`} />
-              <button type="button" disabled={!fechaDesde} onClick={() => void guardarDesde()} className="rounded-lg bg-marca px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
-                Guardar
+              <button type="button" disabled={!fechaDesde || guardando} onClick={() => void guardarDesde()} className="rounded-lg bg-marca px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
+                {guardando ? 'Guardando…' : 'Guardar'}
               </button>
               {desde && (
                 <button type="button" onClick={() => setCambiandoDesde(false)} className="text-xs font-semibold text-slate-600 hover:underline">
@@ -260,7 +279,9 @@ export default function Ingresos() {
       </div>
 
       {ingresos === null && !error ? (
-        <p className="text-sm text-slate-500">Cargando los ingresos…</p>
+        <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-6 text-sm text-slate-600">
+          <Loader2 className="h-5 w-5 animate-spin text-marca" /> Cargando los ingresos…
+        </div>
       ) : (
         <Tabla
           id="ingresos"
@@ -280,8 +301,8 @@ export default function Ingresos() {
         />
       )}
 
-      {previa && <VistaPrevia previa={previa} nombre={nombre} aseguradoras={aseguradoras} onCambiar={setPrevia} onGuardar={() => void guardarPrevia()} onCerrar={() => setPrevia(null)} />}
-      {abiertoCon && <FichaIngreso x={abiertoCon} comprobantes={comprobantes} onCambiar={(c) => void cambiar(abiertoCon.i.id, c)} onCerrar={() => setAbierto(null)} />}
+      {previa && <VistaPrevia previa={previa} nombre={nombre} aseguradoras={aseguradoras} onCambiar={setPrevia} guardando={guardando} onGuardar={() => void guardarPrevia()} onCerrar={() => !guardando && setPrevia(null)} />}
+      {abiertoCon && <FichaIngreso x={abiertoCon} comprobantes={comprobantes} estadoGuardado={cambiosEnCurso > 0 ? 'guardando' : guardadoRecien ? 'guardado' : null} onCambiar={(c) => void cambiar(abiertoCon.i.id, c)} onCerrar={() => setAbierto(null)} />}
     </>
   )
 }
@@ -295,6 +316,7 @@ function VistaPrevia({
   nombre,
   aseguradoras,
   onCambiar,
+  guardando,
   onGuardar,
   onCerrar,
 }: {
@@ -302,6 +324,7 @@ function VistaPrevia({
   nombre: (id: string) => string
   aseguradoras: { id: string; nombre: string; pausada?: boolean }[]
   onCambiar: (p: Previa) => void
+  guardando: boolean
   onGuardar: () => void
   onCerrar: () => void
 }) {
@@ -389,8 +412,9 @@ function VistaPrevia({
           <button type="button" onClick={onCerrar} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
             Cancelar
           </button>
-          <button type="button" disabled={!elegidos.length} onClick={onGuardar} className="rounded-lg bg-marca px-4 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro disabled:opacity-50">
-            Guardar
+          <button type="button" disabled={!elegidos.length || guardando} onClick={onGuardar} className="inline-flex items-center gap-2 rounded-lg bg-marca px-4 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro disabled:opacity-50">
+            {guardando && <Loader2 className="h-4 w-4 animate-spin" />}
+            {guardando ? 'Guardando…' : 'Guardar'}
           </button>
         </div>
       </div>
@@ -402,11 +426,13 @@ function VistaPrevia({
 function FichaIngreso({
   x,
   comprobantes,
+  estadoGuardado,
   onCambiar,
   onCerrar,
 }: {
   x: { i: Ingreso } & ReturnType<typeof cuentaIngreso>
   comprobantes: Comprobante[]
+  estadoGuardado: 'guardando' | 'guardado' | null
   onCambiar: (c: Parameters<typeof cambiarIngresoEnGoogle>[1]) => void
   onCerrar: () => void
 }) {
@@ -486,6 +512,16 @@ function FichaIngreso({
             </p>
           </div>
           <div className="flex items-center gap-2">
+            {estadoGuardado === 'guardando' && (
+              <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Guardando…
+              </span>
+            )}
+            {estadoGuardado === 'guardado' && (
+              <span className="inline-flex items-center gap-1 text-xs text-teal-700">
+                <Check className="h-3.5 w-3.5" /> Guardado
+              </span>
+            )}
             <Chip tono={TONO[x.estado]}>{NOMBRE_ESTADO_INGRESO[x.estado]}</Chip>
             <button type="button" onClick={onCerrar} aria-label="Cerrar" className="rounded-lg p-1.5 text-slate-400 hover:bg-fondo">
               <X className="h-5 w-5" />

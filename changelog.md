@@ -11,6 +11,10 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.38.1] - 2026-12-22
+- Ingresos muestra cuándo está trabajando: "Cargando los ingresos…", "Leyendo el archivo…", "Guardando…" en el extracto y la fecha de inicio, y en cada pago "Guardando…" / "Guardado".
+- Los ingresos se guardan con su propia espera: ya no quedan trabados mientras corre la actualización de cada hora. Al entrar se valida la cuenta una sola vez.
+
 ## [0.38.0] - 2026-12-22
 - Ingresos: se puede subir el Excel de eCheqs aceptados. Las compañías se reconocen por el CUIT del emisor; cada cheque es un pago con fecha de cobro = fecha de pago del cheque, y no se repite (CheqID). Las facturas se marcan y se copian las referencias ya; pasan a cobradas recién el día de pago.
 - Cuando el cheque se acredita en el extracto del banco, ese crédito no se vuelve a cargar.

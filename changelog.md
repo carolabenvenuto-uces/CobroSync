@@ -11,6 +11,10 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.39.0] - 2026-12-22
+- Ingresos: las retenciones se cargan por impuesto (Ganancias, Ingresos Brutos, SUSS, IVA y Otras) y se suman solas. Mientras se escriben, avisa si cierran con la diferencia o cuánto falta o sobra.
+- Ya no aparece "undefined" en las retenciones de un pago sin cargar.
+
 ## [0.38.2] - 2026-12-22
 - Ingresos: la ficha de un pago ocupa casi toda la pantalla, sin barra para correr al costado; la lista de facturas es más alta.
 

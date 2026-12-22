@@ -15,6 +15,9 @@ import {
   reconocer,
   unirHojasBbva,
   saldoFactura,
+  sumaRetenciones,
+  TIPOS_RETENCION,
+  type TipoRetencion,
   type EstadoIngreso,
   type Ingreso,
   type MovimientoBanco,
@@ -209,7 +212,7 @@ export default function Ingresos() {
       clave: 'retenciones',
       titulo: 'Retenciones',
       derecha: true,
-      celda: (x) => (x.facturas.length ? <span className="whitespace-nowrap tabular-nums">{x.i.retenciones === null ? `esperadas ${formatoPesos(x.diferencia)}` : formatoPesos(x.i.retenciones)}</span> : <span className="text-slate-400">—</span>),
+      celda: (x) => (x.facturas.length ? <span className="whitespace-nowrap tabular-nums">{x.sinRetenciones ? `esperadas ${formatoPesos(x.diferencia)}` : formatoPesos(x.i.retenciones ?? 0)}</span> : <span className="text-slate-400">—</span>),
     },
     { clave: 'estado', titulo: 'Estado', filtro: (x) => NOMBRE_ESTADO_INGRESO[x.estado], celda: (x) => <Chip tono={TONO[x.estado]}>{NOMBRE_ESTADO_INGRESO[x.estado]}</Chip> },
   ]
@@ -446,7 +449,12 @@ function FichaIngreso({
   // Como en la planilla: filtrar por al día / vencida, marcar las que entraron y tener sus referencias
   const [ver, setVer] = useState<'todas' | 'vencidas' | 'al_dia' | 'sin_presentar' | 'marcadas'>('todas')
   const [copiadas, setCopiadas] = useState(false)
-  const [retTexto, setRetTexto] = useState(i.retenciones === null ? '' : String(i.retenciones).replace('.', ','))
+  // Cada retención con su certificado; si había solo un total (de antes), queda en "Otras"
+  const aTexto = (n: number | undefined | null) => (typeof n === 'number' && Number.isFinite(n) ? n.toLocaleString('es-AR', { maximumFractionDigits: 2 }) : '')
+  const [retTextos, setRetTextos] = useState<Record<TipoRetencion, string>>(() => {
+    const d = i.retencionesDetalle ?? (typeof i.retenciones === 'number' ? { otras: i.retenciones } : {})
+    return Object.fromEntries(TIPOS_RETENCION.map(([k]) => [k, aTexto(d[k])])) as Record<TipoRetencion, string>
+  })
   const candidatas = useMemo(() => facturasParaIngreso(i, comprobantes).sort((a, b) => a.fecha.localeCompare(b.fecha)), [i, comprobantes])
   const elegidas = new Set(i.facturas)
   const situacion = (c: Comprobante): 'vencidas' | 'al_dia' | 'sin_presentar' => (!c.fechaPresentacion || !c.vencimiento ? 'sin_presentar' : c.vencimiento < hoy ? 'vencidas' : 'al_dia')
@@ -485,11 +493,20 @@ function FichaIngreso({
     ponerFacturas([...new Set([...i.facturas, ...r.ids])])
     setNumeros('')
   }
+  const leerNumero = (t: string) => (t.trim() ? Number(t.trim().replace(/\./g, '').replace(',', '.')) : null)
+  const detalleActual = (): Partial<Record<TipoRetencion, number>> =>
+    Object.fromEntries(
+      TIPOS_RETENCION.map(([k]) => [k, leerNumero(retTextos[k])]).filter((e): e is [TipoRetencion, number] => typeof e[1] === 'number' && Number.isFinite(e[1])),
+    )
+  const totalRetenciones = sumaRetenciones(detalleActual())
   function guardarRetenciones() {
-    const t = retTexto.trim()
-    const n = t ? Number(t.replace(/\./g, '').replace(',', '.')) : null
-    if (n !== null && !Number.isFinite(n)) return
-    if (n !== i.retenciones) onCambiar({ retenciones: n })
+    if (TIPOS_RETENCION.some(([k]) => { const n = leerNumero(retTextos[k]); return n !== null && !Number.isFinite(n) })) return
+    const detalle = detalleActual()
+    const total = sumaRetenciones(detalle)
+    const antes = JSON.stringify(i.retencionesDetalle ?? null)
+    const ahora = JSON.stringify(Object.keys(detalle).length ? detalle : null)
+    if (ahora === antes && total === (i.retenciones ?? null)) return
+    onCambiar({ retencionesDetalle: Object.keys(detalle).length ? detalle : null, retenciones: total })
   }
   function cobrar() {
     for (const c of x.facturas) {
@@ -655,20 +672,34 @@ function FichaIngreso({
               <span className="tabular-nums">{formatoPesos(x.diferencia)}</span>
             </div>
             <p className="text-[11px] text-slate-500">Lo que descontó la compañía: retenciones y percepciones.</p>
-            <label className="block pt-2 text-xs font-semibold text-slate-600">
-              Retenciones recibidas
-              <input
-                value={retTexto}
-                onChange={(e) => setRetTexto(e.target.value)}
-                onBlur={guardarRetenciones}
-                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-                placeholder="Total de los certificados"
-                inputMode="decimal"
-                className={`${claseSelect} mt-1 block w-full text-right tabular-nums`}
-              />
-            </label>
-            {x.facturas.length > 0 && i.retenciones !== null && Math.abs(x.falta) > 1 && (
-              <p className="text-xs font-semibold text-orange-800">No cierra por {formatoPesos(x.falta)}.</p>
+            <div className="pt-2 text-xs font-semibold text-slate-600">Retenciones recibidas</div>
+            {TIPOS_RETENCION.map(([k, t]) => (
+              <label key={k} className="flex items-center justify-between gap-2 text-xs text-slate-600">
+                <span>{t}</span>
+                <input
+                  value={retTextos[k]}
+                  onChange={(e) => setRetTextos({ ...retTextos, [k]: e.target.value })}
+                  onBlur={guardarRetenciones}
+                  onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                  inputMode="decimal"
+                  aria-label={`Retención de ${t}`}
+                  className={`${claseSelect} w-36 py-1 text-right tabular-nums`}
+                />
+              </label>
+            ))}
+            <div className="flex justify-between border-t border-slate-200 pt-2 font-semibold">
+              <span>Total retenciones</span>
+              <span className="tabular-nums">{totalRetenciones === null ? '—' : formatoPesos(totalRetenciones)}</span>
+            </div>
+            {/* Con lo que se va escribiendo: tiene que dar la diferencia */}
+            {x.facturas.length > 0 && totalRetenciones !== null && (
+              Math.abs(x.diferencia - totalRetenciones) <= 1 ? (
+                <p className="text-xs font-semibold text-teal-700">Cierra con la diferencia.</p>
+              ) : (
+                <p className="text-xs font-semibold text-orange-800">
+                  No cierra: {x.diferencia - totalRetenciones > 0 ? 'faltan' : 'sobran'} {formatoPesos(Math.abs(x.diferencia - totalRetenciones))}.
+                </p>
+              )
             )}
             {x.estado === 'para_cobrar' && i.fecha > hoy && (
               <p className="mt-2 rounded-lg bg-fondo px-3 py-2 text-xs text-slate-600">Se pasan a cobradas el {formatoFecha(i.fecha)}, cuando se cobra el cheque.</p>

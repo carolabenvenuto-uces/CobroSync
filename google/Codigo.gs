@@ -70,7 +70,7 @@ var HOJAS = {
   // Pagos de las compañías en los bancos (de los extractos del BBVA y del Galicia)
   ingresos: {
     nombre: 'Ingresos',
-    columnas: ['id', 'clave', 'banco', 'fecha', 'importe', 'aseguradoraId', 'texto', 'cuit', 'referencia', 'concepto', 'facturas', 'retenciones', 'descartado', 'cargadoPor', 'cargadoEl', 'notas'],
+    columnas: ['id', 'clave', 'banco', 'fecha', 'importe', 'aseguradoraId', 'texto', 'cuit', 'referencia', 'concepto', 'facturas', 'retenciones', 'descartado', 'cargadoPor', 'cargadoEl', 'notas', 'retencionesDetalle'],
   },
 };
 
@@ -2099,6 +2099,10 @@ function ingresoDeFila_(o) {
   o.importe = Number(o.importe) || 0;
   o.retenciones = o.retenciones === null || o.retenciones === '' || o.retenciones === undefined ? null : Number(o.retenciones);
   o.descartado = o.descartado === true || /^(si|true)$/i.test(String(o.descartado || ''));
+  // Las retenciones por impuesto (Ganancias, IIBB, SUSS, IVA, otras); el total va en "retenciones"
+  var det = o.retencionesDetalle;
+  if (typeof det === 'string') { try { det = det ? JSON.parse(det) : null; } catch (e) { det = null; } }
+  o.retencionesDetalle = det && typeof det === 'object' && !Array.isArray(det) ? det : null;
   o.facturas = Array.isArray(o.facturas) ? o.facturas : [];
   ['aseguradoraId', 'texto', 'cuit', 'referencia', 'concepto', 'notas'].forEach(function (k) { if (o[k] === null || o[k] === undefined) o[k] = ''; });
   return o;
@@ -2179,7 +2183,7 @@ function guardarIngresos(lista) {
       var o = {
         id: 'ing-' + Utilities.getUuid().slice(0, 8), clave: clave, banco: m.banco, fecha: m.fecha, importe: Number(m.importe) || 0,
         aseguradoraId: m.aseguradoraId || '', texto: m.texto || '', cuit: m.cuit || '', referencia: m.referencia || '', concepto: m.concepto || '',
-        facturas: [], retenciones: '', descartado: '', cargadoPor: u.nombre || u.email, cargadoEl: hoy_(), notas: '',
+        facturas: [], retenciones: '', retencionesDetalle: '', descartado: '', cargadoPor: u.nombre || u.email, cargadoEl: hoy_(), notas: '',
       };
       filas.push(HOJAS.ingresos.columnas.map(function (k) { var v = o[k]; return k === 'facturas' ? JSON.stringify(v) : v === null || v === undefined ? '' : v; }));
     });
@@ -2205,12 +2209,14 @@ function cambiarIngreso(id, cambios) {
       if (o.aseguradoraId && c.aprender && o.texto) aprenderNombreBanco_(o.aseguradoraId, o.texto);
     }
     if ('facturas' in c) o.facturas = (c.facturas || []).map(String);
-    if ('retenciones' in c) o.retenciones = c.retenciones === null || c.retenciones === '' ? null : Number(c.retenciones);
+    if ('retenciones' in c) o.retenciones = c.retenciones === null || c.retenciones === undefined || c.retenciones === '' ? null : Number(c.retenciones);
+    if ('retencionesDetalle' in c) o.retencionesDetalle = c.retencionesDetalle && typeof c.retencionesDetalle === 'object' ? c.retencionesDetalle : null;
     if ('notas' in c) o.notas = String(c.notas || '');
     if ('descartado' in c) o.descartado = !!c.descartado;
     var valores = HOJAS.ingresos.columnas.map(function (k) {
       var v = o[k];
       if (k === 'facturas') return JSON.stringify(v || []);
+      if (k === 'retencionesDetalle') return v ? JSON.stringify(v) : '';
       if (k === 'descartado') return v ? 'SI' : '';
       return v === null || v === undefined ? '' : v;
     });

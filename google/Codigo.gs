@@ -1735,12 +1735,13 @@ function criticaDe_(c, p, sinFce) { return esMipyme_(c, p, sinFce) ? p.criticaMi
  * Los PDF de una factura, sin repetir: si la factura y la orden vienen en el mismo archivo (FC OR),
  * va una sola vez, con el nombre que tiene en el Drive.
  */
-function archivosDeComprobante_(c) {
+function archivosDeComprobante_(c, tipos) {
   var vistos = {};
   var blobs = [];
   var faltan = 0;
   (c.documentos || []).forEach(function (d) {
     if (!d || d.estado === 'faltante') return;
+    if (tipos && tipos.indexOf(d.tipo) < 0) return;
     var enlaces = (d.adjuntos && d.adjuntos.length) ? d.adjuntos : (d.url ? [{ url: d.url, archivo: d.archivo }] : []);
     if (!enlaces.length) { faltan++; return; }
     enlaces.forEach(function (a) {
@@ -1854,8 +1855,8 @@ function mailDePresentacion_(c, compania) {
   return armarMailCompania_(c, compania, String(config_('mailPresentacionAsunto') || '').trim() || ASUNTO_PRESENTACION_, String(config_('mailPresentacionTexto') || '').trim() || TEXTO_PRESENTACION_, true);
 }
 
-var ASUNTO_SINIESTRO_ = 'Siniestro {siniestro} no habilitado en la plataforma';
-var TEXTO_SINIESTRO_ = 'Buenos días,\n\nMe comunico por la falta del siniestro {siniestro} en su plataforma. Por favor, informarnos cómo proceder.\n\nSaludos,\nCobranzas Seguros';
+var ASUNTO_SINIESTRO_ = 'Siniestro {siniestro} no habilitado en {plataforma}';
+var TEXTO_SINIESTRO_ = 'Buenos días,\n\nLes escribimos porque el siniestro {siniestro} no figura habilitado en la plataforma {plataforma}, por lo que no podemos cargar la factura que adjuntamos.\n\nPor favor, informarnos cómo proceder.\n\nSaludos,\nCobranzas Seguros';
 
 /** El siniestro para el mail: si la compañía tiene un largo cargado, los últimos dígitos (como src/domain/canal.ts). */
 function siniestroCorto_(compania, siniestro) {
@@ -1867,10 +1868,15 @@ function siniestroCorto_(compania, siniestro) {
 }
 
 /** El mail que avisa que el siniestro no está habilitado en la plataforma (asunto y texto de Ajustes → Correos). */
-function mailDeSiniestro_(c, compania) {
+function mailDeSiniestro_(c, compania, plataforma) {
   var c2 = {}; for (var k in c) c2[k] = c[k];
   c2.siniestro = siniestroCorto_(compania, c.siniestro);
-  return armarMailCompania_(c2, compania, String(config_('mailSiniestroAsunto') || '').trim() || ASUNTO_SINIESTRO_, String(config_('mailSiniestroTexto') || '').trim() || TEXTO_SINIESTRO_, false);
+  c2._plataforma = String(plataforma || '').trim();
+  // Si quedó guardado el texto de antes (sin la plataforma), va el nuevo
+  var viejos = ['Siniestro {siniestro} no habilitado en la plataforma', 'Buenos días,\n\nMe comunico por la falta del siniestro {siniestro} en su plataforma. Por favor, informarnos cómo proceder.\n\nSaludos,\nCobranzas Seguros'];
+  var asunto = String(config_('mailSiniestroAsunto') || '').trim();
+  var texto = String(config_('mailSiniestroTexto') || '').trim();
+  return armarMailCompania_(c2, compania, (asunto && asunto !== viejos[0] ? asunto : '') || ASUNTO_SINIESTRO_, (texto && texto !== viejos[1] ? texto : '') || TEXTO_SINIESTRO_, false);
 }
 
 function armarMailCompania_(c, compania, plantillaAsunto, plantillaTexto, esPresentacion) {
@@ -1881,6 +1887,7 @@ function armarMailCompania_(c, compania, plantillaAsunto, plantillaTexto, esPres
     '{importe}': pesosInforme_(Number(c.total) || 0),
     '{compania}': compania ? (compania.razonSocial || compania.nombre || '') : '',
     '{envio}': c.reenviar ? 'Se reenvía la documentación de' : 'Se envía para su liquidación',
+    '{plataforma}': c._plataforma || '',
   };
   var claves = Object.keys(valores);
   var vacio = function (t) { return claves.some(function (k) { return !valores[k] && t.indexOf(k) >= 0; }); };
@@ -1951,7 +1958,9 @@ function enviarReclamo(ids, mail, extra) {
   });
 }
 
-function avisarSiniestroNoHabilitado(ids) {
+function avisarSiniestroNoHabilitado(ids, plataforma, imagenes) {
+  plataforma = String(plataforma || '').trim();
+  if (!plataforma) throw new Error('Falta el nombre de la plataforma.');
   var usuario = usuarioActual_();
   if (usuario.rol !== 'auditoria') throw new Error('Solo Cobranzas presenta.');
   var cias = indexar_(leerHoja_(HOJAS.aseguradoras), 'id');
@@ -1968,9 +1977,19 @@ function avisarSiniestroNoHabilitado(ids) {
     var para = String((destino && destino.mailSiniestros) || '').split(/[\s,;]+/).filter(function (m) { return /@/.test(m); }).join(',');
     if (!para) { resultados.push({ id: id, ok: false, error: 'Falta a quién avisar (Compañías → si el siniestro no está habilitado).' }); return; }
     if (!c.siniestro) { resultados.push({ id: id, ok: false, error: 'La factura no tiene siniestro.' }); return; }
-    var m = mailDeSiniestro_(c, compania);
+    // Va con la factura adjunta (solo la factura, sin la orden)
+    var pdf = archivosDeComprobante_(c, ['factura']);
+    if (!pdf.blobs.length) { resultados.push({ id: id, ok: false, error: 'No tiene el PDF de la factura para adjuntar.' }); return; }
+    // Las imágenes que se sumaron (por ejemplo, la captura del error en la plataforma)
+    var extra = ((imagenes && imagenes[id]) || []).slice(0, 5).map(function (x) {
+      return Utilities.newBlob(Utilities.base64Decode(String(x.base64 || '')), String(x.tipo || 'image/png'), String(x.nombre || 'captura.png'));
+    });
+    var adjuntos = pdf.blobs.concat(extra);
+    var peso = adjuntos.reduce(function (t, b) { return t + b.getBytes().length; }, 0);
+    if (peso > 20 * 1024 * 1024) { resultados.push({ id: id, ok: false, error: 'Los adjuntos pesan más de 20 MB.' }); return; }
+    var m = mailDeSiniestro_(c, compania, plataforma);
     try {
-      MailApp.sendEmail({ to: para, subject: m.asunto, body: m.texto, name: 'Cobranzas Seguros' });
+      MailApp.sendEmail({ to: para, subject: m.asunto, body: m.texto, attachments: adjuntos, name: 'Cobranzas Seguros' });
     } catch (e) {
       resultados.push({ id: id, ok: false, error: 'No salió el mail: ' + e.message });
       return;
@@ -1979,9 +1998,9 @@ function avisarSiniestroNoHabilitado(ids) {
       var f = buscarFila_(hoja, id);
       var actual = leerFila_(hoja, f);
       var hoy = hoy_();
-      var aviso = 'Se pidió por mail a ' + para.split(',').join(', ') + ' que lo habiliten en la plataforma.';
+      var aviso = 'Se pidió por mail a ' + para.split(',').join(', ') + ' que lo habiliten en ' + plataforma + ' (con la factura adjunta' + (extra.length ? ' y ' + (extra.length === 1 ? 'una imagen' : extra.length + ' imágenes') : '') + ').';
       actual.pausa = { motivo: 'Siniestro inhabilitado', comentario: aviso, fecha: hoy, autor: usuario.nombre };
-      (actual.eventos = actual.eventos || []).push({ fecha: hoy, autor: usuario.nombre, area: usuario.rol, tipo: 'mensaje', interno: true, texto: 'En pausa: siniestro ' + siniestroCorto_(compania, c.siniestro) + ' no habilitado en la plataforma. ' + aviso });
+      (actual.eventos = actual.eventos || []).push({ fecha: hoy, autor: usuario.nombre, area: usuario.rol, tipo: 'mensaje', interno: true, texto: 'En pausa: siniestro ' + siniestroCorto_(compania, c.siniestro) + ' no habilitado en ' + plataforma + '. ' + aviso });
       escribirFila_(hoja, HOJAS.comprobantes, f, actual);
       actualizadas.push(actual);
     });

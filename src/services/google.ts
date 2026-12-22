@@ -312,8 +312,12 @@ export async function enviarReclamoEnGoogle(
   return { ...r, comprobantes: (r.comprobantes ?? []).map(completarComprobante) }
 }
 
-export async function avisarSiniestroEnGoogle(ids: string[]): Promise<{ resultados: { id: string; ok: boolean; error?: string; para?: string }[]; comprobantes: Comprobante[] }> {
-  const r = await llamar<{ resultados: { id: string; ok: boolean; error?: string; para?: string }[]; comprobantes: Comprobante[] }>('avisarSiniestroNoHabilitado', ids)
+export async function avisarSiniestroEnGoogle(
+  ids: string[],
+  plataforma: string,
+  imagenes?: Record<string, { nombre: string; tipo: string; base64: string }[]>,
+): Promise<{ resultados: { id: string; ok: boolean; error?: string; para?: string }[]; comprobantes: Comprobante[] }> {
+  const r = await llamar<{ resultados: { id: string; ok: boolean; error?: string; para?: string }[]; comprobantes: Comprobante[] }>('avisarSiniestroNoHabilitado', ids, plataforma, imagenes ?? null)
   return { ...r, comprobantes: (r.comprobantes ?? []).map(completarComprobante) }
 }
 

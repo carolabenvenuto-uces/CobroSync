@@ -29,6 +29,7 @@ export default function Correos() {
     plantillaSiniestro,
     { tipo: 'FC', puntoVenta: 21, numero: 20834, siniestro: '588743', patente: 'AB123CD', total: 1234567.89, reenviar: null } as unknown as Comprobante,
     { id: 'x', nombre: 'Compañía', razonSocial: 'COMPAÑÍA DE SEGUROS S.A.', email: '', plazoPagoDias: 30 },
+    'Grant',
   )
 
   const ejemploReclamo = armarMailReclamo(

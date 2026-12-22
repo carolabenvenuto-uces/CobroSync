@@ -23,3 +23,18 @@ describe('extracto del BBVA', () => {
     expect(pareceCompania('', 'CUPONES PRISMA 123')).toBe(false)
   })
 })
+
+describe('eCheqs aceptados', () => {
+  // Datos inventados con la forma del Excel de eCheqs aceptados
+  const cab = ['Emitido por', 'Endosado por', 'Banco emisor', 'Fecha de emisión', 'Fecha de Pago', 'Fecha de Vencimiento', 'Monto', 'CheqID', 'N° de cheque', 'Estado', 'Tipo de Documento del Emisor', 'CMC7', 'GrupoID', 'Endosos', 'Cesiones']
+  const r = leerExtracto([
+    cab,
+    ['COMPANIA DE PRUEBA SA', '--', 'BANCO X', '01/03/2026', '15/03/2026', '14/04/2026', '$1500.5', 'ABC123', '00000001', 'ACTIVO', '30000000001', '', '0', '', ''],
+    ['OTRA SA', '--', 'BANCO X', '01/03/2026', '20/03/2026', '19/04/2026', '$200.0', 'XYZ789', '00000002', 'RECHAZADO', '30000000002', '', '0', '', ''],
+  ])
+  it('toma cada cheque con su emisor, el día de pago y una clave por CheqID', () => {
+    expect(r.banco).toBe('eCheq')
+    expect(r.movimientos).toHaveLength(1)
+    expect(r.movimientos[0]).toMatchObject({ fecha: '2026-03-15', importe: 1500.5, cuit: '30000000001', texto: 'COMPANIA DE PRUEBA SA', clave: 'eCheq|ABC123' })
+  })
+})

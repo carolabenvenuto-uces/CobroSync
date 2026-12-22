@@ -57,6 +57,11 @@ var HOJAS = {
       'viaElegida',
       // Cobrada con un eCheq: la fecha de pago del cheque (desde ese día se puede depositar)
       'fechaAcreditacion',
+      // Caso de nota de crédito (en la NC): factura que la motivó, refacturación, resolución y diferencia
+      'ncFacturaOriginal',
+      'ncRefactura',
+      'ncResolucion',
+      'ncDiferencia',
     ],
   },
   lecturas: { nombre: 'Lecturas', columnas: ['email', 'ids', 'actualizado'] },
@@ -78,7 +83,7 @@ var HOJAS = {
 
 var COLUMNAS_JSON = ['compromiso', 'reclamos', 'documentos', 'eventos', 'anulacionInformada', 'pedidos', 'atendiendo', 'refacturacion', 'facturas', 'pausa', 'pasos'];
 var COLUMNAS_NUMERO = ['puntoVenta', 'numero', 'total', 'plazoPagoDias', 'monto'];
-var COLUMNAS_NUMERO_OPCIONAL = ['acreditado', 'importeCobrado', 'percepciones', 'montoOrden']; // vacío = sin dato
+var COLUMNAS_NUMERO_OPCIONAL = ['acreditado', 'importeCobrado', 'percepciones', 'montoOrden', 'ncDiferencia']; // vacío = sin dato
 // Los plazos de la documentación (común y MiPyME) están en la pestaña Config y se cambian
 // desde Ajustes en la aplicación: ver plazos_().
 var RECLAMOS_SIN_RESPUESTA = 3; // con 3 reclamos sin respuesta, Cobranzas pide apoyo a Gerencia

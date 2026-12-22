@@ -756,11 +756,26 @@ prueba('ingresos: un extracto subido dos veces no se repite; al asignar la compa
   esperar(conInicio.desde === '2026-12-02' && conInicio.ingresos.every((i) => i.fecha >= '2026-12-02'), JSON.stringify(conInicio.ingresos.map((i) => i.fecha)))
   const viejo = gs('guardarIngresos', [{ clave: 'BBVA|2026-11-30|10.00|X|0', banco: 'BBVA', fecha: '2026-11-30', importe: 10, texto: '', aseguradoraId: a.id }])
   esperar(viejo.nuevos === 0 && viejo.anteriores === 1, JSON.stringify({ n: viejo.nuevos, a: viejo.anteriores }))
+  // eCheqs de la versión anterior (sin fecha de recepción) y sin usar: se borran al abrir Ingresos
+  vm.runInContext(`(function(){var h=hojaIngresos_();var cols=HOJAS.ingresos.columnas;var f=cols.map(function(k){return {id:'ing-viejo',clave:'eCheq|VIEJO',banco:'eCheq',fecha:'2027-01-10',importe:5,facturas:'[]'}[k]||'';});h.appendRow(f);})()`, contexto)
+  esperar(!gs('obtenerIngresosConInicio').ingresos.some((i) => i.clave === 'eCheq|VIEJO') && !gs('obtenerIngresos').some((i) => i.clave === 'eCheq|VIEJO'), 'el eCheq viejo sigue')
   // Un eCheq cargado con la fecha de pago: al volver a subirlo se corrige con la de recepción y queda afuera si es anterior
   gs('guardarIngresos', [{ clave: 'eCheq|PRUEBA1', banco: 'eCheq', fecha: '2026-12-05', fechaAcreditacion: '2026-12-05', importe: 50, texto: '', aseguradoraId: a.id }])
   const otraVez = gs('guardarIngresos', [{ clave: 'eCheq|PRUEBA1', banco: 'eCheq', fecha: '2026-11-20', fechaAcreditacion: '2026-12-05', importe: 50, texto: '', aseguradoraId: a.id }])
   esperar(otraVez.nuevos === 0 && !otraVez.ingresos.some((i) => i.clave === 'eCheq|PRUEBA1'), 'el eCheq recibido antes del inicio sigue a la vista')
   esperar(gs('obtenerIngresos').find((i) => i.clave === 'eCheq|PRUEBA1').fechaAcreditacion === '2026-12-05', 'sin fecha de acreditación')
+  // Pago esperado: facturas y retenciones antes de que entre al banco; al subir el extracto se une
+  const esp = gs('crearPagoEsperado', a.id)
+  gs('cambiarIngreso', esp.id, { facturas: [c.id], retenciones: 5 })
+  const conUnion = gs('guardarIngresos', [{ clave: 'BBVA|2026-12-20|77.00|983', banco: 'BBVA', fecha: '2026-12-20', importe: 77, texto: '', aseguradoraId: a.id, unirA: esp.id }])
+  const unido = conUnion.ingresos.find((i) => i.id === esp.id)
+  esperar(conUnion.unidos === 1 && conUnion.nuevos === 0 && unido.banco === 'BBVA' && unido.importe === 77 && unido.facturas[0] === c.id && unido.retenciones === 5, JSON.stringify(unido))
+  // Con "Unir": el del banco ya cargado pasa al esperado y se borra
+  const esp2 = gs('crearPagoEsperado', a.id)
+  gs('cambiarIngreso', esp2.id, { retenciones: 3 })
+  const suelto = gs('guardarIngresos', [{ clave: 'BBVA|2026-12-21|88.00|983', banco: 'BBVA', fecha: '2026-12-21', importe: 88, texto: '', aseguradoraId: a.id }]).ingresos.find((i) => i.clave === 'BBVA|2026-12-21|88.00|983')
+  const u2 = gs('unirConEsperado', suelto.id, esp2.id)
+  esperar(u2.unido.importe === 88 && u2.unido.retenciones === 3 && !u2.ingresos.some((i) => i.id === suelto.id), JSON.stringify(u2.unido))
   gs('fijarInicioIngresos', '')
   esperar(gs('obtenerIngresosConInicio').desde === '', 'no se borró el inicio')
   como('rocamora@svaauto.com.ar')

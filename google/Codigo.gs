@@ -2148,8 +2148,89 @@ function inicioIngresos_() {
 /** Los ingresos y desde qué fecha se usan. */
 function obtenerIngresosConInicio() {
   exigirCobranzas_();
+  limpiarEcheqsViejos_();
   var desde = inicioIngresos_();
-  return { desde: desde, ingresos: leerIngresos_().filter(function (i) { return !desde || String(i.fecha) >= desde; }) };
+  return { desde: desde, ingresos: leerIngresos_().filter(function (i) { return !desde || i.banco === 'Esperado' || String(i.fecha) >= desde; }) };
+}
+
+/**
+ * Pago esperado: las retenciones llegaron antes que el pago al banco. Se cargan las facturas y las
+ * retenciones ya, y cuando entra el pago (al subir el extracto, o con "Unir") se completa con el banco.
+ */
+function crearPagoEsperado(aseguradoraId) {
+  var u = exigirCobranzas_();
+  return conBloqueoIngresos_(function () {
+    var hoja = hojaIngresos_();
+    var o = {
+      id: 'ing-' + Utilities.getUuid().slice(0, 8), clave: 'esperado|' + Utilities.getUuid().slice(0, 8), banco: 'Esperado', fecha: hoy_(), importe: 0,
+      aseguradoraId: String(aseguradoraId || ''), texto: '', cuit: '', referencia: '', concepto: 'Pago esperado', facturas: [], retenciones: '', retencionesDetalle: '',
+      descartado: '', cargadoPor: u.nombre || u.email, cargadoEl: hoy_(), notas: '', fechaAcreditacion: '',
+    };
+    hoja.appendRow(HOJAS.ingresos.columnas.map(function (k) { var v = o[k]; return k === 'facturas' ? '[]' : v === null || v === undefined ? '' : v; }));
+    return ingresoDeFila_(o);
+  });
+}
+
+/** Los datos del banco que pasan de un movimiento a un pago esperado (lo demás del esperado se queda). */
+var CAMPOS_BANCO_ = ['clave', 'banco', 'fecha', 'importe', 'texto', 'cuit', 'referencia', 'concepto', 'fechaAcreditacion'];
+
+function filaDeIngreso_(o) {
+  return HOJAS.ingresos.columnas.map(function (k) {
+    var v = o[k];
+    if (k === 'facturas') return JSON.stringify(v || []);
+    if (k === 'retencionesDetalle') return v ? JSON.stringify(v) : '';
+    if (k === 'descartado') return v ? 'SI' : '';
+    return v === null || v === undefined ? '' : v;
+  });
+}
+
+/** Une un pago del banco ya cargado con un pago esperado: el esperado toma los datos del banco y el otro se borra. */
+function unirConEsperado(ingresoId, esperadoId) {
+  exigirCobranzas_();
+  return conBloqueoIngresos_(function () {
+    var hoja = hojaIngresos_();
+    var fBanco = buscarFila_(hoja, ingresoId);
+    var fEsp = buscarFila_(hoja, esperadoId);
+    if (!fBanco || !fEsp) throw new Error('No encuentro alguno de los dos pagos.');
+    var leer = function (f) { return ingresoDeFila_(filaAObjeto_(HOJAS.ingresos, hoja.getRange(f, 1, 1, HOJAS.ingresos.columnas.length).getValues()[0])); };
+    var banco = leer(fBanco), esp = leer(fEsp);
+    if (esp.banco !== 'Esperado') throw new Error('Ese pago no es un pago esperado.');
+    if (banco.banco === 'Esperado') throw new Error('Elegí el pago que entró al banco.');
+    CAMPOS_BANCO_.forEach(function (k) { esp[k] = banco[k]; });
+    if (!esp.aseguradoraId) esp.aseguradoraId = banco.aseguradoraId;
+    esp.facturas = esp.facturas.concat(banco.facturas.filter(function (id) { return esp.facturas.indexOf(id) < 0; }));
+    if (esp.retenciones === null && banco.retenciones !== null) { esp.retenciones = banco.retenciones; esp.retencionesDetalle = banco.retencionesDetalle; }
+    esp.notas = [esp.notas, banco.notas].filter(String).join(' · ');
+    hoja.getRange(fEsp, 1, 1, HOJAS.ingresos.columnas.length).setValues([filaDeIngreso_(esp)]);
+    hoja.deleteRow(fBanco);
+    return { unido: esp, ingresos: leerIngresos_().filter(function (i) { var d = inicioIngresos_(); return !d || i.banco === 'Esperado' || String(i.fecha) >= d; }) };
+  });
+}
+
+/**
+ * Los eCheqs que se cargaron con la versión anterior (con la fecha de pago como fecha y sin la de recepción):
+ * si todavía no se usaron (sin facturas, retenciones ni nota), se borran. Al volver a subir el Excel de
+ * aceptados se cargan bien, solo los recibidos desde la fecha de inicio.
+ */
+function limpiarEcheqsViejos_() {
+  var hoja = hojaIngresos_();
+  if (hoja.getLastRow() < 2) return 0;
+  var cols = HOJAS.ingresos.columnas;
+  var c = function (k) { return cols.indexOf(k); };
+  var datos = hoja.getRange(2, 1, hoja.getLastRow() - 1, cols.length).getValues();
+  var borrar = [];
+  datos.forEach(function (f, i) {
+    if (String(f[c('banco')]) !== 'eCheq' || String(f[c('fechaAcreditacion')] || '')) return;
+    var facturas = String(f[c('facturas')] || '');
+    if ((facturas && facturas !== '[]') || String(f[c('retenciones')]) !== '' || String(f[c('notas')] || '') || String(f[c('descartado')] || '')) return;
+    borrar.push(i + 2);
+  });
+  if (!borrar.length) return 0;
+  return conBloqueoIngresos_(function () {
+    // De abajo hacia arriba, para que no se corran las filas
+    for (var j = borrar.length - 1; j >= 0; j--) hoja.deleteRow(borrar[j]);
+    return borrar.length;
+  });
 }
 
 /** Fija desde qué fecha se usan los ingresos (Cobranzas). */
@@ -2176,8 +2257,24 @@ function guardarIngresos(lista) {
     var filas = [];
     var repetidos = 0;
     var anteriores = 0;
+    var unidos = 0;
     (lista || []).forEach(function (m) {
       var clave = String(m.clave || '');
+      // Entró un pago que se esperaba: el esperado toma los datos del banco (y conserva facturas y retenciones)
+      if (m.unirA && clave && !claves[clave]) {
+        var fEsp = buscarFila_(hoja, String(m.unirA));
+        if (fEsp) {
+          var esp = ingresoDeFila_(filaAObjeto_(HOJAS.ingresos, hoja.getRange(fEsp, 1, 1, HOJAS.ingresos.columnas.length).getValues()[0]));
+          if (esp.banco === 'Esperado') {
+            CAMPOS_BANCO_.forEach(function (k) { esp[k] = k === 'importe' ? Number(m.importe) || 0 : m[k] === undefined || m[k] === null ? '' : m[k]; });
+            if (!esp.aseguradoraId) esp.aseguradoraId = m.aseguradoraId || '';
+            hoja.getRange(fEsp, 1, 1, HOJAS.ingresos.columnas.length).setValues([filaDeIngreso_(esp)]);
+            claves[clave] = true;
+            unidos++;
+            return;
+          }
+        }
+      }
       // Un eCheq ya cargado: se corrigen sus fechas (la de recepción y la de acreditación)
       if (clave && claves[clave] && m.banco === 'eCheq') { actualizarFechasEcheq_(hoja, clave, m); repetidos++; return; }
       if (desde && String(m.fecha || '') < desde) { anteriores++; return; }
@@ -2193,7 +2290,7 @@ function guardarIngresos(lista) {
       filas.push(HOJAS.ingresos.columnas.map(function (k) { var v = o[k]; return k === 'facturas' ? JSON.stringify(v) : v === null || v === undefined ? '' : v; }));
     });
     if (filas.length) hoja.getRange(hoja.getLastRow() + 1, 1, filas.length, HOJAS.ingresos.columnas.length).setValues(filas);
-    return { nuevos: filas.length, repetidos: repetidos, anteriores: anteriores, desde: desde, ingresos: leerIngresos_().filter(function (i) { return !desde || String(i.fecha) >= desde; }) };
+    return { nuevos: filas.length, repetidos: repetidos, anteriores: anteriores, unidos: unidos, desde: desde, ingresos: leerIngresos_().filter(function (i) { return !desde || i.banco === 'Esperado' || String(i.fecha) >= desde; }) };
   });
 }
 

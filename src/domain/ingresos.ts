@@ -8,7 +8,7 @@ import { separarLista } from '../lib/listas'
  * y la cuenta cierra, esas facturas pasan a cobradas con la fecha del pago.
  */
 
-export type Banco = 'BBVA' | 'Galicia' | 'eCheq'
+export type Banco = 'BBVA' | 'Galicia' | 'eCheq' | 'Esperado'
 
 export interface MovimientoBanco {
   /** para no cargar dos veces el mismo movimiento */
@@ -102,7 +102,7 @@ export function leerExtracto(filas: string[][]): { banco: Banco; movimientos: Om
     const n = filas[iEcheq].map((x) => normal(x ?? ''))
     const col = (...nombres: string[]) => n.findIndex((x) => nombres.some((y) => x.startsWith(normal(y))))
     const [cEmisor, cEmision, cPago, cMonto, cId, cNro, cEstado, cCuit] = [
-      col('Emitido por'), col('Fecha de emisi'), col('Fecha de Pago'), col('Monto'), col('CheqID'), col('N de cheque', 'Nro de cheque'), col('Estado'), col('Tipo de Documento del Emisor', 'CUIT'),
+      col('Emitido por'), col('Fecha de emisi'), col('Fecha de Pago'), col('Monto'), col('CheqID'), n.findIndex((x) => x.endsWith('DE CHEQUE')), col('Estado'), col('Tipo de Documento del Emisor', 'CUIT'),
     ]
     const movimientos = filas
       .slice(iEcheq + 1)
@@ -233,11 +233,12 @@ export function sumaRetenciones(d: Partial<Record<TipoRetencion, number>> | null
 /** Una diferencia chica entre las retenciones y lo que falta (un redondeo de la compañía) no frena el cobro. */
 export const TOLERANCIA_RETENCIONES = 100
 
-export type EstadoIngreso = 'sin_identificar' | 'sin_facturas' | 'falta_retenciones' | 'para_cobrar' | 'cobrado' | 'diferencia' | 'descartado'
+export type EstadoIngreso = 'sin_identificar' | 'sin_facturas' | 'esperando' | 'falta_retenciones' | 'para_cobrar' | 'cobrado' | 'diferencia' | 'descartado'
 
 export const NOMBRE_ESTADO_INGRESO: Record<EstadoIngreso, string> = {
   sin_identificar: 'Sin identificar',
   sin_facturas: 'Sin facturas',
+  esperando: 'Esperando el ingreso',
   falta_retenciones: 'Falta retenciones',
   para_cobrar: 'Listo para cobrar',
   cobrado: 'Cobrado',
@@ -259,12 +260,25 @@ export function cuentaIngreso(i: Ingreso, porId: Map<string, Comprobante>) {
   let estado: EstadoIngreso
   if (i.descartado) estado = 'descartado'
   else if (!i.aseguradoraId) estado = 'sin_identificar'
+  else if (i.banco === 'Esperado') estado = 'esperando'
   else if (!facturas.length) estado = 'sin_facturas'
   else if (cobradas) estado = 'cobrado'
   else if (Math.abs(falta) <= TOLERANCIA_RETENCIONES) estado = 'para_cobrar'
   else if (sinRetenciones) estado = 'falta_retenciones'
   else estado = 'diferencia'
-  return { facturas, total, diferencia, falta, estado, sinRetenciones }
+  // Pago esperado: lo que debería entrar al banco (las facturas menos las retenciones)
+  const netoEsperado = Math.round((total - (i.retenciones ?? 0)) * 100) / 100
+  return { facturas, total, diferencia, falta, estado, sinRetenciones, netoEsperado }
+}
+
+/**
+ * El pago esperado que corresponde a un movimiento del banco: de la misma compañía y por lo que se espera
+ * (facturas menos retenciones), con el margen de las diferencias chicas.
+ */
+export function esperadoPara(m: { aseguradoraId: string; importe: number; banco: string }, esperados: { i: Ingreso; netoEsperado: number }[], usados: Set<string>): Ingreso | null {
+  if (!m.aseguradoraId || m.banco === 'Esperado') return null
+  const x = esperados.find((e) => !usados.has(e.i.id) && e.i.aseguradoraId === m.aseguradoraId && e.netoEsperado > 0 && Math.abs(e.netoEsperado - m.importe) <= TOLERANCIA_RETENCIONES)
+  return x?.i ?? null
 }
 
 /** Las facturas que puede pagar un ingreso de esa compañía (o de su otra plataforma, como Iutrace). */

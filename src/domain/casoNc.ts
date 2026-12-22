@@ -137,7 +137,7 @@ export function resolverCaso(p: {
     if (p.usarOrdenDeLaOriginal) {
       const orden = original.documentos.find((d) => d.tipo === 'orden' && d.estado !== 'faltante')
       if (orden) {
-        const copia: Documento = { ...orden, estado: 'aprobado' }
+        const copia: Documento = { ...orden, estado: 'ok' }
         campos.documentos = [...nueva.documentos.filter((d) => d.tipo !== 'orden'), copia]
         evento += '. Usa la orden firmada de la factura original'
       }

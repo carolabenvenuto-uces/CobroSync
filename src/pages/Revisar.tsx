@@ -318,7 +318,7 @@ export default function Revisar() {
     registrarEvento(c.id, r.evento.tipo, r.evento.texto)
     // Nota de crédito: se resuelve el caso entero (la NC, la factura que la motivó y la nueva)
     if (esNc && original && ncResolucion) {
-      for (const x of resolverCaso({ nc: c, original, nueva: necesitaNueva || ncNueva ? nueva : undefined, resolucion: ncResolucion, usarOrdenDeLaOriginal: ncUsarOrden, hoy, autor: usuario?.nombre ?? '' })) {
+      for (const x of resolverCaso({ nc: c, original, nueva: necesitaNueva || ncNueva ? nueva : undefined, resolucion: ncResolucion, usarOrdenDeLaOriginal: ncUsarOrden, hoy, autor: usuario })) {
         actualizarComprobante(x.id, x.campos)
         if (x.evento) registrarEvento(x.id, 'nota_credito', x.evento)
       }

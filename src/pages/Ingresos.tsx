@@ -25,7 +25,7 @@ import {
   type MovimientoBanco,
 } from '../domain/ingresos'
 import type { Comprobante } from '../domain/tipos'
-import { enOrden } from '../lib/enOrden'
+import { cuandoTermine, enOrden } from '../lib/enOrden'
 import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
 import { xlsAFilas } from '../lib/xls'
 import { diffDias, sumarDias } from '../lib/fechas'
@@ -441,7 +441,12 @@ export default function Ingresos() {
           onUnir={(esperadoId) => void unir(abiertoCon.i.id, esperadoId)}
           uniendo={uniendo}
           comprobantes={comprobantes}
-          estadoGuardado={cambiosEnCurso > 0 ? 'guardando' : guardadoRecien ? 'guardado' : null} onCambiar={(c) => void cambiar(abiertoCon.i.id, c)} onCerrar={() => setAbierto(null)} />}
+          estadoGuardado={cambiosEnCurso > 0 ? 'guardando' : guardadoRecien ? 'guardado' : null} onCambiar={(c) => void cambiar(abiertoCon.i.id, c)} onCerrar={() => setAbierto(null)}
+          onListo={() => {
+            setAbierto(null)
+            setAviso(`Listo: quedaron guardados los cambios del pago${abiertoCon.i.aseguradoraId ? ` de ${nombre(abiertoCon.i.aseguradoraId)}` : ''}.`)
+          }}
+        />}
     </>
   )
 }
@@ -483,7 +488,7 @@ function VistaPrevia({
     onCambiar({ ...previa, movimientos: previa.movimientos.map((m) => (m.clave === clave ? { ...m, ...c } : m)) })
   const elegidos = previa.movimientos.filter((m) => m.elegido)
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-noche/30 p-2 sm:p-4" role="dialog" aria-modal="true" onClick={onCerrar}>
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-noche/30 p-2 sm:p-4" role="dialog" aria-modal="true">
       <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -581,6 +586,7 @@ function FichaIngreso({
   estadoGuardado,
   onCambiar,
   onCerrar,
+  onListo,
 }: {
   x: { i: Ingreso } & ReturnType<typeof cuentaIngreso>
   /** pagos esperados de la misma compañía (para unirlos con este pago del banco) */
@@ -592,8 +598,18 @@ function FichaIngreso({
   estadoGuardado: 'guardando' | 'guardado' | null
   onCambiar: (c: Parameters<typeof cambiarIngresoEnGoogle>[1]) => void
   onCerrar: () => void
+  onListo: () => void
 }) {
   const { datos, hoy, actualizarComprobante, registrarEvento } = useApp()
+  const [terminando, setTerminando] = useState(false)
+  // "Guardar y cerrar": espera a que se guarde lo último (un campo que se acaba de dejar) y confirma
+  async function listo() {
+    setTerminando(true)
+    await new Promise((r) => setTimeout(r, 0))
+    await cuandoTermine()
+    setTerminando(false)
+    onListo()
+  }
   const { i } = x
   const esperado = i.banco === 'Esperado'
   const aseguradoras = datos?.aseguradoras ?? []
@@ -683,7 +699,7 @@ function FichaIngreso({
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-noche/30 p-2 sm:p-4" role="dialog" aria-modal="true" onClick={onCerrar}>
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-noche/30 p-2 sm:p-4" role="dialog" aria-modal="true">
       <div className="max-h-[94vh] w-full max-w-[min(96rem,96vw)] overflow-y-auto overflow-x-hidden rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -947,6 +963,14 @@ function FichaIngreso({
                 className={`${claseSelect} mt-1 block w-full font-normal`}
               />
             </label>
+            <button
+              type="button"
+              disabled={terminando}
+              onClick={() => void listo()}
+              className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-marca px-3 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro disabled:opacity-60"
+            >
+              {terminando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} {terminando ? 'Guardando…' : 'Guardar y cerrar'}
+            </button>
             <button
               type="button"
               onClick={() => {

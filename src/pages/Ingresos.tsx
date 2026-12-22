@@ -232,7 +232,9 @@ export default function Ingresos() {
       setGuardando(false)
     }
   }
+  const [uniendo, setUniendo] = useState<string | null>(null)
   async function unir(ingresoId: string, esperadoId: string) {
+    setUniendo(esperadoId)
     setGuardando(true)
     try {
       const r = await unirConEsperadoEnGoogle(ingresoId, esperadoId)
@@ -243,6 +245,7 @@ export default function Ingresos() {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
       setGuardando(false)
+      setUniendo(null)
     }
   }
 
@@ -432,6 +435,7 @@ export default function Ingresos() {
           x={abiertoCon}
           esperados={conCuenta.filter((y) => y.i.banco === 'Esperado' && !y.i.descartado && y.i.aseguradoraId === abiertoCon.i.aseguradoraId && y.i.id !== abiertoCon.i.id)}
           onUnir={(esperadoId) => void unir(abiertoCon.i.id, esperadoId)}
+          uniendo={uniendo}
           comprobantes={comprobantes}
           estadoGuardado={cambiosEnCurso > 0 ? 'guardando' : guardadoRecien ? 'guardado' : null} onCambiar={(c) => void cambiar(abiertoCon.i.id, c)} onCerrar={() => setAbierto(null)} />}
     </>
@@ -568,6 +572,7 @@ function FichaIngreso({
   x,
   esperados,
   onUnir,
+  uniendo,
   comprobantes,
   estadoGuardado,
   onCambiar,
@@ -577,6 +582,8 @@ function FichaIngreso({
   /** pagos esperados de la misma compañía (para unirlos con este pago del banco) */
   esperados: ({ i: Ingreso } & ReturnType<typeof cuentaIngreso>)[]
   onUnir: (esperadoId: string) => void
+  /** el pago esperado que se está uniendo (mientras el servidor trabaja) */
+  uniendo: string | null
   comprobantes: Comprobante[]
   estadoGuardado: 'guardando' | 'guardado' | null
   onCambiar: (c: Parameters<typeof cambiarIngresoEnGoogle>[1]) => void
@@ -735,8 +742,13 @@ function FichaIngreso({
                       Cargado el {formatoFecha(e.i.fecha)} · {e.facturas.length} {e.facturas.length === 1 ? 'factura' : 'facturas'} · tiene que ingresar {formatoPesos(e.netoEsperado)}
                       {Math.abs(e.netoEsperado - i.importe) <= TOLERANCIA_RETENCIONES ? ' · coincide con este pago' : ''}
                     </span>
-                    <button type="button" onClick={() => onUnir(e.i.id)} className="inline-flex items-center gap-1 rounded-lg bg-sky-700 px-2.5 py-1 font-semibold text-white hover:bg-sky-800">
-                      <Link2 className="h-3.5 w-3.5" /> Unir
+                    <button
+                      type="button"
+                      disabled={!!uniendo}
+                      onClick={() => onUnir(e.i.id)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-sky-700 px-2.5 py-1 font-semibold text-white hover:bg-sky-800 disabled:opacity-60"
+                    >
+                      {uniendo === e.i.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />} {uniendo === e.i.id ? 'Uniendo…' : 'Unir'}
                     </button>
                   </div>
                 ))}

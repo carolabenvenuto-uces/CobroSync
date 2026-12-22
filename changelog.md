@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.40.2] - 2026-12-22
+- Ingresos: el botón "Unir" muestra "Uniendo…" mientras trabaja y no se puede volver a tocar.
+
 ## [0.40.1] - 2026-12-22
 - Pagos esperados: los une el servidor al guardar el extracto (por compañía e importe, con margen de $100), aunque quien lo sube tuviera la pantalla abierta desde antes. El pago esperado guarda lo que tiene que ingresar. Antes de leer un extracto se actualiza la lista.
 - Al guardar un extracto se lista qué pagos entraron (compañía e importe) y cuáles se unieron a su pago esperado.

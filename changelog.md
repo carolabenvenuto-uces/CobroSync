@@ -11,6 +11,10 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.37.1] - 2026-12-22
+- Extracto del BBVA: se leen las dos hojas, "Movimientos Históricos" (hasta ayer) y "Movimientos del Día" (hoy). Antes, si el archivo venía como .xlsx, se leía solo la del día. El mismo movimiento no se repite al pasar de una hoja a otra.
+- Los pagos a proveedores por Datanet aparecen en "Parecen de compañías" (el BBVA no trae en el Excel quién los manda: la compañía se elige a mano).
+
 ## [0.37.0] - 2026-12-22
 - Ingresos: se elige desde qué fecha se usan; lo anterior (ya conciliado en Quiter) no se carga ni se muestra, aunque venga en el extracto.
 - En cada pago, las facturas se filtran por Vencidas / Al día / Sin presentar / Marcadas, con la Ref. a la vista. "Marcar las que se ven" y "Desmarcar las que se ven". Con las marcadas: "Copiar las referencias" (una por renglón, para conciliar en Quiter) y Excel del pago.

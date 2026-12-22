@@ -83,8 +83,10 @@ export function leerExtracto(filas: string[][]): { banco: Banco; movimientos: Om
   const iGalicia = filas.findIndex((f) => f.some((x) => normal(x ?? '') === 'LEYENDAS ADICIONALES 1') && f.some((x) => normal(x ?? '') === 'CREDITOS'))
   const iBbva = filas.findIndex((f) => f.some((x) => normal(x ?? '') === 'FECHA VALOR') && f.some((x) => normal(x ?? '') === 'CREDITO'))
   const vistos = new Map<string, number>()
-  const conClave = (m: Omit<MovimientoBanco, 'aseguradoraId' | 'clave'>) => {
-    const base = `${m.banco}|${m.fecha}|${m.importe.toFixed(2)}|${m.referencia}|${m.texto}`
+  const conClave = (m: Omit<MovimientoBanco, 'aseguradoraId' | 'clave'>, codigo = '') => {
+    // BBVA: el mismo movimiento figura distinto en "Movimientos del Día" y al otro día en "Históricos"
+    // (el concepto se acorta, cambia el número de documento): la clave usa solo fecha, importe y código
+    const base = m.banco === 'BBVA' ? `BBVA|${m.fecha}|${m.importe.toFixed(2)}|${codigo.trim()}` : `${m.banco}|${m.fecha}|${m.importe.toFixed(2)}|${m.referencia}|${m.texto}`
     const n = vistos.get(base) ?? 0
     vistos.set(base, n + 1)
     return { ...m, clave: `${base}|${n}` }
@@ -123,15 +125,18 @@ export function leerExtracto(filas: string[][]): { banco: Banco; movimientos: Om
         const concepto = (f[cConc] ?? '').trim()
         const detalle = cDet >= 0 ? f[cDet] ?? '' : ''
         const cuit = detalle.match(/CUIT\s*(\d{11})/i)?.[1] ?? concepto.match(/COEL\s+(\d{11})/i)?.[1] ?? ''
-        return conClave({
-          banco: 'BBVA',
-          fecha: fechaIso(f[cFecha]),
-          importe: importe(f[cCred]),
-          texto: nombreBbva(detalle),
-          cuit,
-          referencia: [concepto, f[cCod], f[cDoc]].map((x) => (x ?? '').trim()).filter(Boolean).join(' '),
-          concepto,
-        })
+        return conClave(
+          {
+            banco: 'BBVA',
+            fecha: fechaIso(f[cFecha]),
+            importe: importe(f[cCred]),
+            texto: nombreBbva(detalle),
+            cuit,
+            referencia: [concepto, f[cCod], f[cDoc]].map((x) => (x ?? '').trim()).filter(Boolean).join(' '),
+            concepto,
+          },
+          f[cCod] ?? '',
+        )
       })
     return { banco: 'BBVA', movimientos }
   }
@@ -158,8 +163,21 @@ export function reconocer(m: { cuit: string; texto: string }, aseguradoras: Aseg
   return ''
 }
 
-/** Un crédito sin compañía reconocida que igual parece de una aseguradora. */
-export const pareceCompania = (texto: string) => /SEGUR|ASEGUR|\bCIA\b|COMPA[NÑ]|COOP|MUTUAL|PATRON/.test(normal(texto))
+/**
+ * Un crédito sin compañía reconocida que igual parece de una aseguradora: por el nombre, o porque es un
+ * pago a proveedores por Datanet (el BBVA no trae en el Excel quién lo manda; se elige a mano).
+ */
+export const pareceCompania = (texto: string, concepto = '') =>
+  /SEGUR|ASEGUR|\bCIA\b|COMPA[NÑ]|COOP|MUTUAL|PATRON/.test(normal(texto)) || /^(DNET CREDITO|PAGO A PROVEED)/.test(normal(concepto))
+
+/**
+ * El Excel del BBVA trae dos hojas: "Movimientos Históricos" (hasta ayer, con el detalle) y "Movimientos
+ * del Día" (hoy). Se usan las dos: de la del día, solo lo posterior a lo que ya trae la histórica.
+ */
+export function unirHojasBbva(historicos: Omit<MovimientoBanco, 'aseguradoraId'>[], delDia: Omit<MovimientoBanco, 'aseguradoraId'>[]): Omit<MovimientoBanco, 'aseguradoraId'>[] {
+  const ultima = historicos.reduce((u, m) => (m.fecha > u ? m.fecha : u), '')
+  return [...historicos, ...delDia.filter((m) => m.fecha > ultima)]
+}
 
 export type EstadoIngreso = 'sin_identificar' | 'sin_facturas' | 'falta_retenciones' | 'para_cobrar' | 'cobrado' | 'diferencia' | 'descartado'
 

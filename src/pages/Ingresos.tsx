@@ -13,6 +13,7 @@ import {
   NOMBRE_ESTADO_INGRESO,
   pareceCompania,
   reconocer,
+  unirHojasBbva,
   saldoFactura,
   type EstadoIngreso,
   type Ingreso,
@@ -80,11 +81,21 @@ export default function Ingresos() {
       const datosArchivo = await f.arrayBuffer()
       const inicio = new Uint8Array(datosArchivo.slice(0, 2))
       // .xlsx (Galicia) empieza con "PK"; el .xls del BBVA, con la hoja de los últimos 60 días
-      const filas = inicio[0] === 0x50 && inicio[1] === 0x4b ? await xlsxAFilas(datosArchivo) : xlsAFilas(datosArchivo, /hist/i)
-      const { banco, movimientos } = leerExtracto(filas)
+      const esXlsx = inicio[0] === 0x50 && inicio[1] === 0x4b
+      const filas = esXlsx ? await xlsxAFilas(datosArchivo, /hist/i) : xlsAFilas(datosArchivo, /hist/i)
+      let { banco, movimientos } = leerExtracto(filas)
+      // BBVA: lo de hoy está en otra hoja ("Movimientos del Día")
+      if (banco === 'BBVA') {
+        try {
+          const delDia = leerExtracto(esXlsx ? await xlsxAFilas(datosArchivo, /d[ií]a/i) : xlsAFilas(datosArchivo, /d[ií]a/i))
+          if (delDia.banco === 'BBVA') movimientos = unirHojasBbva(movimientos, delDia.movimientos)
+        } catch {
+          /* sin la hoja del día */
+        }
+      }
       const lista = movimientos.filter((m) => !desde || m.fecha >= desde).map((m) => {
         const aseguradoraId = reconocer(m, aseguradoras)
-        const grupo: 'compania' | 'parece' | 'otro' = aseguradoraId ? 'compania' : pareceCompania(m.texto) ? 'parece' : 'otro'
+        const grupo: 'compania' | 'parece' | 'otro' = aseguradoraId ? 'compania' : pareceCompania(m.texto, m.concepto) ? 'parece' : 'otro'
         return { ...m, aseguradoraId, grupo, elegido: grupo !== 'otro' }
       })
       if (!lista.length) {

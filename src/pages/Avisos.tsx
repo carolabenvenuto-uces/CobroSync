@@ -1,3 +1,4 @@
+import { paraPresentar } from '../domain/presentar'
 import { useMemo, type ComponentType } from 'react'
 import { Link } from 'react-router-dom'
 import { BellRing, CalendarX2, Clock, FileCheck, FileClock, Megaphone, MessageSquareWarning, Receipt, Siren, TriangleAlert } from 'lucide-react'
@@ -147,7 +148,7 @@ export function calcularAvisos(comprobantes: Comprobante[], hoy: string): Sector
           titulo: 'Para presentar',
           descripcion: 'Documentación aprobada, falta presentarla a la compañía',
           icono: FileClock,
-          facturas: comprobantes.filter((c) => etapa(c) === 'pres_pendiente'),
+          facturas: comprobantes.filter((c) => paraPresentar(c, hoy)),
           ruta: '/app/presentar',
         },
         {

@@ -30,6 +30,7 @@ import { esperaALaSucursal } from '../../domain/sucursales'
 import { paraRevisar } from '../../domain/revision'
 import { atendidaPorOtra } from '../../domain/pedidos'
 import { calcularSemaforo } from '../../domain/semaforo'
+import { paraPresentar } from '../../domain/presentar'
 import { paraResolver } from '../../domain/resolver'
 import { pedidosAbiertos, pedidosParaSucursal } from '../../domain/pedidos'
 import { estadoReclamo, RECLAMO_PARA_ACTUAR } from '../../domain/reclamos'
@@ -125,6 +126,8 @@ export function Sidebar({ abierto, onCerrar }: { abierto: boolean; onCerrar: () 
   const contadores = useMemo(() => {
     if (!datos) return { pendientes: 0, alertas: 0, reclamos: 0, revisar: 0, presentar: 0, resolver: 0, pedidos: 0 }
     const sectores = calcularAvisos(comprobantes, hoy)
+    // Revisar, Seguimiento y Reclamos muestran todas las sucursales (se filtran en la tabla): el número, igual
+    const todos = datos.comprobantes
     return {
       // En la sucursal, "Mis facturas" cuenta lo que tiene tareas: para subir y rechazos u observaciones
       pendientes:
@@ -133,19 +136,19 @@ export function Sidebar({ abierto, onCerrar }: { abierto: boolean; onCerrar: () 
               ...comprobantes.filter((c) => c.tipo === 'FC' && ['doc_pendiente', 'doc_atrasada', 'doc_observada'].includes(calcularSemaforo(c, hoy).etapa)).map((c) => c.id),
               ...pedidosParaSucursal(comprobantes, hoy).map((p) => p.c.id),
             ]).size
-          : comprobantes.filter((c) => esperaALaSucursal(c, hoy)).length + (rol === 'auditoria' ? pedidosAbiertos(comprobantes, hoy).length : 0),
+          : todos.filter((c) => esperaALaSucursal(c, hoy)).length + (rol === 'auditoria' ? pedidosAbiertos(todos, hoy).length : 0),
       // Lo que hay que hacer: las pendientes al día se ven en Inicio pero no suman acá
       alertas: sectores.reduce((t, s) => t + s.avisos.reduce((u, a) => u + (a.informativo ? 0 : a.facturas.length), 0), 0),
-      reclamos: comprobantes.filter((c) => {
+      reclamos: todos.filter((c) => {
         const e = estadoReclamo(c, hoy)
         return e !== null && RECLAMO_PARA_ACTUAR.includes(e)
       }).length,
       // Lo mismo que muestra Revisar: sin las que subió esta persona (las aprueba otra) ni las que está revisando otra
-      revisar: comprobantes.filter(
+      revisar: todos.filter(
         (c) => !c.pausa && calcularSemaforo(c, hoy).etapa === 'en_revision' && paraRevisar(c, usuario, administradora).length > 0 && !atendidaPorOtra(c, usuario),
       ).length,
-      presentar: comprobantes.filter((c) => c.tipo === 'FC' && (c.reenviar || calcularSemaforo(c, hoy).etapa === 'pres_pendiente')).length,
-      pedidos: pedidosAbiertos(comprobantes, hoy).length,
+      presentar: comprobantes.filter((c) => paraPresentar(c, hoy)).length,
+      pedidos: pedidosAbiertos(todos, hoy).length,
       resolver: paraResolver(comprobantes, hoy).length,
     }
   }, [datos, comprobantes, hoy, rol, usuario, administradora])

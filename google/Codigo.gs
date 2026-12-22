@@ -2112,8 +2112,22 @@ function exigirCobranzas_() {
 
 function obtenerIngresos() {
   exigirCobranzas_();
+  return leerIngresos_();
+}
+
+function leerIngresos_() {
   hojaIngresos_();
   return leerHoja_(HOJAS.ingresos).map(ingresoDeFila_);
+}
+
+/**
+ * Los ingresos se guardan con su propia espera (no la general): así no quedan esperando mientras corre la
+ * actualización de cada hora, que tiene ocupada la general varios minutos.
+ */
+function conBloqueoIngresos_(fn) {
+  var lock = LockService.getDocumentLock() || LockService.getUserLock();
+  if (!lock.tryLock(20000)) throw new Error('CobroSync está guardando otro cambio de ingresos. Probá de nuevo en unos segundos.');
+  try { return fn(); } finally { lock.releaseLock(); }
 }
 
 /**
@@ -2129,7 +2143,7 @@ function inicioIngresos_() {
 function obtenerIngresosConInicio() {
   exigirCobranzas_();
   var desde = inicioIngresos_();
-  return { desde: desde, ingresos: obtenerIngresos().filter(function (i) { return !desde || String(i.fecha) >= desde; }) };
+  return { desde: desde, ingresos: leerIngresos_().filter(function (i) { return !desde || String(i.fecha) >= desde; }) };
 }
 
 /** Fija desde qué fecha se usan los ingresos (Cobranzas). */
@@ -2146,7 +2160,7 @@ function fijarInicioIngresos(fecha) {
 function guardarIngresos(lista) {
   var u = exigirCobranzas_();
   var desde = inicioIngresos_();
-  return conBloqueo_(function () {
+  return conBloqueoIngresos_(function () {
     var hoja = hojaIngresos_();
     var claves = {};
     if (hoja.getLastRow() >= 2) {
@@ -2170,7 +2184,7 @@ function guardarIngresos(lista) {
       filas.push(HOJAS.ingresos.columnas.map(function (k) { var v = o[k]; return k === 'facturas' ? JSON.stringify(v) : v === null || v === undefined ? '' : v; }));
     });
     if (filas.length) hoja.getRange(hoja.getLastRow() + 1, 1, filas.length, HOJAS.ingresos.columnas.length).setValues(filas);
-    return { nuevos: filas.length, repetidos: repetidos, anteriores: anteriores, desde: desde, ingresos: obtenerIngresos().filter(function (i) { return !desde || String(i.fecha) >= desde; }) };
+    return { nuevos: filas.length, repetidos: repetidos, anteriores: anteriores, desde: desde, ingresos: leerIngresos_().filter(function (i) { return !desde || String(i.fecha) >= desde; }) };
   });
 }
 
@@ -2180,7 +2194,7 @@ function guardarIngresos(lista) {
  */
 function cambiarIngreso(id, cambios) {
   exigirCobranzas_();
-  return conBloqueo_(function () {
+  return conBloqueoIngresos_(function () {
     var hoja = hojaIngresos_();
     var fila = buscarFila_(hoja, id);
     if (!fila) throw new Error('No encuentro ese ingreso.');

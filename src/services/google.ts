@@ -249,13 +249,13 @@ export function unirConEsperadoEnGoogle(ingresoId: string, esperadoId: string): 
 
 export function guardarIngresosEnGoogle(
   lista: (MovimientoBanco & { aprender?: boolean; unirA?: string })[],
-): Promise<{ nuevos: number; repetidos: number; anteriores?: number; unidos?: number; ingresos: Ingreso[] }> {
+): Promise<{ nuevos: number; repetidos: number; anteriores?: number; unidos?: number; nuevosDetalle?: { aseguradoraId: string; importe: number; unido?: boolean }[]; ingresos: Ingreso[] }> {
   return llamar('guardarIngresos', lista)
 }
 
 export function cambiarIngresoEnGoogle(
   id: string,
-  cambios: { aseguradoraId?: string; aprender?: boolean; facturas?: string[]; retenciones?: number | null; retencionesDetalle?: Partial<Record<string, number>> | null; notas?: string; descartado?: boolean },
+  cambios: { aseguradoraId?: string; aprender?: boolean; facturas?: string[]; retenciones?: number | null; retencionesDetalle?: Partial<Record<string, number>> | null; notas?: string; descartado?: boolean; importe?: number },
 ): Promise<Ingreso> {
   return llamar('cambiarIngreso', id, cambios)
 }

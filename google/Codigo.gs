@@ -2258,8 +2258,17 @@ function guardarIngresos(lista) {
     var repetidos = 0;
     var anteriores = 0;
     var unidos = 0;
+    // Los pagos esperados, leídos ahora (no lo que tenía la pantalla de quien sube el extracto): el importe
+    // de un esperado es lo que tiene que ingresar (facturas menos retenciones)
+    var esperadosLibres = leerIngresos_().filter(function (i) { return i.banco === 'Esperado' && !i.descartado && i.aseguradoraId && Number(i.importe) > 0; });
+    var nuevosDetalle = [];
     (lista || []).forEach(function (m) {
       var clave = String(m.clave || '');
+      if (!m.unirA && m.aseguradoraId && m.banco !== 'eCheq' && clave && !claves[clave] && !(desde && String(m.fecha || '') < desde)) {
+        var cand = esperadosLibres.filter(function (e) { return e.aseguradoraId === m.aseguradoraId && Math.abs(Number(e.importe) - Number(m.importe)) <= 100; })[0];
+        if (cand) m.unirA = cand.id;
+      }
+      if (m.unirA) esperadosLibres = esperadosLibres.filter(function (e) { return e.id !== String(m.unirA); });
       // Entró un pago que se esperaba: el esperado toma los datos del banco (y conserva facturas y retenciones)
       if (m.unirA && clave && !claves[clave]) {
         var fEsp = buscarFila_(hoja, String(m.unirA));
@@ -2271,6 +2280,7 @@ function guardarIngresos(lista) {
             hoja.getRange(fEsp, 1, 1, HOJAS.ingresos.columnas.length).setValues([filaDeIngreso_(esp)]);
             claves[clave] = true;
             unidos++;
+            nuevosDetalle.push({ aseguradoraId: esp.aseguradoraId, importe: Number(m.importe) || 0, unido: true });
             return;
           }
         }
@@ -2290,7 +2300,8 @@ function guardarIngresos(lista) {
       filas.push(HOJAS.ingresos.columnas.map(function (k) { var v = o[k]; return k === 'facturas' ? JSON.stringify(v) : v === null || v === undefined ? '' : v; }));
     });
     if (filas.length) hoja.getRange(hoja.getLastRow() + 1, 1, filas.length, HOJAS.ingresos.columnas.length).setValues(filas);
-    return { nuevos: filas.length, repetidos: repetidos, anteriores: anteriores, unidos: unidos, desde: desde, ingresos: leerIngresos_().filter(function (i) { return !desde || i.banco === 'Esperado' || String(i.fecha) >= desde; }) };
+    filas.forEach(function (f) { nuevosDetalle.push({ aseguradoraId: String(f[HOJAS.ingresos.columnas.indexOf('aseguradoraId')] || ''), importe: Number(f[HOJAS.ingresos.columnas.indexOf('importe')]) || 0 }); });
+    return { nuevos: filas.length, repetidos: repetidos, anteriores: anteriores, unidos: unidos, nuevosDetalle: nuevosDetalle, desde: desde, ingresos: leerIngresos_().filter(function (i) { return !desde || i.banco === 'Esperado' || String(i.fecha) >= desde; }) };
   });
 }
 
@@ -2327,6 +2338,8 @@ function cambiarIngreso(id, cambios) {
     if ('retenciones' in c) o.retenciones = c.retenciones === null || c.retenciones === undefined || c.retenciones === '' ? null : Number(c.retenciones);
     if ('retencionesDetalle' in c) o.retencionesDetalle = c.retencionesDetalle && typeof c.retencionesDetalle === 'object' ? c.retencionesDetalle : null;
     if ('notas' in c) o.notas = String(c.notas || '');
+    // Pago esperado: su importe es lo que tiene que ingresar (lo calcula la pantalla con las facturas y las retenciones)
+    if ('importe' in c && o.banco === 'Esperado') o.importe = Math.round((Number(c.importe) || 0) * 100) / 100;
     if ('descartado' in c) o.descartado = !!c.descartado;
     var valores = HOJAS.ingresos.columnas.map(function (k) {
       var v = o[k];

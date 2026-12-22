@@ -28,7 +28,7 @@ import type { Comprobante } from '../domain/tipos'
 import { enOrden } from '../lib/enOrden'
 import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
 import { xlsAFilas } from '../lib/xls'
-import { diffDias } from '../lib/fechas'
+import { diffDias, sumarDias } from '../lib/fechas'
 import { descargarExcel } from '../lib/exportar'
 import { xlsxAFilas } from '../lib/xlsx'
 import { cambiarIngresoEnGoogle, crearPagoEsperadoEnGoogle, fijarInicioIngresosEnGoogle, guardarIngresosEnGoogle, obtenerIngresosConInicioDeGoogle, unirConEsperadoEnGoogle } from '../services/google'
@@ -232,17 +232,21 @@ export default function Ingresos() {
       setGuardando(false)
     }
   }
+  const [uniendo, setUniendo] = useState<string | null>(null)
   async function unir(ingresoId: string, esperadoId: string) {
+    setUniendo(esperadoId)
     setGuardando(true)
     try {
       const r = await unirConEsperadoEnGoogle(ingresoId, esperadoId)
       setIngresos(r.ingresos)
       for (const id of r.unido.facturas) actualizarComprobante(id, { ingresoId: r.unido.id, fechaPago: r.unido.fecha })
       setAbierto(r.unido.id)
+      setAviso(`Listo: el pago de ${nombre(r.unido.aseguradoraId)} por ${formatoPesos(r.unido.importe)} quedó unido a su pago esperado.`)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
       setGuardando(false)
+      setUniendo(null)
     }
   }
 
@@ -429,9 +433,12 @@ export default function Ingresos() {
 
       {previa && <VistaPrevia previa={previa} nombre={nombre} aseguradoras={aseguradoras} onCambiar={setPrevia} guardando={guardando} onGuardar={() => void guardarPrevia()} onCerrar={() => !guardando && setPrevia(null)} />}
       {abiertoCon && <FichaIngreso
+          // Con otra clave por pago: al pasar de un pago a otro (por ejemplo, al unir) se arma de cero
+          key={abiertoCon.i.id}
           x={abiertoCon}
           esperados={conCuenta.filter((y) => y.i.banco === 'Esperado' && !y.i.descartado && y.i.aseguradoraId === abiertoCon.i.aseguradoraId && y.i.id !== abiertoCon.i.id)}
           onUnir={(esperadoId) => void unir(abiertoCon.i.id, esperadoId)}
+          uniendo={uniendo}
           comprobantes={comprobantes}
           estadoGuardado={cambiosEnCurso > 0 ? 'guardando' : guardadoRecien ? 'guardado' : null} onCambiar={(c) => void cambiar(abiertoCon.i.id, c)} onCerrar={() => setAbierto(null)} />}
     </>
@@ -568,6 +575,7 @@ function FichaIngreso({
   x,
   esperados,
   onUnir,
+  uniendo,
   comprobantes,
   estadoGuardado,
   onCambiar,
@@ -577,6 +585,8 @@ function FichaIngreso({
   /** pagos esperados de la misma compañía (para unirlos con este pago del banco) */
   esperados: ({ i: Ingreso } & ReturnType<typeof cuentaIngreso>)[]
   onUnir: (esperadoId: string) => void
+  /** el pago esperado que se está uniendo (mientras el servidor trabaja) */
+  uniendo: string | null
   comprobantes: Comprobante[]
   estadoGuardado: 'guardando' | 'guardado' | null
   onCambiar: (c: Parameters<typeof cambiarIngresoEnGoogle>[1]) => void
@@ -591,7 +601,7 @@ function FichaIngreso({
   const [noEncontradas, setNoEncontradas] = useState<string[]>([])
   const [buscar, setBuscar] = useState('')
   // Como en la planilla: filtrar por al día / vencida, marcar las que entraron y tener sus referencias
-  const [ver, setVer] = useState<'todas' | 'vencidas' | 'al_dia' | 'sin_presentar' | 'marcadas'>('todas')
+  const [ver, setVer] = useState<'todas' | 'vencidas' | 'al_dia' | 'sin_presentar' | 'cobradas' | 'marcadas'>('todas')
   const [copiadas, setCopiadas] = useState(false)
   // Cada retención con su certificado; si había solo un total (de antes), queda en "Otras"
   const aTexto = (n: number | undefined | null) => (typeof n === 'number' && Number.isFinite(n) ? n.toLocaleString('es-AR', { maximumFractionDigits: 2 }) : '')
@@ -599,9 +609,10 @@ function FichaIngreso({
     const d = i.retencionesDetalle ?? (typeof i.retenciones === 'number' ? { otras: i.retenciones } : {})
     return Object.fromEntries(TIPOS_RETENCION.map(([k]) => [k, aTexto(d[k])])) as Record<TipoRetencion, string>
   })
-  const candidatas = useMemo(() => facturasParaIngreso(i, comprobantes).sort((a, b) => a.fecha.localeCompare(b.fecha)), [i, comprobantes])
+  // También las cobradas a mano en el último mes sin pago asociado, para cruzarlas con su pago
+  const candidatas = useMemo(() => facturasParaIngreso(i, comprobantes, sumarDias(hoy, -30)).sort((a, b) => a.fecha.localeCompare(b.fecha)), [i, comprobantes, hoy])
   const elegidas = new Set(i.facturas)
-  const situacion = (c: Comprobante): 'vencidas' | 'al_dia' | 'sin_presentar' => (!c.fechaPresentacion || !c.vencimiento ? 'sin_presentar' : c.vencimiento < hoy ? 'vencidas' : 'al_dia')
+  const situacion = (c: Comprobante): 'vencidas' | 'al_dia' | 'sin_presentar' | 'cobradas' => (c.estado === 'cobrada' ? 'cobradas' : !c.fechaPresentacion || !c.vencimiento ? 'sin_presentar' : c.vencimiento < hoy ? 'vencidas' : 'al_dia')
   const cuantas = (v: typeof ver) => (v === 'todas' ? candidatas.length : v === 'marcadas' ? candidatas.filter((c) => elegidas.has(c.id)).length : candidatas.filter((c) => situacion(c) === v).length)
   const vistas = candidatas
     .filter((c) => ver === 'todas' || (ver === 'marcadas' ? elegidas.has(c.id) : situacion(c) === ver))
@@ -735,8 +746,13 @@ function FichaIngreso({
                       Cargado el {formatoFecha(e.i.fecha)} · {e.facturas.length} {e.facturas.length === 1 ? 'factura' : 'facturas'} · tiene que ingresar {formatoPesos(e.netoEsperado)}
                       {Math.abs(e.netoEsperado - i.importe) <= TOLERANCIA_RETENCIONES ? ' · coincide con este pago' : ''}
                     </span>
-                    <button type="button" onClick={() => onUnir(e.i.id)} className="inline-flex items-center gap-1 rounded-lg bg-sky-700 px-2.5 py-1 font-semibold text-white hover:bg-sky-800">
-                      <Link2 className="h-3.5 w-3.5" /> Unir
+                    <button
+                      type="button"
+                      disabled={!!uniendo}
+                      onClick={() => onUnir(e.i.id)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-sky-700 px-2.5 py-1 font-semibold text-white hover:bg-sky-800 disabled:opacity-60"
+                    >
+                      {uniendo === e.i.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />} {uniendo === e.i.id ? 'Uniendo…' : 'Unir'}
                     </button>
                   </div>
                 ))}
@@ -767,6 +783,7 @@ function FichaIngreso({
                       ['vencidas', 'Vencidas'],
                       ['al_dia', 'Al día'],
                       ['sin_presentar', 'Sin presentar'],
+                      ['cobradas', 'Ya cobradas'],
                       ['marcadas', 'Marcadas'],
                     ] as const
                   ).map(([v, t]) => (
@@ -804,11 +821,10 @@ function FichaIngreso({
                         <span className="w-16 whitespace-nowrap text-xs text-slate-600">{c.ref}</span>
                         <span className="w-16 text-xs text-slate-500">{formatoFecha(c.fecha)}</span>
                         <span className={`w-20 whitespace-nowrap text-[11px] font-semibold ${situacion(c) === 'vencidas' ? 'text-red-700' : situacion(c) === 'al_dia' ? 'text-teal-700' : 'text-slate-400'}`}>
-                          {situacion(c) === 'vencidas' ? 'Vencida' : situacion(c) === 'al_dia' ? 'Al día' : 'Sin presentar'}
+                          {situacion(c) === 'cobradas' ? `Cobrada ${c.fechaCobro ? formatoFecha(c.fechaCobro) : ''}` : situacion(c) === 'vencidas' ? 'Vencida' : situacion(c) === 'al_dia' ? 'Al día' : 'Sin presentar'}
                         </span>
                         <span className="min-w-0 flex-1 truncate text-xs text-slate-500">{[c.siniestro, c.patente].filter(Boolean).join(' · ')}</span>
                         <span className="whitespace-nowrap tabular-nums">{formatoPesos(saldoFactura(c))}</span>
-                        {c.estado === 'cobrada' && <Chip tono="verde">Cobrada</Chip>}
                       </label>
                     </li>
                   ))}

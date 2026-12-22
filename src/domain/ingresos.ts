@@ -282,12 +282,15 @@ export function esperadoPara(m: { aseguradoraId: string; importe: number; banco:
 }
 
 /** Las facturas que puede pagar un ingreso de esa compañía (o de su otra plataforma, como Iutrace). */
-export function facturasParaIngreso(i: Ingreso, comprobantes: Comprobante[]): Comprobante[] {
+export function facturasParaIngreso(i: Ingreso, comprobantes: Comprobante[], cobradasDesde?: string): Comprobante[] {
   return comprobantes.filter(
     (c) =>
       c.tipo === 'FC' &&
       (c.aseguradoraId === i.aseguradoraId || c.presentarEn === i.aseguradoraId) &&
-      (i.facturas.includes(c.id) || (c.estado !== 'cobrada' && c.estado !== 'anulada' && (!c.ingresoId || c.ingresoId === i.id))),
+      (i.facturas.includes(c.id) ||
+        (c.estado !== 'cobrada' && c.estado !== 'anulada' && (!c.ingresoId || c.ingresoId === i.id)) ||
+        // Las que ya se marcaron cobradas a mano (antes de usar los ingresos) y no tienen pago asociado
+        (!!cobradasDesde && c.estado === 'cobrada' && !c.ingresoId && (c.fechaCobro ?? '') >= cobradasDesde)),
   )
 }
 

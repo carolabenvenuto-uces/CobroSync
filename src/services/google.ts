@@ -237,7 +237,19 @@ export function fijarInicioIngresosEnGoogle(fecha: string): Promise<{ desde: str
   return llamar('fijarInicioIngresos', fecha)
 }
 
-export function guardarIngresosEnGoogle(lista: (MovimientoBanco & { aprender?: boolean })[]): Promise<{ nuevos: number; repetidos: number; anteriores?: number; ingresos: Ingreso[] }> {
+/** Pago esperado: las retenciones llegaron antes que el pago al banco. */
+export function crearPagoEsperadoEnGoogle(aseguradoraId: string): Promise<Ingreso> {
+  return llamar('crearPagoEsperado', aseguradoraId)
+}
+
+/** Une un pago del banco ya cargado con un pago esperado (el esperado toma los datos del banco). */
+export function unirConEsperadoEnGoogle(ingresoId: string, esperadoId: string): Promise<{ unido: Ingreso; ingresos: Ingreso[] }> {
+  return llamar('unirConEsperado', ingresoId, esperadoId)
+}
+
+export function guardarIngresosEnGoogle(
+  lista: (MovimientoBanco & { aprender?: boolean; unirA?: string })[],
+): Promise<{ nuevos: number; repetidos: number; anteriores?: number; unidos?: number; ingresos: Ingreso[] }> {
   return llamar('guardarIngresos', lista)
 }
 

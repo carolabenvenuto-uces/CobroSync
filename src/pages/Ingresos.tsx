@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Copy, Download, Landmark, Loader2, Upload, X } from 'lucide-react'
+import { Check, Clock, Copy, Download, Landmark, Link2, Loader2, Upload, X } from 'lucide-react'
 import { EncabezadoPagina } from '../components/ui/Card'
 import { Chip } from '../components/ui/Badges'
 import { claseSelect } from '../components/ui/Estados'
@@ -7,6 +7,7 @@ import { Tabla, type Columna } from '../components/ui/Tabla'
 import { useApp } from '../context/AppContext'
 import {
   cuentaIngreso,
+  esperadoPara,
   facturasParaIngreso,
   facturasPorNumero,
   leerExtracto,
@@ -30,11 +31,12 @@ import { xlsAFilas } from '../lib/xls'
 import { diffDias } from '../lib/fechas'
 import { descargarExcel } from '../lib/exportar'
 import { xlsxAFilas } from '../lib/xlsx'
-import { cambiarIngresoEnGoogle, fijarInicioIngresosEnGoogle, guardarIngresosEnGoogle, obtenerIngresosConInicioDeGoogle } from '../services/google'
+import { cambiarIngresoEnGoogle, crearPagoEsperadoEnGoogle, fijarInicioIngresosEnGoogle, guardarIngresosEnGoogle, obtenerIngresosConInicioDeGoogle, unirConEsperadoEnGoogle } from '../services/google'
 
 const TONO: Record<EstadoIngreso, 'gris' | 'rojo' | 'amarillo' | 'verde' | 'azul' | 'celeste'> = {
   sin_identificar: 'rojo',
   sin_facturas: 'gris',
+  esperando: 'celeste',
   falta_retenciones: 'celeste',
   para_cobrar: 'azul',
   cobrado: 'verde',
@@ -47,7 +49,7 @@ const TONO: Record<EstadoIngreso, 'gris' | 'rojo' | 'amarillo' | 'verde' | 'azul
  * Galicia. Cada pago se une a las facturas que paga; con las retenciones cargadas, pasan a cobradas.
  */
 export default function Ingresos() {
-  const { datos, fuente, hoy } = useApp()
+  const { datos, fuente, hoy, actualizarComprobante } = useApp()
   const aseguradoras = datos?.aseguradoras ?? []
   const comprobantes = datos?.comprobantes ?? []
   const porId = useMemo(() => new Map(comprobantes.map((c) => [c.id, c])), [comprobantes])
@@ -104,8 +106,13 @@ export default function Ingresos() {
           /* sin la hoja del día */
         }
       }
+      // Los pagos esperados (retenciones que llegaron antes): el movimiento que coincide se une solo
+      const esperados = (ingresos ?? []).filter((i) => i.banco === 'Esperado' && !i.descartado).map((i) => ({ i, netoEsperado: cuentaIngreso(i, porId).netoEsperado }))
+      const usados = new Set<string>()
       const lista = movimientos.filter((m) => !desde || m.fecha >= desde).map((m) => {
         const aseguradoraId = reconocer(m, aseguradoras)
+        const esperado = esperadoPara({ ...m, aseguradoraId }, esperados, usados)
+        if (esperado) usados.add(esperado.id)
         // La acreditación en el banco de un eCheq ya cargado: no se carga otra vez
         // (el eCheq se deposita desde su fecha de pago y se acredita después de la compensación: unos días de margen)
         const esEcheq =
@@ -115,7 +122,7 @@ export default function Ingresos() {
             return i.banco === 'eCheq' && !i.descartado && Math.abs(i.importe - m.importe) < 0.01 && m.fecha >= desdePago && diffDias(desdePago, m.fecha) <= 40
           })
         const grupo: Grupo = esEcheq ? 'echeq' : aseguradoraId ? 'compania' : pareceCompania(m.texto, m.concepto) ? 'parece' : 'otro'
-        return { ...m, aseguradoraId, grupo, elegido: grupo === 'compania' || grupo === 'parece' }
+        return { ...m, aseguradoraId, grupo, elegido: grupo === 'compania' || grupo === 'parece', unirA: grupo === 'echeq' ? undefined : esperado?.id }
       })
       if (!lista.length && banco !== 'eCheq') {
         setAviso(`${banco}: no hay movimientos desde el ${formatoFecha(desde ?? '')}.`)
@@ -146,13 +153,20 @@ export default function Ingresos() {
   async function guardarPrevia() {
     if (!previa) return
     // Los que se identificaron a mano: la compañía aprende cómo figura en el banco
-    const elegidos = previa.movimientos.filter((m) => m.elegido).map(({ elegido: _e, grupo, ...m }) => ({ ...m, aprender: grupo !== 'compania' && !!m.aseguradoraId && !!m.texto && !m.cuit }))
+    const elegidos = previa.movimientos
+      .filter((m) => m.elegido)
+      .map(({ elegido: _e, grupo, ...m }) => ({ ...m, aprender: grupo !== 'compania' && !!m.aseguradoraId && !!m.texto && !m.cuit, unirA: m.aseguradoraId ? m.unirA : undefined }))
     setGuardando(true)
     try {
       const yaEnLista = new Set(elegidos.map((m) => m.clave))
       const r = await guardarIngresosEnGoogle([...elegidos, ...(previa.correcciones ?? []).filter((m) => !yaEnLista.has(m.clave)).map((m) => ({ ...m, aseguradoraId: '' }))])
       setIngresos(r.ingresos)
-      setAviso(`${previa.banco}: ${r.nuevos} ${r.nuevos === 1 ? 'pago nuevo' : 'pagos nuevos'}${r.repetidos ? ` · ${r.repetidos} ya estaban cargados` : ''}${r.anteriores ? ` · ${r.anteriores} anteriores al ${formatoFecha(desde ?? '')}, no se cargan` : ''}.`)
+      // Los pagos esperados que se completaron: sus facturas ya tienen pago en el banco
+      for (const m of elegidos) {
+        const ing = m.unirA ? r.ingresos.find((x) => x.id === m.unirA && x.banco !== 'Esperado') : undefined
+        if (ing) for (const id of ing.facturas) actualizarComprobante(id, { fechaPago: ing.fecha })
+      }
+      setAviso(`${previa.banco}: ${r.nuevos} ${r.nuevos === 1 ? 'pago nuevo' : 'pagos nuevos'}${r.unidos ? ` · ${r.unidos} ${r.unidos === 1 ? 'pago esperado completado' : 'pagos esperados completados'}` : ''}${r.repetidos ? ` · ${r.repetidos} ya estaban cargados` : ''}${r.anteriores ? ` · ${r.anteriores} anteriores al ${formatoFecha(desde ?? '')}, no se cargan` : ''}.`)
       setPrevia(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -180,6 +194,32 @@ export default function Ingresos() {
     }
   }
 
+  async function nuevoEsperado() {
+    setGuardando(true)
+    try {
+      const nuevo = await crearPagoEsperadoEnGoogle('')
+      setIngresos((l) => [...(l ?? []), nuevo])
+      setAbierto(nuevo.id)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setGuardando(false)
+    }
+  }
+  async function unir(ingresoId: string, esperadoId: string) {
+    setGuardando(true)
+    try {
+      const r = await unirConEsperadoEnGoogle(ingresoId, esperadoId)
+      setIngresos(r.ingresos)
+      for (const id of r.unido.facturas) actualizarComprobante(id, { ingresoId: r.unido.id, fechaPago: r.unido.fecha })
+      setAbierto(r.unido.id)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setGuardando(false)
+    }
+  }
+
   async function guardarDesde() {
     setGuardando(true)
     try {
@@ -202,6 +242,7 @@ export default function Ingresos() {
     { titulo: `Ingresado en ${['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][Number(mes.slice(5)) - 1]}`, valor: formatoPesos(visibles.filter((x) => x.i.aseguradoraId && (x.i.fechaAcreditacion || x.i.fecha).startsWith(mes) && (x.i.fechaAcreditacion || x.i.fecha) <= hoy).reduce((t, x) => t + x.i.importe, 0)) },
     // Los eCheqs recibidos que todavía no llegaron a su fecha de pago (antes no se pueden depositar)
     { titulo: 'eCheqs con pago a futuro', valor: formatoPesos(visibles.filter((x) => x.i.aseguradoraId && x.i.fechaAcreditacion && x.i.fechaAcreditacion > hoy).reduce((t, x) => t + x.i.importe, 0)) },
+    { titulo: 'Esperando el ingreso', valor: String(visibles.filter((x) => x.estado === 'esperando').length) },
     { titulo: 'Sin identificar', valor: String(visibles.filter((x) => x.estado === 'sin_identificar').length) },
     { titulo: 'Sin facturas', valor: String(visibles.filter((x) => x.estado === 'sin_facturas').length) },
     { titulo: 'Falta retenciones', valor: formatoPesos(visibles.filter((x) => x.estado === 'falta_retenciones' || x.estado === 'diferencia').reduce((t, x) => t + x.i.importe, 0)) },
@@ -234,7 +275,18 @@ export default function Ingresos() {
         </div>
       ),
     },
-    { clave: 'importe', titulo: 'Importe', derecha: true, orden: (x) => x.i.importe, celda: (x) => <span className="whitespace-nowrap tabular-nums">{formatoPesos(x.i.importe)}</span> },
+    {
+      clave: 'importe',
+      titulo: 'Importe',
+      derecha: true,
+      orden: (x) => (x.i.banco === 'Esperado' ? x.netoEsperado : x.i.importe),
+      celda: (x) =>
+        x.i.banco === 'Esperado' ? (
+          <span className="whitespace-nowrap text-slate-500 tabular-nums">esperado {formatoPesos(x.netoEsperado)}</span>
+        ) : (
+          <span className="whitespace-nowrap tabular-nums">{formatoPesos(x.i.importe)}</span>
+        ),
+    },
     {
       clave: 'facturas',
       titulo: 'Facturas',
@@ -261,10 +313,21 @@ export default function Ingresos() {
         acciones={
           conGoogle &&
           !!desde && (
+            <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={guardando}
+              onClick={() => void nuevoEsperado()}
+              title="Las retenciones llegaron antes que el pago: cargá las facturas y las retenciones, y se une cuando entra al banco"
+              className="inline-flex items-center gap-2 rounded-lg border border-marca/40 bg-white px-4 py-2 text-sm font-semibold text-marca hover:bg-marca/5 disabled:opacity-50"
+            >
+              <Clock className="h-4 w-4" /> Pago esperado
+            </button>
             <label className={`inline-flex items-center gap-2 rounded-lg bg-marca px-4 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro ${leyendo ? 'pointer-events-none opacity-70' : 'cursor-pointer'}`}>
               {leyendo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} {leyendo ? 'Leyendo el archivo…' : 'Subir extracto o eCheqs'}
               <input ref={archivo} type="file" accept=".xls,.xlsx" className="sr-only" onChange={(e) => void leerArchivo(e.target.files?.[0])} />
             </label>
+            </div>
           )
         }
       />
@@ -306,7 +369,7 @@ export default function Ingresos() {
       {error && <p className="mb-4 rounded-lg border border-sem-rojo/30 bg-sem-rojo/5 px-4 py-3 text-sm text-red-900">{error}</p>}
       {aviso && <p className="mb-4 rounded-lg border border-esmeralda/30 bg-esmeralda/5 px-4 py-3 text-sm text-teal-900">{aviso}</p>}
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-3 xl:grid-cols-6">
+      <div className="mb-4 grid gap-3 sm:grid-cols-3 xl:grid-cols-7">
         {tarjetas.map((t) => (
           <div key={t.titulo} className="rounded-xl border border-slate-200 bg-white p-4">
             <div className="text-xs font-semibold text-slate-500">{t.titulo}</div>
@@ -339,7 +402,12 @@ export default function Ingresos() {
       )}
 
       {previa && <VistaPrevia previa={previa} nombre={nombre} aseguradoras={aseguradoras} onCambiar={setPrevia} guardando={guardando} onGuardar={() => void guardarPrevia()} onCerrar={() => !guardando && setPrevia(null)} />}
-      {abiertoCon && <FichaIngreso x={abiertoCon} comprobantes={comprobantes} estadoGuardado={cambiosEnCurso > 0 ? 'guardando' : guardadoRecien ? 'guardado' : null} onCambiar={(c) => void cambiar(abiertoCon.i.id, c)} onCerrar={() => setAbierto(null)} />}
+      {abiertoCon && <FichaIngreso
+          x={abiertoCon}
+          esperados={conCuenta.filter((y) => y.i.banco === 'Esperado' && !y.i.descartado && y.i.aseguradoraId === abiertoCon.i.aseguradoraId && y.i.id !== abiertoCon.i.id)}
+          onUnir={(esperadoId) => void unir(abiertoCon.i.id, esperadoId)}
+          comprobantes={comprobantes}
+          estadoGuardado={cambiosEnCurso > 0 ? 'guardando' : guardadoRecien ? 'guardado' : null} onCambiar={(c) => void cambiar(abiertoCon.i.id, c)} onCerrar={() => setAbierto(null)} />}
     </>
   )
 }
@@ -347,7 +415,7 @@ export default function Ingresos() {
 type Grupo = 'compania' | 'parece' | 'echeq' | 'otro'
 type Previa = {
   banco: string
-  movimientos: (MovimientoBanco & { elegido: boolean; grupo: Grupo })[]
+  movimientos: (MovimientoBanco & { elegido: boolean; grupo: Grupo; unirA?: string })[]
   /** eCheqs ya cargados (con la fecha vieja) que se corrigen sin mostrarse */
   correcciones?: Omit<MovimientoBanco, 'aseguradoraId'>[]
 }
@@ -420,6 +488,11 @@ function VistaPrevia({
                       <span className="min-w-0 flex-1 truncate text-xs text-slate-600" title={`${m.texto} ${m.concepto}`}>
                         {m.texto || m.concepto}
                       </span>
+                      {m.unirA && (
+                        <span className="inline-flex items-center gap-1 rounded bg-sky-50 px-1.5 py-0.5 text-[11px] font-semibold text-sky-900" title="Coincide con un pago esperado: se completa con este movimiento">
+                          <Link2 className="h-3 w-3" /> Pago esperado
+                        </span>
+                      )}
                       {g.clave === 'compania' ? (
                         <span className="text-xs font-semibold text-violet-800">{nombre(m.aseguradoraId)}</span>
                       ) : (
@@ -467,12 +540,17 @@ function VistaPrevia({
 /** Un pago: su compañía, las facturas que paga (de la orden de pago), las retenciones y el cobro. */
 function FichaIngreso({
   x,
+  esperados,
+  onUnir,
   comprobantes,
   estadoGuardado,
   onCambiar,
   onCerrar,
 }: {
   x: { i: Ingreso } & ReturnType<typeof cuentaIngreso>
+  /** pagos esperados de la misma compañía (para unirlos con este pago del banco) */
+  esperados: ({ i: Ingreso } & ReturnType<typeof cuentaIngreso>)[]
+  onUnir: (esperadoId: string) => void
   comprobantes: Comprobante[]
   estadoGuardado: 'guardando' | 'guardado' | null
   onCambiar: (c: Parameters<typeof cambiarIngresoEnGoogle>[1]) => void
@@ -480,6 +558,7 @@ function FichaIngreso({
 }) {
   const { datos, hoy, actualizarComprobante, registrarEvento } = useApp()
   const { i } = x
+  const esperado = i.banco === 'Esperado'
   const aseguradoras = datos?.aseguradoras ?? []
   const nombreCompania = (id: string) => aseguradoras.find((a) => a.id === id)?.nombre ?? id
   const [numeros, setNumeros] = useState('')
@@ -522,7 +601,8 @@ function FichaIngreso({
   function ponerFacturas(ids: string[]) {
     const antes = new Set(i.facturas)
     const ahora = new Set(ids)
-    for (const id of ahora) if (!antes.has(id)) actualizarComprobante(id, { ingresoId: i.id, fechaPago: i.fecha })
+    // Un pago esperado todavía no entró al banco: las facturas quedan asociadas, sin fecha de pago
+    for (const id of ahora) if (!antes.has(id)) actualizarComprobante(id, { ingresoId: i.id, fechaPago: esperado ? null : i.fecha })
     for (const id of antes) if (!ahora.has(id)) actualizarComprobante(id, { ingresoId: null, fechaPago: null })
     onCambiar({ facturas: ids })
   }
@@ -566,7 +646,15 @@ function FichaIngreso({
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="flex items-center gap-2 text-lg font-extrabold text-noche">
-              <Landmark className="h-5 w-5 text-marca" /> {formatoPesos(i.importe)} · {i.banco} · {formatoFecha(i.fecha)}
+              {esperado ? (
+                <>
+                  <Clock className="h-5 w-5 text-sky-700" /> Pago esperado{i.aseguradoraId ? ` · ${nombreCompania(i.aseguradoraId)}` : ''} · cargado el {formatoFecha(i.fecha)}
+                </>
+              ) : (
+                <>
+                  <Landmark className="h-5 w-5 text-marca" /> {formatoPesos(i.importe)} · {i.banco} · {formatoFecha(i.fecha)}
+                </>
+              )}
             </h2>
             <p className="text-xs text-slate-500">
               {[i.texto, i.cuit && `CUIT ${i.cuit}`, i.concepto].filter(Boolean).join(' · ')}
@@ -612,6 +700,22 @@ function FichaIngreso({
               {i.texto && !i.cuit && <span className="mt-1 block font-normal text-slate-500">Se recuerda que "{i.texto}" es esta compañía, para los próximos extractos.</span>}
             </label>
 
+            {!esperado && esperados.length > 0 && (
+              <div className="space-y-1.5 rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs text-sky-950">
+                <p className="font-semibold">Hay {esperados.length === 1 ? 'un pago esperado' : `${esperados.length} pagos esperados`} de esta compañía. Si es este, unilo y toma sus facturas y retenciones.</p>
+                {esperados.map((e) => (
+                  <div key={e.i.id} className="flex flex-wrap items-center gap-2">
+                    <span className="flex-1">
+                      Cargado el {formatoFecha(e.i.fecha)} · {e.facturas.length} {e.facturas.length === 1 ? 'factura' : 'facturas'} · tiene que ingresar {formatoPesos(e.netoEsperado)}
+                      {Math.abs(e.netoEsperado - i.importe) <= TOLERANCIA_RETENCIONES ? ' · coincide con este pago' : ''}
+                    </span>
+                    <button type="button" onClick={() => onUnir(e.i.id)} className="inline-flex items-center gap-1 rounded-lg bg-sky-700 px-2.5 py-1 font-semibold text-white hover:bg-sky-800">
+                      <Link2 className="h-3.5 w-3.5" /> Unir
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
             {i.aseguradoraId && (
               <>
                 <div className="text-xs font-semibold text-slate-600">
@@ -707,15 +811,19 @@ function FichaIngreso({
               <span className="text-slate-600">Facturas ({x.facturas.length})</span>
               <span className="tabular-nums">{formatoPesos(x.total)}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-600">Ingresó al banco</span>
-              <span className="tabular-nums">{formatoPesos(i.importe)}</span>
-            </div>
-            <div className="flex justify-between border-t border-slate-200 pt-2 font-semibold">
-              <span>Diferencia</span>
-              <span className="tabular-nums">{formatoPesos(x.diferencia)}</span>
-            </div>
-            <p className="text-[11px] text-slate-500">Lo que descontó la compañía: retenciones y percepciones.</p>
+            {!esperado && (
+              <>
+                <div className="flex justify-between">
+                  <span className="text-slate-600">Ingresó al banco</span>
+                  <span className="tabular-nums">{formatoPesos(i.importe)}</span>
+                </div>
+                <div className="flex justify-between border-t border-slate-200 pt-2 font-semibold">
+                  <span>Diferencia</span>
+                  <span className="tabular-nums">{formatoPesos(x.diferencia)}</span>
+                </div>
+                <p className="text-[11px] text-slate-500">Lo que descontó la compañía: retenciones y percepciones.</p>
+              </>
+            )}
             <div className="pt-2 text-xs font-semibold text-slate-600">Retenciones recibidas</div>
             {TIPOS_RETENCION.map(([k, t]) => (
               <label key={k} className="flex items-center justify-between gap-2 text-xs text-slate-600">
@@ -735,8 +843,19 @@ function FichaIngreso({
               <span>Total retenciones</span>
               <span className="tabular-nums">{totalRetenciones === null ? '—' : formatoPesos(totalRetenciones)}</span>
             </div>
+            {esperado && (
+              <>
+                <div className="flex justify-between border-t border-slate-200 pt-2 font-semibold">
+                  <span>Tiene que ingresar al banco</span>
+                  <span className="tabular-nums">{formatoPesos(Math.round((x.total - (totalRetenciones ?? 0)) * 100) / 100)}</span>
+                </div>
+                <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-950">
+                  Cuando suban el extracto, el pago de esta compañía por ese importe se une solo a este. Si no coincide, abrí el pago del banco y tocá <strong>Unir</strong>.
+                </p>
+              </>
+            )}
             {/* Con lo que se va escribiendo: tiene que dar la diferencia */}
-            {x.facturas.length > 0 && totalRetenciones !== null && (
+            {!esperado && x.facturas.length > 0 && totalRetenciones !== null && (
               Math.abs(x.diferencia - totalRetenciones) <= TOLERANCIA_RETENCIONES ? (
                 <p className="text-xs font-semibold text-teal-700">
                   Cierra con la diferencia
@@ -776,7 +895,7 @@ function FichaIngreso({
               }}
               className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
             >
-              {i.descartado ? 'Volver a tenerlo en cuenta' : 'Descartar (no es pago de una compañía)'}
+              {i.descartado ? 'Volver a tenerlo en cuenta' : esperado ? 'Descartar el pago esperado' : 'Descartar (no es pago de una compañía)'}
             </button>
           </section>
         </div>

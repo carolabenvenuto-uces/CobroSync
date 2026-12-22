@@ -11,6 +11,10 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.40.0] - 2026-12-22
+- Ingresos: "Pago esperado", para cuando las retenciones llegan antes que el pago al banco. Se elige la compañía, se marcan las facturas (con sus referencias para copiar) y se cargan las retenciones; muestra cuánto tiene que ingresar.
+- Al subir el extracto, el pago de esa compañía por ese importe (con margen de $100) se une solo al pago esperado y conserva sus facturas y retenciones. Si no coincide, en el pago del banco aparece el pago esperado de la compañía con el botón "Unir".
+
 ## [0.39.3] - 2026-12-22
 - Ingresos: los eCheqs cargados con la versión anterior (con la fecha de pago como fecha) se borran solos al entrar, si todavía no se usaron. Al volver a subir el Excel de aceptados se cargan solo los recibidos desde la fecha de inicio.
 - eCheqs: se lee bien el número de cheque aunque el banco escriba mal la "º" del encabezado.

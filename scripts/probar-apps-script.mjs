@@ -764,6 +764,18 @@ prueba('ingresos: un extracto subido dos veces no se repite; al asignar la compa
   const otraVez = gs('guardarIngresos', [{ clave: 'eCheq|PRUEBA1', banco: 'eCheq', fecha: '2026-11-20', fechaAcreditacion: '2026-12-05', importe: 50, texto: '', aseguradoraId: a.id }])
   esperar(otraVez.nuevos === 0 && !otraVez.ingresos.some((i) => i.clave === 'eCheq|PRUEBA1'), 'el eCheq recibido antes del inicio sigue a la vista')
   esperar(gs('obtenerIngresos').find((i) => i.clave === 'eCheq|PRUEBA1').fechaAcreditacion === '2026-12-05', 'sin fecha de acreditación')
+  // Pago esperado: facturas y retenciones antes de que entre al banco; al subir el extracto se une
+  const esp = gs('crearPagoEsperado', a.id)
+  gs('cambiarIngreso', esp.id, { facturas: [c.id], retenciones: 5 })
+  const conUnion = gs('guardarIngresos', [{ clave: 'BBVA|2026-12-20|77.00|983', banco: 'BBVA', fecha: '2026-12-20', importe: 77, texto: '', aseguradoraId: a.id, unirA: esp.id }])
+  const unido = conUnion.ingresos.find((i) => i.id === esp.id)
+  esperar(conUnion.unidos === 1 && conUnion.nuevos === 0 && unido.banco === 'BBVA' && unido.importe === 77 && unido.facturas[0] === c.id && unido.retenciones === 5, JSON.stringify(unido))
+  // Con "Unir": el del banco ya cargado pasa al esperado y se borra
+  const esp2 = gs('crearPagoEsperado', a.id)
+  gs('cambiarIngreso', esp2.id, { retenciones: 3 })
+  const suelto = gs('guardarIngresos', [{ clave: 'BBVA|2026-12-21|88.00|983', banco: 'BBVA', fecha: '2026-12-21', importe: 88, texto: '', aseguradoraId: a.id }]).ingresos.find((i) => i.clave === 'BBVA|2026-12-21|88.00|983')
+  const u2 = gs('unirConEsperado', suelto.id, esp2.id)
+  esperar(u2.unido.importe === 88 && u2.unido.retenciones === 3 && !u2.ingresos.some((i) => i.id === suelto.id), JSON.stringify(u2.unido))
   gs('fijarInicioIngresos', '')
   esperar(gs('obtenerIngresosConInicio').desde === '', 'no se borró el inicio')
   como('rocamora@svaauto.com.ar')

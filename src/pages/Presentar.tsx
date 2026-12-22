@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useMensajeTemporal } from '../lib/useMensajeTemporal'
 import { DeshacerPresentacion } from '../components/DeshacerPresentacion'
+import { paraPresentar } from '../domain/presentar'
 import { ArrowLeft, CalendarCheck, Check, ChevronDown, ChevronRight, Copy, Download, ExternalLink, Mail, MonitorUp, Receipt, Search, X } from 'lucide-react'
 import { EtiquetaMipyme } from '../components/ui/Badges'
 import { EncabezadoPagina } from '../components/ui/Card'
@@ -8,7 +9,6 @@ import { claseSelect } from '../components/ui/Estados'
 import { useApp, useComprobantes } from '../context/AppContext'
 import { atendidaPorOtra } from '../domain/pedidos'
 import { esMipyme } from '../domain/plazos'
-import { calcularSemaforo } from '../domain/semaforo'
 import type { Aseguradora, Comprobante } from '../domain/tipos'
 import { comprimirPdf } from '../lib/comprimirPdf'
 import { unirPdf } from '../lib/unirPdf'
@@ -41,22 +41,7 @@ export default function Presentar() {
   const [mensaje, setMensaje] = useMensajeTemporal<{ texto: string; error?: boolean }>()
   const [descargando, setDescargando] = useState<string | null>(null)
 
-  const filas = useMemo(
-    // Solo las que tienen sus PDF en CobroSync: las de la gestión anterior (aprobadas en la planilla, sin
-    // archivo acá) se presentan como siempre, salvo que se les suba el PDF desde la factura
-    () =>
-      comprobantes.filter(
-        (c) =>
-          c.tipo === 'FC' &&
-          !c.pausa &&
-          // La sucursal avisó que se anula con NC: no se presenta hasta que Cobranzas lo revise
-          !(c.anulacionInformada && !c.anulacionInformada.parcial) &&
-          c.estado !== 'anulada' &&
-          c.estado !== 'cobrada' &&
-          (c.reenviar || (calcularSemaforo(c, hoy).etapa === 'pres_pendiente' && c.documentos.length > 0 && c.documentos.every((d) => d.url || d.archivo))),
-      ),
-    [comprobantes, hoy],
-  )
+  const filas = useMemo(() => comprobantes.filter((c) => paraPresentar(c, hoy)), [comprobantes, hoy])
   // Avisos de NC de la sucursal que Cobranzas todavía no revisó: arriba de todo, para que no se pasen
   const ncPorRevisar = useMemo(
     () => comprobantes.filter((c) => c.tipo === 'FC' && c.anulacionInformada && !c.anulacionInformada.parcial && c.estado !== 'anulada' && c.estado !== 'cobrada'),

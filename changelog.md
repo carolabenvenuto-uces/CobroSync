@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.36.5] - 2026-12-22
+- Los números del menú cuentan lo mismo que muestra cada pantalla. Presentar: sin las en pausa, sin las que no tienen sus PDF en CobroSync y sin las anuladas o con anulación informada (lo mismo en el aviso de Inicio). Revisar, Seguimiento y Reclamos cuentan todas las sucursales, como sus tablas.
+
 ## [0.36.4] - 2026-12-22
 - Siniestro no habilitado: el mail va con el PDF de la factura adjunto y nombra la plataforma donde no figura (se escribe al enviar y se recuerda por compañía; dato nuevo {plataforma} en Correos). Se pueden sumar imágenes a cada mail (la captura del error), con el botón o pegándolas con Ctrl+V. Si quedó guardado el texto anterior, se usa el nuevo.
 - Datos de las compañías: cada mail o enlace tiene un botón para copiarlo; con varios mails, "Copiar todos".

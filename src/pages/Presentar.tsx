@@ -1,3 +1,4 @@
+import { copiarTexto } from '../lib/copiar'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useMensajeTemporal } from '../lib/useMensajeTemporal'
 import { DeshacerPresentacion } from '../components/DeshacerPresentacion'
@@ -760,7 +761,7 @@ function ContactosCompania({ a, via }: { a: Aseguradora; via: Via }) {
   const [copiado, setCopiado] = useState<string | null>(null)
   const copiar = async (texto: string) => {
     try {
-      await navigator.clipboard.writeText(texto)
+      if (!(await copiarTexto(texto))) throw new Error('No se pudo copiar')
       setCopiado(texto)
       window.setTimeout(() => setCopiado(null), 1500)
     } catch {

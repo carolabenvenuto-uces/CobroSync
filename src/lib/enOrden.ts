@@ -10,3 +10,8 @@ export function enOrden<T>(guardar: () => Promise<T>): Promise<T> {
   cola = p.catch(() => undefined)
   return p
 }
+
+/** Espera a que terminen los guardados que ya salieron (por ejemplo, antes de cerrar una ficha). */
+export function cuandoTermine(): Promise<void> {
+  return cola.then(() => undefined)
+}

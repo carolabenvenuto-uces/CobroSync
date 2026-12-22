@@ -1,3 +1,4 @@
+import { copiarTexto } from '../lib/copiar'
 import { useState } from 'react'
 import { Copy, Mail, X } from 'lucide-react'
 
@@ -9,7 +10,7 @@ export function TextoMail({ titulo, asunto, texto, para, onCerrar }: { titulo: s
   const [copiado, setCopiado] = useState(false)
   async function copiar() {
     try {
-      await navigator.clipboard.writeText(texto)
+      if (!(await copiarTexto(texto))) throw new Error('No se pudo copiar')
       setCopiado(true)
     } catch {
       setCopiado(false)

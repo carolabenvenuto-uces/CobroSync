@@ -25,10 +25,11 @@ import {
   type MovimientoBanco,
 } from '../domain/ingresos'
 import type { Comprobante } from '../domain/tipos'
-import { enOrden } from '../lib/enOrden'
+import { cuandoTermine, enOrden } from '../lib/enOrden'
 import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
 import { xlsAFilas } from '../lib/xls'
 import { diffDias, sumarDias } from '../lib/fechas'
+import { copiarTexto } from '../lib/copiar'
 import { descargarExcel } from '../lib/exportar'
 import { xlsxAFilas } from '../lib/xlsx'
 import { cambiarIngresoEnGoogle, crearPagoEsperadoEnGoogle, fijarInicioIngresosEnGoogle, guardarIngresosEnGoogle, obtenerIngresosConInicioDeGoogle, unirConEsperadoEnGoogle } from '../services/google'
@@ -440,7 +441,12 @@ export default function Ingresos() {
           onUnir={(esperadoId) => void unir(abiertoCon.i.id, esperadoId)}
           uniendo={uniendo}
           comprobantes={comprobantes}
-          estadoGuardado={cambiosEnCurso > 0 ? 'guardando' : guardadoRecien ? 'guardado' : null} onCambiar={(c) => void cambiar(abiertoCon.i.id, c)} onCerrar={() => setAbierto(null)} />}
+          estadoGuardado={cambiosEnCurso > 0 ? 'guardando' : guardadoRecien ? 'guardado' : null} onCambiar={(c) => void cambiar(abiertoCon.i.id, c)} onCerrar={() => setAbierto(null)}
+          onListo={() => {
+            setAbierto(null)
+            setAviso(`Listo: quedaron guardados los cambios del pago${abiertoCon.i.aseguradoraId ? ` de ${nombre(abiertoCon.i.aseguradoraId)}` : ''}.`)
+          }}
+        />}
     </>
   )
 }
@@ -482,7 +488,7 @@ function VistaPrevia({
     onCambiar({ ...previa, movimientos: previa.movimientos.map((m) => (m.clave === clave ? { ...m, ...c } : m)) })
   const elegidos = previa.movimientos.filter((m) => m.elegido)
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-noche/30 p-2 sm:p-4" role="dialog" aria-modal="true" onClick={onCerrar}>
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-noche/30 p-2 sm:p-4" role="dialog" aria-modal="true">
       <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -580,6 +586,7 @@ function FichaIngreso({
   estadoGuardado,
   onCambiar,
   onCerrar,
+  onListo,
 }: {
   x: { i: Ingreso } & ReturnType<typeof cuentaIngreso>
   /** pagos esperados de la misma compañía (para unirlos con este pago del banco) */
@@ -591,8 +598,18 @@ function FichaIngreso({
   estadoGuardado: 'guardando' | 'guardado' | null
   onCambiar: (c: Parameters<typeof cambiarIngresoEnGoogle>[1]) => void
   onCerrar: () => void
+  onListo: () => void
 }) {
   const { datos, hoy, actualizarComprobante, registrarEvento } = useApp()
+  const [terminando, setTerminando] = useState(false)
+  // "Guardar y cerrar": espera a que se guarde lo último (un campo que se acaba de dejar) y confirma
+  async function listo() {
+    setTerminando(true)
+    await new Promise((r) => setTimeout(r, 0))
+    await cuandoTermine()
+    setTerminando(false)
+    onListo()
+  }
   const { i } = x
   const esperado = i.banco === 'Esperado'
   const aseguradoras = datos?.aseguradoras ?? []
@@ -603,6 +620,8 @@ function FichaIngreso({
   // Como en la planilla: filtrar por al día / vencida, marcar las que entraron y tener sus referencias
   const [ver, setVer] = useState<'todas' | 'vencidas' | 'al_dia' | 'sin_presentar' | 'cobradas' | 'marcadas'>('todas')
   const [copiadas, setCopiadas] = useState(false)
+  // Si el navegador no deja copiar: se muestran para copiarlas a mano (Ctrl+C)
+  const [verReferencias, setVerReferencias] = useState<string | null>(null)
   // Cada retención con su certificado; si había solo un total (de antes), queda en "Otras"
   const aTexto = (n: number | undefined | null) => (typeof n === 'number' && Number.isFinite(n) ? n.toLocaleString('es-AR', { maximumFractionDigits: 2 }) : '')
   const [retTextos, setRetTextos] = useState<Record<TipoRetencion, string>>(() => {
@@ -621,9 +640,11 @@ function FichaIngreso({
   // Las referencias de las marcadas, una por renglón: para conciliar el pago en Quiter
   function copiarReferencias() {
     const texto = marcadas.map((c) => c.ref || formatoComprobante(c)).join('\n')
-    void navigator.clipboard?.writeText(texto).then(() => {
-      setCopiadas(true)
-      setTimeout(() => setCopiadas(false), 2000)
+    void copiarTexto(texto).then((ok) => {
+      if (ok) {
+        setCopiadas(true)
+        setTimeout(() => setCopiadas(false), 2000)
+      } else setVerReferencias(texto)
     })
   }
   function excelDelPago() {
@@ -678,7 +699,7 @@ function FichaIngreso({
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-noche/30 p-2 sm:p-4" role="dialog" aria-modal="true" onClick={onCerrar}>
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-noche/30 p-2 sm:p-4" role="dialog" aria-modal="true">
       <div className="max-h-[94vh] w-full max-w-[min(96rem,96vw)] overflow-y-auto overflow-x-hidden rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -843,6 +864,19 @@ function FichaIngreso({
                     </button>
                   </div>
                 )}
+                {verReferencias !== null && (
+                  <div className="space-y-1 rounded-lg border border-orange-200 bg-orange-50 p-2 text-xs text-orange-900">
+                    <p>El navegador no dejó copiar. Están seleccionadas: apretá Ctrl+C.</p>
+                    <textarea
+                      readOnly
+                      value={verReferencias}
+                      rows={Math.min(8, verReferencias.split('\n').length)}
+                      ref={(el) => el?.select()}
+                      onBlur={() => setVerReferencias(null)}
+                      className="w-full rounded border border-orange-200 bg-white p-1.5 font-mono text-xs"
+                    />
+                  </div>
+                )}
               </>
             )}
           </section>
@@ -929,6 +963,14 @@ function FichaIngreso({
                 className={`${claseSelect} mt-1 block w-full font-normal`}
               />
             </label>
+            <button
+              type="button"
+              disabled={terminando}
+              onClick={() => void listo()}
+              className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-marca px-3 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro disabled:opacity-60"
+            >
+              {terminando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} {terminando ? 'Guardando…' : 'Guardar y cerrar'}
+            </button>
             <button
               type="button"
               onClick={() => {

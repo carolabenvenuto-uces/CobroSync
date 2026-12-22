@@ -57,7 +57,7 @@ export default function Ingresos() {
   const [error, setError] = useState('')
   const [aviso, setAviso] = useState('')
   const [abierto, setAbierto] = useState<string | null>(null)
-  const [previa, setPrevia] = useState<{ banco: string; movimientos: (MovimientoBanco & { elegido: boolean; grupo: 'compania' | 'parece' | 'otro' })[] } | null>(null)
+  const [previa, setPrevia] = useState<Previa | null>(null)
   const archivo = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -95,8 +95,10 @@ export default function Ingresos() {
       }
       const lista = movimientos.filter((m) => !desde || m.fecha >= desde).map((m) => {
         const aseguradoraId = reconocer(m, aseguradoras)
-        const grupo: 'compania' | 'parece' | 'otro' = aseguradoraId ? 'compania' : pareceCompania(m.texto, m.concepto) ? 'parece' : 'otro'
-        return { ...m, aseguradoraId, grupo, elegido: grupo !== 'otro' }
+        // La acreditación en el banco de un eCheq ya cargado: no se carga otra vez
+        const esEcheq = m.banco !== 'eCheq' && (ingresos ?? []).some((i) => i.banco === 'eCheq' && !i.descartado && i.fecha === m.fecha && Math.abs(i.importe - m.importe) < 0.01)
+        const grupo: Grupo = esEcheq ? 'echeq' : aseguradoraId ? 'compania' : pareceCompania(m.texto, m.concepto) ? 'parece' : 'otro'
+        return { ...m, aseguradoraId, grupo, elegido: grupo === 'compania' || grupo === 'parece' }
       })
       if (!lista.length) {
         setAviso(`${banco}: no hay movimientos desde el ${formatoFecha(desde ?? '')}.`)
@@ -199,12 +201,12 @@ export default function Ingresos() {
     <>
       <EncabezadoPagina
         titulo="Ingresos a los bancos"
-        subtitulo="Los pagos de las compañías según los extractos del BBVA y del Galicia"
+        subtitulo="Los pagos de las compañías según los extractos del BBVA y del Galicia, y los eCheqs"
         acciones={
           conGoogle &&
           !!desde && (
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-marca px-4 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro">
-              <Upload className="h-4 w-4" /> Subir extracto
+              <Upload className="h-4 w-4" /> Subir extracto o eCheqs
               <input ref={archivo} type="file" accept=".xls,.xlsx" className="sr-only" onChange={(e) => void leerArchivo(e.target.files?.[0])} />
             </label>
           )
@@ -269,7 +271,7 @@ export default function Ingresos() {
           buscar={(x) => [nombre(x.i.aseguradoraId), x.i.texto, x.i.concepto, x.i.referencia, x.i.cuit].join(' ')}
           textoBusqueda="Buscar por compañía, texto del banco o referencia"
           ordenInicial={{ clave: 'fecha', dir: 'desc' }}
-          vacio="Todavía no hay ingresos. Subí el extracto del BBVA (.xls) o del Galicia (.xlsx), tal como lo baja el banco."
+          vacio="Todavía no hay ingresos. Subí el extracto del BBVA o del Galicia, o los eCheqs aceptados, tal como los baja el banco."
           resumen={(l) => (
             <>
               <strong>{l.length}</strong> pagos · {formatoPesos(l.reduce((t, x) => t + x.i.importe, 0))}
@@ -284,7 +286,8 @@ export default function Ingresos() {
   )
 }
 
-type Previa = { banco: string; movimientos: (MovimientoBanco & { elegido: boolean; grupo: 'compania' | 'parece' | 'otro' })[] }
+type Grupo = 'compania' | 'parece' | 'echeq' | 'otro'
+type Previa = { banco: string; movimientos: (MovimientoBanco & { elegido: boolean; grupo: Grupo })[] }
 
 /** Lo que se leyó del extracto, antes de guardarlo: los de compañías van elegidos; el resto, a elección. */
 function VistaPrevia({
@@ -306,6 +309,7 @@ function VistaPrevia({
   const grupos = [
     { clave: 'compania', titulo: 'De compañías (reconocidas)' },
     { clave: 'parece', titulo: 'Parecen de compañías, sin identificar' },
+    { clave: 'echeq', titulo: 'Acreditación de eCheqs ya cargados (no se vuelven a cargar)' },
     { clave: 'otro', titulo: 'Otros créditos (clientes, tarjetas, cuentas propias…)' },
   ] as const
   const cambiarMov = (clave: string, c: Partial<Previa['movimientos'][number]>) =>
@@ -316,7 +320,7 @@ function VistaPrevia({
       <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-extrabold text-noche">Extracto {previa.banco}</h2>
+            <h2 className="text-lg font-extrabold text-noche">{previa.banco === 'eCheq' ? 'eCheqs aceptados' : `Extracto ${previa.banco}`}</h2>
             <p className="text-xs text-slate-500">
               {previa.movimientos.length} créditos leídos. Se guardan los elegidos; los que ya estaban cargados no se repiten.
             </p>
@@ -328,14 +332,14 @@ function VistaPrevia({
         {grupos.map((g) => {
           const l = previa.movimientos.filter((m) => m.grupo === g.clave)
           if (!l.length) return null
-          const oculto = g.clave === 'otro' && !verOtros
+          const oculto = (g.clave === 'otro' || g.clave === 'echeq') && !verOtros
           return (
             <section key={g.clave} className="mt-4 rounded-xl border border-slate-200 p-3">
               <h3 className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-slate-500">
                 <span>
                   {g.titulo} · {l.length}
                 </span>
-                {g.clave === 'otro' && (
+                {(g.clave === 'otro' || g.clave === 'echeq') && (
                   <button type="button" onClick={() => setVerOtros(!verOtros)} className="font-semibold normal-case text-marca hover:underline">
                     {verOtros ? 'Ocultar' : 'Ver'}
                   </button>
@@ -630,7 +634,10 @@ function FichaIngreso({
             {x.facturas.length > 0 && i.retenciones !== null && Math.abs(x.falta) > 1 && (
               <p className="text-xs font-semibold text-orange-800">No cierra por {formatoPesos(x.falta)}.</p>
             )}
-            {x.estado === 'para_cobrar' && (
+            {x.estado === 'para_cobrar' && i.fecha > hoy && (
+              <p className="mt-2 rounded-lg bg-fondo px-3 py-2 text-xs text-slate-600">Se pasan a cobradas el {formatoFecha(i.fecha)}, cuando se cobra el cheque.</p>
+            )}
+            {x.estado === 'para_cobrar' && i.fecha <= hoy && (
               <button type="button" onClick={cobrar} className="mt-2 w-full rounded-lg bg-esmeralda px-3 py-2 text-sm font-semibold text-white hover:bg-teal-600">
                 Pasar las facturas a cobradas ({formatoFecha(i.fecha)})
               </button>

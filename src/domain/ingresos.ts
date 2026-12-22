@@ -8,7 +8,7 @@ import { separarLista } from '../lib/listas'
  * y la cuenta cierra, esas facturas pasan a cobradas con la fecha del pago.
  */
 
-export type Banco = 'BBVA' | 'Galicia'
+export type Banco = 'BBVA' | 'Galicia' | 'eCheq'
 
 export interface MovimientoBanco {
   /** para no cargar dos veces el mismo movimiento */
@@ -55,7 +55,7 @@ function fechaIso(t: string): string {
 }
 
 function importe(t: string): number {
-  const s = (t ?? '').trim()
+  const s = (t ?? '').replace(/[$\s]/g, '')
   if (!s) return 0
   // "1.234,56" (argentino) o "1234.56"
   const n = /,\d{1,2}$/.test(s) ? Number(s.replace(/\./g, '').replace(',', '.')) : Number(s.replace(/,/g, ''))
@@ -81,6 +81,8 @@ function columnas(cabecera: string[]) {
 /** Lee las filas de un extracto (BBVA o Galicia) y devuelve solo los créditos. */
 export function leerExtracto(filas: string[][]): { banco: Banco; movimientos: Omit<MovimientoBanco, 'aseguradoraId'>[] } {
   const iGalicia = filas.findIndex((f) => f.some((x) => normal(x ?? '') === 'LEYENDAS ADICIONALES 1') && f.some((x) => normal(x ?? '') === 'CREDITOS'))
+  // eCheqs aceptados (BBVA): cada cheque con su emisor y CUIT; cuenta como cobro el día de pago
+  const iEcheq = filas.findIndex((f) => f.some((x) => normal(x ?? '') === 'CHEQID') && f.some((x) => normal(x ?? '') === 'EMITIDO POR'))
   const iBbva = filas.findIndex((f) => f.some((x) => normal(x ?? '') === 'FECHA VALOR') && f.some((x) => normal(x ?? '') === 'CREDITO'))
   const vistos = new Map<string, number>()
   const conClave = (m: Omit<MovimientoBanco, 'aseguradoraId' | 'clave'>, codigo = '') => {
@@ -92,6 +94,33 @@ export function leerExtracto(filas: string[][]): { banco: Banco; movimientos: Om
     return { ...m, clave: `${base}|${n}` }
   }
 
+  if (iEcheq >= 0) {
+    const n = filas[iEcheq].map((x) => normal(x ?? ''))
+    const col = (...nombres: string[]) => n.findIndex((x) => nombres.some((y) => x.startsWith(normal(y))))
+    const [cEmisor, cEmision, cPago, cMonto, cId, cNro, cEstado, cCuit] = [
+      col('Emitido por'), col('Fecha de emisi'), col('Fecha de Pago'), col('Monto'), col('CheqID'), col('N de cheque', 'Nro de cheque'), col('Estado'), col('Tipo de Documento del Emisor', 'CUIT'),
+    ]
+    const movimientos = filas
+      .slice(iEcheq + 1)
+      .filter((f) => (f[cId] ?? '').trim() && importe(f[cMonto]) > 0 && fechaIso(f[cPago] ?? '') && !/RECHAZ|ANUL|REPUDI/i.test(f[cEstado] ?? ''))
+      .map((f) => {
+        const cuit = soloDigitos(f[cCuit])
+        const nro = (f[cNro] ?? '').trim()
+        return {
+          banco: 'eCheq' as const,
+          // Cuenta como cobro el día en que se cobra el cheque, no cuando se recibe
+          fecha: fechaIso(f[cPago]),
+          importe: importe(f[cMonto]),
+          texto: (f[cEmisor] ?? '').trim(),
+          cuit: cuit.length === 11 ? cuit : '',
+          referencia: `eCheq ${nro} ${(f[cId] ?? '').trim()}`.trim(),
+          concepto: `eCheq ${nro}${fechaIso(f[cEmision] ?? '') ? ` emitido el ${(f[cEmision] ?? '').trim()}` : ''}`,
+          // El CheqID es único: el mismo cheque no se repite aunque se suba el archivo muchas veces
+          clave: `eCheq|${(f[cId] ?? '').trim()}`,
+        }
+      })
+    return { banco: 'eCheq', movimientos }
+  }
   if (iGalicia >= 0) {
     const col = columnas(filas[iGalicia])
     const [cFecha, cDesc, cCred, cComp, cTerm, cL1, cL2, cL3] = [
@@ -140,7 +169,7 @@ export function leerExtracto(filas: string[][]): { banco: Banco; movimientos: Om
       })
     return { banco: 'BBVA', movimientos }
   }
-  throw new Error('No reconozco el extracto: tiene que ser el Excel de movimientos del BBVA o del Galicia, como lo baja el banco.')
+  throw new Error('No reconozco el archivo: tiene que ser el Excel de movimientos del BBVA o del Galicia, o el de eCheqs aceptados, como lo baja el banco.')
 }
 
 /** La compañía de un movimiento: por CUIT, por cómo figura en el banco (aprendido) o por la razón social. */

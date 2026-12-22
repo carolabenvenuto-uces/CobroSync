@@ -12,8 +12,8 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
 ## [0.39.2] - 2026-12-22
-- eCheqs: la fecha del pago es la de recepción del cheque (la que trae el archivo, la de emisión) y la fecha de pago del cheque queda como "se acredita el". La fecha de inicio se aplica a la recepción: los cheques recibidos antes (ya conciliados) no aparecen. Al volver a subir el archivo, los eCheqs ya cargados se corrigen solos.
-- Las facturas pagadas con eCheq quedan cobradas el día que se recibió el cheque, y en el legajo dice cuándo entra la plata. En Ingresos, tarjeta nueva "eCheqs a acreditar"; "Ingresado" cuenta los eCheqs recién cuando se acreditan.
+- eCheqs: la fecha del pago es la de recepción del cheque (la que trae el archivo, la de emisión) y aparte se muestra su fecha de pago (desde ese día se puede depositar, hasta 30 días después). La fecha de inicio se aplica a la recepción: los cheques recibidos antes (ya conciliados) no aparecen. Al volver a subir el archivo, los eCheqs ya cargados se corrigen solos.
+- Las facturas pagadas con eCheq quedan cobradas el día que se recibió el cheque, y en el legajo figura la fecha de pago del cheque. En Ingresos, tarjeta nueva "eCheqs con pago a futuro". El depósito de un eCheq ya cargado, cuando aparece en el extracto (hasta 40 días después de su fecha de pago), no se vuelve a cargar.
 
 ## [0.39.1] - 2026-12-22
 - Ingresos: una diferencia de hasta $100 entre las retenciones y la diferencia del pago se acepta (redondeos de la compañía); se muestra cuánto es.

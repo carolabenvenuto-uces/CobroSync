@@ -55,7 +55,7 @@ var HOJAS = {
       'pasos',
       // Compañías que van por mail o por plataforma según la orden (La Caja: mail o CLAIMS): la elegida en Revisar
       'viaElegida',
-      // Cobrada con un eCheq: el día que la plata entra al banco (la fecha de pago del cheque)
+      // Cobrada con un eCheq: la fecha de pago del cheque (desde ese día se puede depositar)
       'fechaAcreditacion',
     ],
   },

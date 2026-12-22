@@ -27,6 +27,7 @@ import type { Comprobante } from '../domain/tipos'
 import { enOrden } from '../lib/enOrden'
 import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
 import { xlsAFilas } from '../lib/xls'
+import { diffDias } from '../lib/fechas'
 import { descargarExcel } from '../lib/exportar'
 import { xlsxAFilas } from '../lib/xlsx'
 import { cambiarIngresoEnGoogle, fijarInicioIngresosEnGoogle, guardarIngresosEnGoogle, obtenerIngresosConInicioDeGoogle } from '../services/google'
@@ -106,7 +107,13 @@ export default function Ingresos() {
       const lista = movimientos.filter((m) => !desde || m.fecha >= desde).map((m) => {
         const aseguradoraId = reconocer(m, aseguradoras)
         // La acreditación en el banco de un eCheq ya cargado: no se carga otra vez
-        const esEcheq = m.banco !== 'eCheq' && (ingresos ?? []).some((i) => i.banco === 'eCheq' && !i.descartado && (i.fechaAcreditacion || i.fecha) === m.fecha && Math.abs(i.importe - m.importe) < 0.01)
+        // (el eCheq se deposita desde su fecha de pago y se acredita después de la compensación: unos días de margen)
+        const esEcheq =
+          m.banco !== 'eCheq' &&
+          (ingresos ?? []).some((i) => {
+            const desdePago = i.fechaAcreditacion || i.fecha
+            return i.banco === 'eCheq' && !i.descartado && Math.abs(i.importe - m.importe) < 0.01 && m.fecha >= desdePago && diffDias(desdePago, m.fecha) <= 40
+          })
         const grupo: Grupo = esEcheq ? 'echeq' : aseguradoraId ? 'compania' : pareceCompania(m.texto, m.concepto) ? 'parece' : 'otro'
         return { ...m, aseguradoraId, grupo, elegido: grupo === 'compania' || grupo === 'parece' }
       })
@@ -193,8 +200,8 @@ export default function Ingresos() {
   const mes = hoy.slice(0, 7)
   const tarjetas = [
     { titulo: `Ingresado en ${['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][Number(mes.slice(5)) - 1]}`, valor: formatoPesos(visibles.filter((x) => x.i.aseguradoraId && (x.i.fechaAcreditacion || x.i.fecha).startsWith(mes) && (x.i.fechaAcreditacion || x.i.fecha) <= hoy).reduce((t, x) => t + x.i.importe, 0)) },
-    // Los eCheqs recibidos cuya plata todavía no entró al banco
-    { titulo: 'eCheqs a acreditar', valor: formatoPesos(visibles.filter((x) => x.i.aseguradoraId && x.i.fechaAcreditacion && x.i.fechaAcreditacion > hoy).reduce((t, x) => t + x.i.importe, 0)) },
+    // Los eCheqs recibidos que todavía no llegaron a su fecha de pago (antes no se pueden depositar)
+    { titulo: 'eCheqs con pago a futuro', valor: formatoPesos(visibles.filter((x) => x.i.aseguradoraId && x.i.fechaAcreditacion && x.i.fechaAcreditacion > hoy).reduce((t, x) => t + x.i.importe, 0)) },
     { titulo: 'Sin identificar', valor: String(visibles.filter((x) => x.estado === 'sin_identificar').length) },
     { titulo: 'Sin facturas', valor: String(visibles.filter((x) => x.estado === 'sin_facturas').length) },
     { titulo: 'Falta retenciones', valor: formatoPesos(visibles.filter((x) => x.estado === 'falta_retenciones' || x.estado === 'diferencia').reduce((t, x) => t + x.i.importe, 0)) },
@@ -209,7 +216,7 @@ export default function Ingresos() {
       celda: (x) => (
         <div className="whitespace-nowrap">
           {formatoFecha(x.i.fecha)}
-          {x.i.fechaAcreditacion && x.i.fechaAcreditacion !== x.i.fecha && <div className="text-[11px] text-slate-500">se acredita el {formatoFecha(x.i.fechaAcreditacion)}</div>}
+          {x.i.fechaAcreditacion && x.i.fechaAcreditacion !== x.i.fecha && <div className="text-[11px] text-slate-500">fecha de pago {formatoFecha(x.i.fechaAcreditacion)}</div>}
         </div>
       ),
     },
@@ -367,7 +374,7 @@ function VistaPrevia({
   const grupos = [
     { clave: 'compania', titulo: 'De compañías (reconocidas)' },
     { clave: 'parece', titulo: 'Parecen de compañías, sin identificar' },
-    { clave: 'echeq', titulo: 'Acreditación de eCheqs ya cargados (no se vuelven a cargar)' },
+    { clave: 'echeq', titulo: 'Depósito de eCheqs ya cargados (no se vuelven a cargar)' },
     { clave: 'otro', titulo: 'Otros créditos (clientes, tarjetas, cuentas propias…)' },
   ] as const
   const cambiarMov = (clave: string, c: Partial<Previa['movimientos'][number]>) =>
@@ -548,7 +555,7 @@ function FichaIngreso({
       registrarEvento(
         c.id,
         'mensaje',
-        `Cobro registrado el ${formatoFecha(i.fecha)}: ${i.banco === 'eCheq' ? 'eCheq' : `pago del ${i.banco}`} por ${formatoPesos(i.importe)}, con las retenciones recibidas${acredita ? `. La plata entra al banco el ${formatoFecha(acredita)}` : ''}`,
+        `Cobro registrado el ${formatoFecha(i.fecha)}: ${i.banco === 'eCheq' ? 'eCheq' : `pago del ${i.banco}`} por ${formatoPesos(i.importe)}, con las retenciones recibidas${acredita ? `. Fecha de pago del cheque: ${formatoFecha(acredita)}` : ''}`,
       )
     }
   }
@@ -743,7 +750,7 @@ function FichaIngreso({
             )}
             {i.fechaAcreditacion && i.fechaAcreditacion !== i.fecha && (
               <p className="mt-2 rounded-lg bg-fondo px-3 py-2 text-xs text-slate-600">
-                La plata entra al banco el <strong>{formatoFecha(i.fechaAcreditacion)}</strong> (fecha de pago del cheque).
+                Fecha de pago del cheque: <strong>{formatoFecha(i.fechaAcreditacion)}</strong>. Desde ese día se puede depositar, hasta 30 días después; se acredita cuando el banco lo compensa.
               </p>
             )}
             {x.estado === 'para_cobrar' && (

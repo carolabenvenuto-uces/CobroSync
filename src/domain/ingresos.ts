@@ -23,7 +23,7 @@ export interface MovimientoBanco {
   concepto: string
   /** compañía reconocida ('' = sin identificar) */
   aseguradoraId: string
-  /** eCheq: el día que la plata entra al banco (fecha de pago del cheque); la fecha es cuando se recibió */
+  /** eCheq: la fecha de pago del cheque (desde ese día se puede depositar); la fecha es cuando se recibió */
   fechaAcreditacion?: string
 }
 
@@ -113,7 +113,7 @@ export function leerExtracto(filas: string[][]): { banco: Banco; movimientos: Om
         return {
           banco: 'eCheq' as const,
           // La factura queda cobrada el día que se recibe el cheque (el archivo trae la fecha de emisión);
-          // la plata entra al banco en la fecha de pago del cheque
+          // se puede depositar desde su fecha de pago (y hasta 30 días después)
           fecha: fechaIso(f[cEmision] ?? '') || fechaIso(f[cPago]),
           fechaAcreditacion: fechaIso(f[cPago]),
           importe: importe(f[cMonto]),

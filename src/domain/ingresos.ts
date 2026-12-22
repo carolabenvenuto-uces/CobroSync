@@ -102,7 +102,7 @@ export function leerExtracto(filas: string[][]): { banco: Banco; movimientos: Om
     const n = filas[iEcheq].map((x) => normal(x ?? ''))
     const col = (...nombres: string[]) => n.findIndex((x) => nombres.some((y) => x.startsWith(normal(y))))
     const [cEmisor, cEmision, cPago, cMonto, cId, cNro, cEstado, cCuit] = [
-      col('Emitido por'), col('Fecha de emisi'), col('Fecha de Pago'), col('Monto'), col('CheqID'), col('N de cheque', 'Nro de cheque'), col('Estado'), col('Tipo de Documento del Emisor', 'CUIT'),
+      col('Emitido por'), col('Fecha de emisi'), col('Fecha de Pago'), col('Monto'), col('CheqID'), n.findIndex((x) => x.endsWith('DE CHEQUE')), col('Estado'), col('Tipo de Documento del Emisor', 'CUIT'),
     ]
     const movimientos = filas
       .slice(iEcheq + 1)

@@ -2148,8 +2148,35 @@ function inicioIngresos_() {
 /** Los ingresos y desde qué fecha se usan. */
 function obtenerIngresosConInicio() {
   exigirCobranzas_();
+  limpiarEcheqsViejos_();
   var desde = inicioIngresos_();
   return { desde: desde, ingresos: leerIngresos_().filter(function (i) { return !desde || String(i.fecha) >= desde; }) };
+}
+
+/**
+ * Los eCheqs que se cargaron con la versión anterior (con la fecha de pago como fecha y sin la de recepción):
+ * si todavía no se usaron (sin facturas, retenciones ni nota), se borran. Al volver a subir el Excel de
+ * aceptados se cargan bien, solo los recibidos desde la fecha de inicio.
+ */
+function limpiarEcheqsViejos_() {
+  var hoja = hojaIngresos_();
+  if (hoja.getLastRow() < 2) return 0;
+  var cols = HOJAS.ingresos.columnas;
+  var c = function (k) { return cols.indexOf(k); };
+  var datos = hoja.getRange(2, 1, hoja.getLastRow() - 1, cols.length).getValues();
+  var borrar = [];
+  datos.forEach(function (f, i) {
+    if (String(f[c('banco')]) !== 'eCheq' || String(f[c('fechaAcreditacion')] || '')) return;
+    var facturas = String(f[c('facturas')] || '');
+    if ((facturas && facturas !== '[]') || String(f[c('retenciones')]) !== '' || String(f[c('notas')] || '') || String(f[c('descartado')] || '')) return;
+    borrar.push(i + 2);
+  });
+  if (!borrar.length) return 0;
+  return conBloqueoIngresos_(function () {
+    // De abajo hacia arriba, para que no se corran las filas
+    for (var j = borrar.length - 1; j >= 0; j--) hoja.deleteRow(borrar[j]);
+    return borrar.length;
+  });
 }
 
 /** Fija desde qué fecha se usan los ingresos (Cobranzas). */

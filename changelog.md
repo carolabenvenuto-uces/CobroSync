@@ -12,6 +12,7 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
 ## [0.40.2] - 2026-12-22
+- Ingresos: en cada pago se pueden marcar también las facturas que ya se pusieron cobradas a mano en el último mes y no tienen pago asociado (filtro "Ya cobradas"), para cruzar los pagos de antes de usar los ingresos.
 - Ingresos: el botón "Unir" muestra "Uniendo…" mientras trabaja y no se puede volver a tocar. Al terminar se abre el pago ya unido (con sus facturas y retenciones) y avisa que quedó unido.
 
 ## [0.40.1] - 2026-12-22

@@ -241,6 +241,7 @@ export default function Ingresos() {
       setIngresos(r.ingresos)
       for (const id of r.unido.facturas) actualizarComprobante(id, { ingresoId: r.unido.id, fechaPago: r.unido.fecha })
       setAbierto(r.unido.id)
+      setAviso(`Listo: el pago de ${nombre(r.unido.aseguradoraId)} por ${formatoPesos(r.unido.importe)} quedó unido a su pago esperado.`)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -432,6 +433,8 @@ export default function Ingresos() {
 
       {previa && <VistaPrevia previa={previa} nombre={nombre} aseguradoras={aseguradoras} onCambiar={setPrevia} guardando={guardando} onGuardar={() => void guardarPrevia()} onCerrar={() => !guardando && setPrevia(null)} />}
       {abiertoCon && <FichaIngreso
+          // Con otra clave por pago: al pasar de un pago a otro (por ejemplo, al unir) se arma de cero
+          key={abiertoCon.i.id}
           x={abiertoCon}
           esperados={conCuenta.filter((y) => y.i.banco === 'Esperado' && !y.i.descartado && y.i.aseguradoraId === abiertoCon.i.aseguradoraId && y.i.id !== abiertoCon.i.id)}
           onUnir={(esperadoId) => void unir(abiertoCon.i.id, esperadoId)}

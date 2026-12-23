@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useApp } from '../context/AppContext'
 import { MOTIVOS_NO_REFACTURA, textoRefacturacion } from '../domain/refacturacion'
 import type { Comprobante, Refacturacion } from '../domain/tipos'
-import { formatoPesos } from '../lib/formato'
+import { formatoPesos, leerImporte } from '../lib/formato'
 
 /**
  * Después de una nota de crédito: la sucursal (o Cobranzas) dice si lo anulado se vuelve a facturar.
@@ -13,7 +13,7 @@ export function ResponderRefacturacion({ factura }: { factura: Comprobante }) {
   const [eleccion, setEleccion] = useState<'si' | 'no' | null>(null)
   const [importeTexto, setImporteTexto] = useState('')
   const [motivo, setMotivo] = useState('')
-  const importe = Number(importeTexto.replace(/\./g, '').replace(',', '.')) || 0
+  const importe = leerImporte(importeTexto) || 0
   const guardar = () => {
     if (!eleccion || (eleccion === 'no' && !motivo)) return
     const refacturacion: Refacturacion = { decision: eleccion, importe: eleccion === 'si' && importe > 0 ? importe : null, motivo: eleccion === 'no' ? motivo : undefined, fecha: hoy, autor: '' }

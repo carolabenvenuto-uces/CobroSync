@@ -727,6 +727,16 @@ function FichaIngreso({
     if (ahora === antes && total === (i.retenciones ?? null)) return
     onCambiar({ retencionesDetalle: Object.keys(detalle).length ? detalle : null, retenciones: total })
   }
+  // Arrepentimiento: las facturas que pasó a cobradas este pago (con su fecha) vuelven a como estaban
+  const [deshaciendo, setDeshaciendo] = useState(false)
+  const cobradasAca = x.facturas.filter((c) => c.estado === 'cobrada' && c.fechaCobro === i.fecha)
+  function deshacerConciliacion() {
+    for (const c of cobradasAca) {
+      actualizarComprobante(c.id, { estado: c.fechaPresentacion ? 'presentada' : 'en_gestion', fechaCobro: null, importeCobrado: null, fechaAcreditacion: null })
+      registrarEvento(c.id, 'mensaje', `Se deshizo la conciliación del pago del ${formatoFecha(i.fecha)} (${i.banco} por ${formatoPesos(i.importe)}): la factura ya no figura cobrada`)
+    }
+    setDeshaciendo(false)
+  }
   function cobrar() {
     for (const c of x.facturas) {
       if (c.estado === 'cobrada') continue
@@ -1011,6 +1021,27 @@ function FichaIngreso({
               </button>
             )}
             {x.estado === 'cobrado' && <p className="text-xs font-semibold text-teal-800">Las facturas ya están cobradas.</p>}
+            {x.estado === 'cobrado' &&
+              cobradasAca.length > 0 &&
+              (deshaciendo ? (
+                <div className="space-y-2 rounded-lg border border-orange-200 bg-orange-50 p-2.5 text-xs text-orange-900">
+                  <p>
+                    {cobradasAca.length === 1 ? 'La factura vuelve' : `Las ${cobradasAca.length} facturas vuelven`} a figurar sin cobrar y el pago queda listo para revisarlo y volver a conciliarlo.
+                  </p>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={deshacerConciliacion} className="rounded-lg bg-orange-600 px-3 py-1.5 font-semibold text-white hover:bg-orange-700">
+                      Deshacer
+                    </button>
+                    <button type="button" onClick={() => setDeshaciendo(false)} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700">
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button type="button" onClick={() => setDeshaciendo(true)} className="text-xs font-semibold text-orange-700 hover:underline">
+                  Deshacer la conciliación
+                </button>
+              ))}
             <label className="block pt-2 text-xs font-semibold text-slate-600">
               Nota
               <input

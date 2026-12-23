@@ -11,6 +11,11 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.42.1] - 2026-12-23
+- Los importes que se escriben a mano (retenciones de un pago, cobro parcial, notas de crédito, monto de la orden) llevan los decimales con punto: 1256558.65. Si se pega uno con coma (1.256.558,65) también se entiende.
+- Ingresos: un pago conciliado muestra solo las facturas que entraron en él, sin filtros ni buscador. Un pago con facturas ya marcadas (por ejemplo, un pago esperado) se abre mostrando las marcadas; se pueden cambiar.
+- Ingresos: "Deshacer la conciliación" en un pago conciliado: las facturas que pasó a cobradas vuelven a figurar sin cobrar (queda anotado en cada una) y el pago se puede corregir y volver a conciliar.
+
 ## [0.42.0] - 2026-12-22
 - Notas de crédito, caso completo en Revisar: junto a la NC se ven los PDF de la factura que motivó la NC y de la factura nueva (con sus órdenes). Se elige la factura que motivó la NC (CobroSync propone por importe), la factura nueva si se refacturó (primero las del mismo siniestro) y qué se hace: cruzar con la nueva (la nueva queda anulada y se anota la diferencia por anulación / refacturación), presentar la NC y la nueva, presentar la NC, o no se presenta. La factura nueva puede usar la orden firmada de la original. "Aprobar el caso" aplica todo junto.
 - En el legajo de la NC se ve cómo se resolvió el caso.

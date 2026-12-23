@@ -9,7 +9,7 @@ import { esperaALaSucursal } from '../domain/sucursales'
 import type { Comprobante, Documento } from '../domain/tipos'
 import { textoRefacturacion, tieneNotaDeCredito } from '../domain/refacturacion'
 import { ResponderRefacturacion } from '../components/ResponderRefacturacion'
-import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
+import { formatoComprobante, formatoFecha, formatoPesos, leerImporte } from '../lib/formato'
 import { diffDias } from '../lib/fechas'
 
 const POR_PAGINA = 50
@@ -498,7 +498,7 @@ function MontoOrden({ g, pendiente }: { g: Grupo; pendiente: number | null }) {
   const [valor, setValor] = useState('')
   const primera = g.facturas[0]
   const guardar = () => {
-    const n = Number(valor.replace(/\./g, '').replace(',', '.').replace(/[^\d.-]/g, ''))
+    const n = leerImporte(valor.replace(/[^\d.,-]/g, ''))
     if (!Number.isFinite(n) || n <= 0) return
     actualizarComprobante(primera.id, { montoOrden: Math.round(n * 100) / 100 })
     registrarEvento(primera.id, 'mensaje', `Cargó el monto aprobado de la orden: ${formatoPesos(n)}`)
@@ -517,7 +517,7 @@ function MontoOrden({ g, pendiente }: { g: Grupo; pendiente: number | null }) {
               value={valor}
               onChange={(e) => setValor(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && guardar()}
-              placeholder="$ 0,00"
+              placeholder="0.00"
               className="w-36 rounded-md border border-slate-300 px-2 py-1 text-sm"
             />
             <button type="button" onClick={guardar} className="rounded-md bg-marca px-2.5 py-1 text-xs font-semibold text-white">
@@ -534,7 +534,7 @@ function MontoOrden({ g, pendiente }: { g: Grupo; pendiente: number | null }) {
               <button
                 type="button"
                 onClick={() => {
-                  setValor(g.montoOrden != null ? String(g.montoOrden).replace('.', ',') : '')
+                  setValor(g.montoOrden != null ? String(g.montoOrden) : '')
                   setEditando(true)
                 }}
                 className="ml-2 text-xs font-semibold text-marca hover:underline"

@@ -27,7 +27,7 @@ import {
 import type { Comprobante } from '../domain/tipos'
 import { cuandoTermine, enOrden } from '../lib/enOrden'
 import { useMensajeTemporal } from '../lib/useMensajeTemporal'
-import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
+import { formatoComprobante, formatoFecha, formatoPesos, leerImporte } from '../lib/formato'
 import { xlsAFilas } from '../lib/xls'
 import { diffDias, sumarDias } from '../lib/fechas'
 import { copiarTexto } from '../lib/copiar'
@@ -653,12 +653,16 @@ function FichaIngreso({
   const [noEncontradas, setNoEncontradas] = useState<string[]>([])
   const [buscar, setBuscar] = useState('')
   // Como en la planilla: filtrar por al día / vencida, marcar las que entraron y tener sus referencias
-  const [ver, setVer] = useState<'todas' | 'vencidas' | 'al_dia' | 'sin_presentar' | 'cobradas' | 'marcadas'>('todas')
+  // Con facturas ya marcadas (por ejemplo, un pago esperado) se empieza por las marcadas
+  const [ver, setVer] = useState<'todas' | 'vencidas' | 'al_dia' | 'sin_presentar' | 'cobradas' | 'marcadas'>(i.facturas.length ? 'marcadas' : 'todas')
+  // Un pago conciliado solo muestra las facturas que entraron en él
+  const soloLectura = x.estado === 'cobrado'
   const [copiadas, setCopiadas] = useState(false)
   // Si el navegador no deja copiar: se muestran para copiarlas a mano (Ctrl+C)
   const [verReferencias, setVerReferencias] = useState<string | null>(null)
   // Cada retención con su certificado; si había solo un total (de antes), queda en "Otras"
-  const aTexto = (n: number | undefined | null) => (typeof n === 'number' && Number.isFinite(n) ? n.toLocaleString('es-AR', { maximumFractionDigits: 2 }) : '')
+  // Los importes se escriben con punto para los decimales (1256558.65), sin separador de miles
+  const aTexto = (n: number | undefined | null) => (typeof n === 'number' && Number.isFinite(n) ? String(Math.round(n * 100) / 100) : '')
   const [retTextos, setRetTextos] = useState<Record<TipoRetencion, string>>(() => {
     const d = i.retencionesDetalle ?? (typeof i.retenciones === 'number' ? { otras: i.retenciones } : {})
     return Object.fromEntries(TIPOS_RETENCION.map(([k]) => [k, aTexto(d[k])])) as Record<TipoRetencion, string>
@@ -708,7 +712,7 @@ function FichaIngreso({
     setVer('marcadas')
     setBuscar('')
   }
-  const leerNumero = (t: string) => (t.trim() ? Number(t.trim().replace(/\./g, '').replace(',', '.')) : null)
+  const leerNumero = (t: string) => (t.trim() ? leerImporte(t) : null)
   const detalleActual = (): Partial<Record<TipoRetencion, number>> =>
     Object.fromEntries(
       TIPOS_RETENCION.map(([k]) => [k, leerNumero(retTextos[k])]).filter((e): e is [TipoRetencion, number] => typeof e[1] === 'number' && Number.isFinite(e[1])),
@@ -722,6 +726,16 @@ function FichaIngreso({
     const ahora = JSON.stringify(Object.keys(detalle).length ? detalle : null)
     if (ahora === antes && total === (i.retenciones ?? null)) return
     onCambiar({ retencionesDetalle: Object.keys(detalle).length ? detalle : null, retenciones: total })
+  }
+  // Arrepentimiento: las facturas que pasó a cobradas este pago (con su fecha) vuelven a como estaban
+  const [deshaciendo, setDeshaciendo] = useState(false)
+  const cobradasAca = x.facturas.filter((c) => c.estado === 'cobrada' && c.fechaCobro === i.fecha)
+  function deshacerConciliacion() {
+    for (const c of cobradasAca) {
+      actualizarComprobante(c.id, { estado: c.fechaPresentacion ? 'presentada' : 'en_gestion', fechaCobro: null, importeCobrado: null, fechaAcreditacion: null })
+      registrarEvento(c.id, 'mensaje', `Se deshizo la conciliación del pago del ${formatoFecha(i.fecha)} (${i.banco} por ${formatoPesos(i.importe)}): la factura ya no figura cobrada`)
+    }
+    setDeshaciendo(false)
   }
   function cobrar() {
     for (const c of x.facturas) {
@@ -820,7 +834,8 @@ function FichaIngreso({
             {i.aseguradoraId && (
               <>
                 <div className="text-xs font-semibold text-slate-600">
-                  Facturas que paga
+                  {soloLectura ? `Facturas que entraron en el pago (${i.facturas.length})` : 'Facturas que paga'}
+                  {!soloLectura && (
                   <div className="mt-1 flex gap-2">
                     <input
                       value={numeros}
@@ -833,8 +848,11 @@ function FichaIngreso({
                       Marcar
                     </button>
                   </div>
+                  )}
                   {noEncontradas.length > 0 && <p className="mt-1 font-normal text-orange-800">No están entre las facturas sin cobrar de esta compañía: {noEncontradas.join(', ')}.</p>}
                 </div>
+                {!soloLectura && (
+                <>
                 <div className="flex flex-wrap gap-1.5">
                   {(
                     [
@@ -875,12 +893,15 @@ function FichaIngreso({
                     </button>
                   </div>
                 )}
+                </>
+                )}
                 <ul className="max-h-[55vh] divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 text-sm">
-                  {vistas.map((c) => (
+                  {(soloLectura ? marcadas : vistas).map((c) => (
                     <li key={c.id}>
-                      <label className="flex cursor-pointer items-center gap-2 px-3 py-1.5 hover:bg-fondo">
+                      <label className={`flex items-center gap-2 px-3 py-1.5 ${soloLectura ? '' : 'cursor-pointer hover:bg-fondo'}`}>
                         <input
                           type="checkbox"
+                          disabled={soloLectura}
                           checked={elegidas.has(c.id)}
                           onChange={(e) => ponerFacturas(e.target.checked ? [...i.facturas, c.id] : i.facturas.filter((y) => y !== c.id))}
                         />
@@ -895,7 +916,7 @@ function FichaIngreso({
                       </label>
                     </li>
                   ))}
-                  {!vistas.length && <li className="px-3 py-2 text-xs text-slate-500">{candidatas.length ? 'Ninguna con ese filtro.' : 'No hay facturas sin cobrar de esta compañía.'}</li>}
+                  {!soloLectura && !vistas.length && <li className="px-3 py-2 text-xs text-slate-500">{candidatas.length ? 'Ninguna con ese filtro.' : 'No hay facturas sin cobrar de esta compañía.'}</li>}
                 </ul>
                 {marcadas.length > 0 && (
                   <div className="flex flex-wrap items-center gap-2 rounded-lg bg-fondo px-3 py-2 text-xs">
@@ -1000,6 +1021,27 @@ function FichaIngreso({
               </button>
             )}
             {x.estado === 'cobrado' && <p className="text-xs font-semibold text-teal-800">Las facturas ya están cobradas.</p>}
+            {x.estado === 'cobrado' &&
+              cobradasAca.length > 0 &&
+              (deshaciendo ? (
+                <div className="space-y-2 rounded-lg border border-orange-200 bg-orange-50 p-2.5 text-xs text-orange-900">
+                  <p>
+                    {cobradasAca.length === 1 ? 'La factura vuelve' : `Las ${cobradasAca.length} facturas vuelven`} a figurar sin cobrar y el pago queda listo para revisarlo y volver a conciliarlo.
+                  </p>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={deshacerConciliacion} className="rounded-lg bg-orange-600 px-3 py-1.5 font-semibold text-white hover:bg-orange-700">
+                      Deshacer
+                    </button>
+                    <button type="button" onClick={() => setDeshaciendo(false)} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700">
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button type="button" onClick={() => setDeshaciendo(true)} className="text-xs font-semibold text-orange-700 hover:underline">
+                  Deshacer la conciliación
+                </button>
+              ))}
             <label className="block pt-2 text-xs font-semibold text-slate-600">
               Nota
               <input

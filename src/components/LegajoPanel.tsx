@@ -54,7 +54,7 @@ import { formatosDeSiniestro, numeroParaNombre, patenteDelNombre, revisarNombre,
 import type { AreaEvento, Comprobante, Documento, Evento, Reclamo, RespuestaReclamo, TipoDocumento } from '../domain/tipos'
 import { diasHabiles, diffDias, sumarDias } from '../lib/fechas'
 import { esMipyme, laPresentaLaSucursal, plazoSucursal } from '../domain/plazos'
-import { formatoComprobante, formatoFecha, formatoPesos } from '../lib/formato'
+import { formatoComprobante, formatoFecha, formatoPesos, leerImporte } from '../lib/formato'
 import { BadgeEtapa, quienEtapa } from './ui/Badges'
 import { claseSelect } from './ui/Estados'
 
@@ -184,7 +184,7 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
   const [errorSubida, setErrorSubida] = useState<string | null>(null)
   const [formulario, setFormulario] = useState<'ninguno' | 'demora' | 'rechazo' | 'reclamo' | 'cobro'>('ninguno')
   const [fechaCobro, setFechaCobro] = useState(hoy)
-  const [importeCobroTexto, setImporteCobroTexto] = useState(() => saldoSinCobro(c).toFixed(2).replace('.', ','))
+  const [importeCobroTexto, setImporteCobroTexto] = useState(() => saldoSinCobro(c).toFixed(2))
   const [observando, setObservando] = useState<TipoDocumento | null>(null)
   // Sacar fotos con el celular para este documento (se suben como PDF)
   const [foto, setFoto] = useState<TipoDocumento | null>(null)
@@ -384,7 +384,7 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
 
   // ── Cobranzas: registrar el cobro ──
   function registrarCobro() {
-    const importe = Number(importeCobroTexto.replace(/\./g, '').replace(',', '.'))
+    const importe = leerImporte(importeCobroTexto)
     const saldo = saldoSinCobro(c)
     const distinto = Number.isFinite(importe) && importe > 0 && Math.abs(importe - saldo) > 0.5
     actualizarComprobante(c.id, { estado: 'cobrada', fechaCobro, importeCobrado: distinto ? importe : null })

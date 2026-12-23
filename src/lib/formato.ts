@@ -44,3 +44,17 @@ export const MESES = [
   'Noviembre',
   'Diciembre',
 ]
+
+/**
+ * Un importe escrito a mano. Los decimales van con punto (1256558.65). Si también tiene coma, el último
+ * signo es el decimal y el otro separa miles (1.256.558,65 o 1,256,558.65); varios puntos solos son miles.
+ */
+export function leerImporte(texto: string): number {
+  let t = texto.replace(/[$\s]/g, '')
+  const punto = t.lastIndexOf('.')
+  const coma = t.lastIndexOf(',')
+  if (punto >= 0 && coma >= 0) t = punto > coma ? t.replace(/,/g, '') : t.replace(/\./g, '').replace(',', '.')
+  else if (coma >= 0) t = (t.match(/,/g) ?? []).length > 1 ? t.replace(/,/g, '') : t.replace(',', '.')
+  else if ((t.match(/\./g) ?? []).length > 1) t = t.replace(/\./g, '')
+  return Number(t)
+}

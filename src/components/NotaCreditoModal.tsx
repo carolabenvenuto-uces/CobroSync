@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { X } from 'lucide-react'
 import { useApp, useComprobantes } from '../context/AppContext'
 import { diffDias } from '../lib/fechas'
-import { formatoComprobante, formatoPesos } from '../lib/formato'
+import { formatoComprobante, formatoPesos, leerImporte } from '../lib/formato'
 import { claseSelect } from './ui/Estados'
 import { MOTIVOS_NO_REFACTURA, textoRefacturacion } from '../domain/refacturacion'
 import type { Comprobante, Documento, Refacturacion } from '../domain/tipos'
@@ -37,7 +37,7 @@ export function NotaCreditoModal({ onCerrar, nc }: { onCerrar: () => void; /** N
   const [motivo, setMotivo] = useState('')
   const [comentario, setComentario] = useState('')
   const [parcial, setParcial] = useState(false)
-  const [importeTexto, setImporteTexto] = useState(() => (nc ? Math.abs(nc.total).toLocaleString('es-AR', { minimumFractionDigits: 2 }) : ''))
+  const [importeTexto, setImporteTexto] = useState(() => (nc ? Math.abs(nc.total).toFixed(2) : ''))
   // ¿Lo anulado se vuelve a facturar? Sí (por cuánto, si se sabe) o no (por qué)
   const [refactura, setRefactura] = useState<'si' | 'no' | ''>('')
   const [importeNuevoTexto, setImporteNuevoTexto] = useState('')
@@ -56,10 +56,10 @@ export function NotaCreditoModal({ onCerrar, nc }: { onCerrar: () => void; /** N
    * La sucursal avisa que la factura se anula y por qué. La nota de crédito real llega con la
    * exportación de Quiter y se vincula sola con este aviso (ver services/erp.ts).
    */
-  const importeParcial = Number(importeTexto.replace(/\./g, '').replace(',', '.')) || 0
+  const importeParcial = leerImporte(importeTexto) || 0
   const facturaElegida = facturas.find((f) => f.id === facturaId)
   const parcialValido = !parcial || (importeParcial > 0 && (!facturaElegida || importeParcial < facturaElegida.total))
-  const importeNuevo = Number(importeNuevoTexto.replace(/\./g, '').replace(',', '.')) || 0
+  const importeNuevo = leerImporte(importeNuevoTexto) || 0
   const refacturaValida = refactura === 'si' || (refactura === 'no' && !!motivoNo)
 
   /** Sube el PDF de la NC: a la NC si está en CobroSync; si no, en espera hasta que entre con Quiter. */
@@ -177,7 +177,7 @@ export function NotaCreditoModal({ onCerrar, nc }: { onCerrar: () => void; /** N
                   inputMode="decimal"
                   value={importeTexto}
                   onChange={(e) => setImporteTexto(e.target.value)}
-                  placeholder="Ej.: 150.000,00"
+                  placeholder="Ej.: 150000.00"
                   className={`${claseSelect} mt-1 w-full`}
                 />
                 <span className="mt-1 block font-normal text-slate-500">La factura sigue vigente por el saldo y se le sigue pidiendo la documentación.</span>
@@ -215,7 +215,7 @@ export function NotaCreditoModal({ onCerrar, nc }: { onCerrar: () => void; /** N
             {refactura === 'si' && (
               <label className="block text-xs font-semibold text-slate-500">
                 Por cuánto (si ya lo saben)
-                <input inputMode="decimal" value={importeNuevoTexto} onChange={(e) => setImporteNuevoTexto(e.target.value)} placeholder="Ej.: 1.200.000,00" className={`${claseSelect} mt-1 w-full`} />
+                <input inputMode="decimal" value={importeNuevoTexto} onChange={(e) => setImporteNuevoTexto(e.target.value)} placeholder="Ej.: 1200000.00" className={`${claseSelect} mt-1 w-full`} />
                 <span className="mt-1 block font-normal text-slate-500">Queda pendiente la factura nueva hasta que llegue con Quiter.</span>
               </label>
             )}

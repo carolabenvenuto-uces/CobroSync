@@ -658,6 +658,8 @@ function FichaIngreso({
   // Un pago conciliado solo muestra las facturas que entraron en él
   const soloLectura = x.estado === 'cobrado'
   const [copiadas, setCopiadas] = useState(false)
+  // La fila donde se está parado en la lista (se mueve con las flechas)
+  const [filaActual, setFilaActual] = useState(-1)
   // Si el navegador no deja copiar: se muestran para copiarlas a mano (Ctrl+C)
   const [verReferencias, setVerReferencias] = useState<string | null>(null)
   // Cada retención con su certificado; si había solo un total (de antes), queda en "Otras"
@@ -873,14 +875,17 @@ function FichaIngreso({
                     <button
                       key={v}
                       type="button"
-                      onClick={() => setVer(v)}
+                      onClick={() => {
+                        setVer(v)
+                        setFilaActual(-1)
+                      }}
                       className={`rounded-full px-2.5 py-1 text-xs font-semibold ${ver === v ? 'bg-marca text-white' : 'bg-fondo text-slate-700 hover:bg-slate-200'}`}
                     >
                       {t} ({cuantas(v)})
                     </button>
                   ))}
                 </div>
-                <input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar por número, ref., siniestro o patente" className={`${claseSelect} w-full`} />
+                <input value={buscar} onChange={(e) => { setBuscar(e.target.value); setFilaActual(-1) }} placeholder="Buscar por número, ref., siniestro o patente" className={`${claseSelect} w-full`} />
                 {vistas.length > 0 && (
                   <div className="flex flex-wrap gap-3 text-xs font-semibold">
                     <button
@@ -901,10 +906,31 @@ function FichaIngreso({
                 )}
                 </>
                 )}
-                <ul className="max-h-[55vh] divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 text-sm">
-                  {(soloLectura ? marcadas : vistas).map((c) => (
-                    <li key={c.id}>
-                      <label className={`flex items-center gap-2 px-3 py-1.5 ${soloLectura ? '' : 'cursor-pointer hover:bg-fondo'}`}>
+                <ul
+                  tabIndex={0}
+                  aria-label="Facturas del pago (con las flechas se sube y se baja; con la barra espaciadora se marca)"
+                  onKeyDown={(e) => {
+                    // Para ir de a una con el teclado (por ejemplo, al pasar las retenciones a papel)
+                    const lista = soloLectura ? marcadas : vistas
+                    if (!lista.length) return
+                    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                      e.preventDefault()
+                      const n = Math.min(lista.length - 1, Math.max(0, (filaActual < 0 ? -1 : filaActual) + (e.key === 'ArrowDown' ? 1 : -1)))
+                      setFilaActual(n)
+                      document.getElementById(`fila-pago-${lista[n].id}`)?.scrollIntoView({ block: 'nearest' })
+                    } else if ((e.key === ' ' || e.key === 'Enter') && !soloLectura && filaActual >= 0 && lista[filaActual] && (e.target as HTMLElement).tagName === 'UL') {
+                      e.preventDefault()
+                      const c = lista[filaActual]
+                      ponerFacturas(elegidas.has(c.id) ? i.facturas.filter((y) => y !== c.id) : [...i.facturas, c.id])
+                    }
+                  }}
+                  className="max-h-[55vh] divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-marca/30"
+                >
+                  {(soloLectura ? marcadas : vistas).map((c, n) => (
+                    <li key={c.id} id={`fila-pago-${c.id}`} onMouseDown={() => setFilaActual(n)}>
+                      <label
+                        className={`flex items-center gap-2 border-l-4 px-3 py-1.5 ${n === filaActual ? 'border-marca bg-marca/10' : 'border-transparent'} ${soloLectura ? '' : 'cursor-pointer hover:bg-fondo'}`}
+                      >
                         <input
                           type="checkbox"
                           disabled={soloLectura}

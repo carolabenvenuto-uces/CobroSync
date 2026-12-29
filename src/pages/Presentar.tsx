@@ -894,6 +894,15 @@ function EnviarPorMail({
   const sinPdf = (c: Comprobante) => !c.documentos.some((d) => d.url || d.adjuntos?.some((x) => x.url))
   // El mail que se ve abierto (el primero, de entrada): para revisar exactamente lo que sale
   const [abierto, setAbierto] = useState<string | null>(lista[0]?.id ?? null)
+  // Mails editados a mano antes de enviar (por factura); los demás van con el texto predeterminado
+  const [editados, setEditados] = useState<Map<string, { asunto: string; texto: string }>>(new Map())
+  const editar = (id: string, m: { asunto: string; texto: string } | null) =>
+    setEditados((x) => {
+      const n = new Map(x)
+      if (m) n.set(id, m)
+      else n.delete(id)
+      return n
+    })
   // Siniestro no habilitado: el nombre de la plataforma donde no figura (se recuerda por compañía)
   const claveNombre = `cobrosync.plataformaSiniestro.${(plataforma ?? a)?.id ?? ''}`
   const [nombrePlataforma, setNombrePlataforma] = useState(() => {
@@ -943,16 +952,21 @@ function EnviarPorMail({
           if (archivos.length) conImagenes[id] = await Promise.all(archivos.map(async (f, i) => ({ nombre: f.name && f.name !== 'image.png' ? f.name : `captura${archivos.length > 1 ? `-${i + 1}` : ''}.png`, tipo: f.type || 'image/png', base64: aBase64(new Uint8Array(await f.arrayBuffer())) })))
         }
       }
+      // Los mails que se editaron a mano antes de enviar
+      const editadosParaEnviar = Object.fromEntries([...editados].filter(([id]) => lista.some((c) => c.id === id)))
       const r = siniestro
         ? await avisarSiniestroEnGoogle(
             lista.map((c) => c.id),
             nombrePlataforma.trim(),
             conImagenes,
+            editadosParaEnviar,
           )
         : await presentarPorMailEnGoogle(
             lista.map((c) => c.id),
             fecha,
             dosPasos,
+            undefined,
+            editadosParaEnviar,
           )
       refrescarComprobantes(r.comprobantes)
       const todos = new Map<string, { ok: boolean; error?: string }>(r.resultados.map((x) => [x.id, x]))
@@ -974,7 +988,7 @@ function EnviarPorMail({
             if (bytes.length > porArchivo) bytes = await comprimirPdf(bytes, porArchivo).catch(() => bytes)
             achicados.push({ nombre: d.nombre || x.nombre, base64: aBase64(bytes) })
           }
-          const r2 = await presentarPorMailEnGoogle([p.id], fecha, dosPasos, { [p.id]: achicados })
+          const r2 = await presentarPorMailEnGoogle([p.id], fecha, dosPasos, { [p.id]: achicados }, Object.fromEntries([...editados].filter(([id]) => id === p.id)))
           refrescarComprobantes(r2.comprobantes)
           for (const x of r2.resultados) todos.set(x.id, x.ok ? { ...x, error: undefined } : x)
         } catch (e) {
@@ -1061,7 +1075,7 @@ function EnviarPorMail({
                 <button type="button" onClick={() => setAbierto(abierta ? null : c.id)} className="flex w-full items-start justify-between gap-3 text-left">
                   <div className="min-w-0">
                     <div className="font-semibold">
-                      {formatoComprobante(c)} <span className="text-xs font-normal text-marca">{abierta ? 'Ocultar el mail' : 'Ver el mail'}</span>
+                      {formatoComprobante(c)} <span className="text-xs font-normal text-marca">{abierta ? 'Ocultar el mail' : editados.has(c.id) ? 'Ver el mail (editado)' : 'Ver o editar el mail'}</span>
                     </div>
                     {!abierta && <div className="truncate text-xs text-slate-500">{mail.asunto}</div>}
                   </div>
@@ -1087,7 +1101,18 @@ function EnviarPorMail({
                     </div>
                     <div className="flex gap-2">
                       <dt className="w-16 shrink-0 font-semibold text-slate-500">Asunto</dt>
-                      <dd className="font-semibold">{mail.asunto}</dd>
+                      {editados.has(c.id) ? (
+                        <dd className="flex-1">
+                          <input
+                            value={editados.get(c.id)!.asunto}
+                            onChange={(e) => editar(c.id, { ...editados.get(c.id)!, asunto: e.target.value })}
+                            aria-label="Asunto del mail"
+                            className="w-full rounded border border-slate-300 bg-white px-2 py-1 font-semibold"
+                          />
+                        </dd>
+                      ) : (
+                        <dd className="font-semibold">{mail.asunto}</dd>
+                      )}
                     </div>
                     <div className="flex gap-2">
                       <dt className="w-16 shrink-0 font-semibold text-slate-500">Adjuntos</dt>
@@ -1138,8 +1163,34 @@ function EnviarPorMail({
                     )}
                     <div className="flex gap-2">
                       <dt className="w-16 shrink-0 font-semibold text-slate-500">Texto</dt>
-                      <dd className="whitespace-pre-wrap">{mail.texto}</dd>
+                      {editados.has(c.id) ? (
+                        <dd className="flex-1">
+                          <textarea
+                            value={editados.get(c.id)!.texto}
+                            onChange={(e) => editar(c.id, { ...editados.get(c.id)!, texto: e.target.value })}
+                            rows={Math.max(6, editados.get(c.id)!.texto.split('\n').length + 1)}
+                            aria-label="Texto del mail"
+                            className="w-full rounded border border-slate-300 bg-white px-2 py-1"
+                          />
+                        </dd>
+                      ) : (
+                        <dd className="whitespace-pre-wrap">{mail.texto}</dd>
+                      )}
                     </div>
+                    {!resultados && (
+                      <div className="flex gap-3 pl-[4.5rem]">
+                        {editados.has(c.id) ? (
+                          <button type="button" onClick={() => editar(c.id, null)} className="font-semibold text-slate-600 hover:underline">
+                            Volver al texto predeterminado
+                          </button>
+                        ) : (
+                          <button type="button" onClick={() => editar(c.id, { asunto: mail.asunto, texto: mail.texto })} className="font-semibold text-marca hover:underline">
+                            Editar el mail
+                          </button>
+                        )}
+                        {editados.has(c.id) && <span className="text-slate-500">Va como lo dejes acá (solo este mail).</span>}
+                      </div>
+                    )}
                   </dl>
                 )}
               </li>

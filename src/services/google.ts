@@ -337,8 +337,9 @@ export async function avisarSiniestroEnGoogle(
   ids: string[],
   plataforma: string,
   imagenes?: Record<string, { nombre: string; tipo: string; base64: string }[]>,
+  textos?: Record<string, { asunto: string; texto: string }>,
 ): Promise<{ resultados: { id: string; ok: boolean; error?: string; para?: string }[]; comprobantes: Comprobante[] }> {
-  const r = await llamar<{ resultados: { id: string; ok: boolean; error?: string; para?: string }[]; comprobantes: Comprobante[] }>('avisarSiniestroNoHabilitado', ids, plataforma, imagenes ?? null)
+  const r = await llamar<{ resultados: { id: string; ok: boolean; error?: string; para?: string }[]; comprobantes: Comprobante[] }>('avisarSiniestroNoHabilitado', ids, plataforma, imagenes ?? null, textos ?? null)
   return { ...r, comprobantes: (r.comprobantes ?? []).map(completarComprobante) }
 }
 
@@ -347,8 +348,9 @@ export async function presentarPorMailEnGoogle(
   fecha: string,
   dosPasos = false,
   achicados?: Record<string, { nombre: string; base64: string }[]>,
+  textos?: Record<string, { asunto: string; texto: string }>,
 ): Promise<{ resultados: { id: string; ok: boolean; error?: string; para?: string; pesado?: boolean }[]; comprobantes: Comprobante[] }> {
-  const r = await llamar<{ resultados: { id: string; ok: boolean; error?: string; para?: string; pesado?: boolean }[]; comprobantes: Comprobante[] }>('presentarPorMail', ids, fecha, dosPasos, achicados ?? null)
+  const r = await llamar<{ resultados: { id: string; ok: boolean; error?: string; para?: string; pesado?: boolean }[]; comprobantes: Comprobante[] }>('presentarPorMail', ids, fecha, dosPasos, achicados ?? null, textos ?? null)
   return { ...r, comprobantes: r.comprobantes.map(completarComprobante) }
 }
 

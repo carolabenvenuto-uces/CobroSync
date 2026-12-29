@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { leerExtracto, pareceCompania, unirHojasBbva } from '../src/domain/ingresos'
+import { cuentaIngreso, facturasParaIngreso, leerExtracto, pareceCompania, unirHojasBbva, type Ingreso } from '../src/domain/ingresos'
+import type { Comprobante } from '../src/domain/tipos'
 
 // Datos inventados con la forma de las dos hojas del Excel del BBVA
 const cab = ['Fecha', 'Fecha Valor', 'Concepto', 'Codigo', 'Número Documento', 'Oficina', 'Crédito', 'Débito', 'Detalle']
@@ -36,5 +37,21 @@ describe('eCheqs aceptados', () => {
     expect(r.banco).toBe('eCheq')
     expect(r.movimientos).toHaveLength(1)
     expect(r.movimientos[0]).toMatchObject({ fecha: '2026-03-01', fechaAcreditacion: '2026-03-15', importe: 1500.5, cuit: '30000000001', texto: 'COMPANIA DE PRUEBA SA', clave: 'eCheq|ABC123' })
+  })
+})
+
+describe('notas de crédito en un pago', () => {
+  // Datos inventados
+  const base = { sucursal: 'S', aseguradoraId: 'a', documentos: [], eventos: [], acreditado: null, ingresoId: null, ncReferencia: null, ncInformada: null }
+  const fc = { ...base, id: 'f1', tipo: 'FC', total: 1000, estado: 'presentada' } as unknown as Comprobante
+  const nc = { ...base, id: 'n1', tipo: 'NC', total: -200, estado: 'pendiente_drive' } as unknown as Comprobante
+  const ingreso = { id: 'i1', aseguradoraId: 'a', importe: 700, retenciones: 100, facturas: ['f1', 'n1'], banco: 'BBVA' } as unknown as Ingreso
+  it('la NC descuenta del total y el pago cierra', () => {
+    const r = cuentaIngreso(ingreso, new Map([fc, nc].map((c) => [c.id, c])))
+    expect(r.total).toBe(800)
+    expect(r.estado).toBe('para_cobrar')
+  })
+  it('se puede elegir una NC de la compañía', () => {
+    expect(facturasParaIngreso({ ...ingreso, facturas: [] }, [fc, nc]).map((c) => c.id)).toEqual(['f1', 'n1'])
   })
 })

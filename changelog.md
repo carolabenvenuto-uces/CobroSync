@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.42.2] - 2026-12-29
+- Ingresos: en un pago también se pueden marcar las notas de crédito que la compañía descontó (filtro "Notas de crédito"). Restan del total para que el pago cierre; al conciliar queda anotado en cada NC que se descontó en ese pago. No aparecen las NC que ya están descontadas de una factura sin cobrar.
+
 ## [0.42.1] - 2026-12-23
 - Los importes que se escriben a mano (retenciones de un pago, cobro parcial, notas de crédito, monto de la orden) llevan los decimales con punto: 1256558.65. Si se pega uno con coma (1.256.558,65) también se entiende.
 - Ingresos: un pago conciliado muestra solo las facturas que entraron en él, sin filtros ni buscador. Un pago con facturas ya marcadas (por ejemplo, un pago esperado) se abre mostrando las marcadas; se pueden cambiar.

@@ -257,7 +257,9 @@ export function cuentaIngreso(i: Ingreso, porId: Map<string, Comprobante>) {
   const diferencia = Math.round((total - i.importe) * 100) / 100
   const falta = Math.round((diferencia - (i.retenciones ?? 0)) * 100) / 100
   const sinRetenciones = i.retenciones === null || i.retenciones === undefined
-  const cobradas = facturas.length > 0 && facturas.every((c) => c.estado === 'cobrada')
+  // Las notas de crédito del pago solo descuentan: conciliado = todas sus facturas cobradas
+  const soloFacturas = facturas.filter((c) => c.tipo !== 'NC')
+  const cobradas = soloFacturas.length > 0 && soloFacturas.every((c) => c.estado === 'cobrada')
   let estado: EstadoIngreso
   if (i.descartado) estado = 'descartado'
   else if (!i.aseguradoraId) estado = 'sin_identificar'
@@ -284,14 +286,21 @@ export function esperadoPara(m: { aseguradoraId: string; importe: number; banco:
 
 /** Las facturas que puede pagar un ingreso de esa compañía (o de su otra plataforma, como Iutrace). */
 export function facturasParaIngreso(i: Ingreso, comprobantes: Comprobante[], cobradasDesde?: string): Comprobante[] {
+  const porId = new Map(comprobantes.map((c) => [c.id, c]))
   return comprobantes.filter(
     (c) =>
-      c.tipo === 'FC' &&
+      // Notas de crédito que la compañía descuenta en el pago (las que no están ya descontadas de una factura sin cobrar)
+      (c.tipo === 'NC' &&
+        (c.aseguradoraId === i.aseguradoraId || c.presentarEn === i.aseguradoraId) &&
+        c.estado !== 'anulada' &&
+        (i.facturas.includes(c.id) ||
+          (!c.ingresoId && !(c.ncReferencia && c.ncInformada !== false && porId.get(c.ncReferencia) && porId.get(c.ncReferencia)?.estado !== 'cobrada' && porId.get(c.ncReferencia)?.estado !== 'anulada')))) ||
+      (c.tipo === 'FC' &&
       (c.aseguradoraId === i.aseguradoraId || c.presentarEn === i.aseguradoraId) &&
       (i.facturas.includes(c.id) ||
         (c.estado !== 'cobrada' && c.estado !== 'anulada' && (!c.ingresoId || c.ingresoId === i.id)) ||
         // Las que ya se marcaron cobradas a mano (antes de usar los ingresos) y no tienen pago asociado
-        (!!cobradasDesde && c.estado === 'cobrada' && !c.ingresoId && (c.fechaCobro ?? '') >= cobradasDesde)),
+        (!!cobradasDesde && c.estado === 'cobrada' && !c.ingresoId && (c.fechaCobro ?? '') >= cobradasDesde))),
   )
 }
 

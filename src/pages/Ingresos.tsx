@@ -654,7 +654,7 @@ function FichaIngreso({
   const [buscar, setBuscar] = useState('')
   // Como en la planilla: filtrar por al día / vencida, marcar las que entraron y tener sus referencias
   // Con facturas ya marcadas (por ejemplo, un pago esperado) se empieza por las marcadas
-  const [ver, setVer] = useState<'todas' | 'vencidas' | 'al_dia' | 'sin_presentar' | 'cobradas' | 'marcadas'>(i.facturas.length ? 'marcadas' : 'todas')
+  const [ver, setVer] = useState<'todas' | 'vencidas' | 'al_dia' | 'sin_presentar' | 'cobradas' | 'nc' | 'marcadas'>(i.facturas.length ? 'marcadas' : 'todas')
   // Un pago conciliado solo muestra las facturas que entraron en él
   const soloLectura = x.estado === 'cobrado'
   const [copiadas, setCopiadas] = useState(false)
@@ -670,7 +670,7 @@ function FichaIngreso({
   // También las cobradas a mano en el último mes sin pago asociado, para cruzarlas con su pago
   const candidatas = useMemo(() => facturasParaIngreso(i, comprobantes, sumarDias(hoy, -30)).sort((a, b) => a.fecha.localeCompare(b.fecha)), [i, comprobantes, hoy])
   const elegidas = new Set(i.facturas)
-  const situacion = (c: Comprobante): 'vencidas' | 'al_dia' | 'sin_presentar' | 'cobradas' => (c.estado === 'cobrada' ? 'cobradas' : !c.fechaPresentacion || !c.vencimiento ? 'sin_presentar' : c.vencimiento < hoy ? 'vencidas' : 'al_dia')
+  const situacion = (c: Comprobante): 'vencidas' | 'al_dia' | 'sin_presentar' | 'cobradas' | 'nc' => (c.tipo === 'NC' ? 'nc' : c.estado === 'cobrada' ? 'cobradas' : !c.fechaPresentacion || !c.vencimiento ? 'sin_presentar' : c.vencimiento < hoy ? 'vencidas' : 'al_dia')
   const cuantas = (v: typeof ver) => (v === 'todas' ? candidatas.length : v === 'marcadas' ? candidatas.filter((c) => elegidas.has(c.id)).length : candidatas.filter((c) => situacion(c) === v).length)
   const vistas = candidatas
     .filter((c) => ver === 'todas' || (ver === 'marcadas' ? elegidas.has(c.id) : situacion(c) === ver))
@@ -739,6 +739,11 @@ function FichaIngreso({
   }
   function cobrar() {
     for (const c of x.facturas) {
+      // Una nota de crédito del pago no se cobra: queda anotado que la compañía la descontó
+      if (c.tipo === 'NC') {
+        registrarEvento(c.id, 'nota_credito', `Descontada por la compañía en el pago del ${formatoFecha(i.fecha)} (${i.banco} por ${formatoPesos(i.importe)})`)
+        continue
+      }
       if (c.estado === 'cobrada') continue
       const acredita = i.fechaAcreditacion && i.fechaAcreditacion !== i.fecha ? i.fechaAcreditacion : null
       actualizarComprobante(c.id, { estado: 'cobrada', fechaCobro: i.fecha, importeCobrado: null, fechaAcreditacion: acredita })
@@ -861,6 +866,7 @@ function FichaIngreso({
                       ['al_dia', 'Al día'],
                       ['sin_presentar', 'Sin presentar'],
                       ['cobradas', 'Ya cobradas'],
+                      ['nc', 'Notas de crédito'],
                       ['marcadas', 'Marcadas'],
                     ] as const
                   ).map(([v, t]) => (
@@ -908,8 +914,8 @@ function FichaIngreso({
                         <span className="w-28 whitespace-nowrap font-semibold">{formatoComprobante(c)}</span>
                         <span className="w-16 whitespace-nowrap text-xs text-slate-600">{c.ref}</span>
                         <span className="w-16 text-xs text-slate-500">{formatoFecha(c.fecha)}</span>
-                        <span className={`w-28 shrink-0 truncate whitespace-nowrap text-[11px] font-semibold ${situacion(c) === 'vencidas' ? 'text-red-700' : situacion(c) === 'al_dia' ? 'text-teal-700' : 'text-slate-400'}`}>
-                          {situacion(c) === 'cobradas' ? `Cobrada ${c.fechaCobro ? formatoFecha(c.fechaCobro) : ''}` : situacion(c) === 'vencidas' ? 'Vencida' : situacion(c) === 'al_dia' ? 'Al día' : 'Sin presentar'}
+                        <span className={`w-28 shrink-0 truncate whitespace-nowrap text-[11px] font-semibold ${situacion(c) === 'nc' ? 'text-violet-700' : situacion(c) === 'vencidas' ? 'text-red-700' : situacion(c) === 'al_dia' ? 'text-teal-700' : 'text-slate-400'}`}>
+                          {situacion(c) === 'nc' ? 'Nota de crédito' : situacion(c) === 'cobradas' ? `Cobrada ${c.fechaCobro ? formatoFecha(c.fechaCobro) : ''}` : situacion(c) === 'vencidas' ? 'Vencida' : situacion(c) === 'al_dia' ? 'Al día' : 'Sin presentar'}
                         </span>
                         <span className="min-w-0 flex-1 truncate text-xs text-slate-500">{[c.siniestro, c.patente].filter(Boolean).join(' · ')}</span>
                         <span className="whitespace-nowrap tabular-nums">{formatoPesos(saldoFactura(c))}</span>
@@ -951,7 +957,7 @@ function FichaIngreso({
           <section className="space-y-2 rounded-xl border border-slate-200 p-4 text-sm">
             <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Cuenta</h3>
             <div className="flex justify-between">
-              <span className="text-slate-600">Facturas ({x.facturas.length})</span>
+              <span className="text-slate-600">{x.facturas.some((c) => c.tipo === 'NC') ? `Facturas y NC (${x.facturas.length})` : `Facturas (${x.facturas.length})`}</span>
               <span className="tabular-nums">{formatoPesos(x.total)}</span>
             </div>
             {!esperado && (

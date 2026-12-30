@@ -248,7 +248,11 @@ export const NOMBRE_ESTADO_INGRESO: Record<EstadoIngreso, string> = {
 }
 
 /** Lo que falta para que la factura quede cobrada (total menos lo ya acreditado). */
-export const saldoFactura = (c: Comprobante) => c.total - (c.acreditado ?? 0)
+/**
+ * Lo que cuenta un comprobante en un pago: su importe original, sin descontar notas de crédito.
+ * Si la compañía descontó una NC, se marca la NC en el pago (resta por su cuenta).
+ */
+export const saldoFactura = (c: Comprobante) => c.total
 
 /** Las cuentas de un ingreso con sus facturas: lo que pagan, lo que entró y la diferencia (retenciones). */
 export function cuentaIngreso(i: Ingreso, porId: Map<string, Comprobante>) {
@@ -294,7 +298,7 @@ export function facturasParaIngreso(i: Ingreso, comprobantes: Comprobante[], cob
         (c.aseguradoraId === i.aseguradoraId || c.presentarEn === i.aseguradoraId) &&
         c.estado !== 'anulada' &&
         (i.facturas.includes(c.id) ||
-          (!c.ingresoId && !(c.ncReferencia && c.ncInformada !== false && porId.get(c.ncReferencia) && porId.get(c.ncReferencia)?.estado !== 'cobrada' && porId.get(c.ncReferencia)?.estado !== 'anulada')))) ||
+          (!c.ingresoId && !(c.ncReferencia && porId.get(c.ncReferencia)?.estado === 'anulada')))) ||
       (c.tipo === 'FC' &&
       (c.aseguradoraId === i.aseguradoraId || c.presentarEn === i.aseguradoraId) &&
       (i.facturas.includes(c.id) ||

@@ -127,7 +127,11 @@ export default function Ingresos() {
       // Los pagos esperados (retenciones que llegaron antes): el movimiento que coincide se une solo
       const esperados = (ingresos ?? []).filter((i) => i.banco === 'Esperado' && !i.descartado).map((i) => ({ i, netoEsperado: cuentaIngreso(i, porId).netoEsperado }))
       const usados = new Set<string>()
-      const lista = movimientos.filter((m) => !desde || m.fecha >= desde).map((m) => {
+      // Lo que ya está cargado (en cualquier estado, conciliado o no) no se vuelve a mostrar: solo lo nuevo
+      const yaCargadas = new Set((ingresos ?? []).map((i) => i.clave))
+      const desdeInicio = movimientos.filter((m) => !desde || m.fecha >= desde)
+      const repetidas = desdeInicio.filter((m) => yaCargadas.has(m.clave)).length
+      const lista = desdeInicio.filter((m) => !yaCargadas.has(m.clave)).map((m) => {
         const aseguradoraId = reconocer(m, aseguradoras)
         const esperado = esperadoPara({ ...m, aseguradoraId }, esperados, usados)
         if (esperado) usados.add(esperado.id)
@@ -156,10 +160,10 @@ export default function Ingresos() {
         return
       }
       if (!lista.length) {
-        setAviso(`${banco}: no hay movimientos desde el ${formatoFecha(desde ?? '')}.`)
+        setAviso(repetidas ? `${banco}: no hay movimientos nuevos (los ${repetidas} del archivo ya estaban cargados).` : `${banco}: no hay movimientos desde el ${formatoFecha(desde ?? '')}.`)
         return
       }
-      setPrevia({ banco, movimientos: lista, correcciones })
+      setPrevia({ banco, movimientos: lista, correcciones, repetidas })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -492,6 +496,8 @@ type Previa = {
   movimientos: (MovimientoBanco & { elegido: boolean; grupo: Grupo; unirA?: string })[]
   /** eCheqs ya cargados (con la fecha vieja) que se corrigen sin mostrarse */
   correcciones?: Omit<MovimientoBanco, 'aseguradoraId'>[]
+  /** cuántos del archivo ya estaban cargados (no se muestran) */
+  repetidas?: number
 }
 
 /** Lo que se leyó del extracto, antes de guardarlo: los de compañías van elegidos; el resto, a elección. */
@@ -529,7 +535,8 @@ function VistaPrevia({
           <div>
             <h2 className="text-lg font-extrabold text-noche">{previa.banco === 'eCheq' ? 'eCheqs aceptados' : `Extracto ${previa.banco}`}</h2>
             <p className="text-xs text-slate-500">
-              {previa.movimientos.length} créditos leídos. Se guardan los elegidos; los que ya estaban cargados no se repiten.
+              {previa.movimientos.length} {previa.movimientos.length === 1 ? 'movimiento nuevo' : 'movimientos nuevos'}
+              {previa.repetidas ? ` · ${previa.repetidas} ya estaban cargados y no se muestran` : ''}. Se guardan los elegidos.
             </p>
           </div>
           <button type="button" onClick={onCerrar} aria-label="Cerrar" className="rounded-lg p-1.5 text-slate-400 hover:bg-fondo">

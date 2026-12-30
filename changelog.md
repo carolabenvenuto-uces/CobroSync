@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.42.8] - 2026-12-30
+- Ingresos, al subir un extracto o los eCheqs: solo se muestran los movimientos nuevos. Los que ya estaban cargados (en cualquier estado, también los conciliados) no aparecen; arriba dice cuántos eran. Los no reconocidos siguen abajo, plegados.
+
 ## [0.42.7] - 2026-12-30
 - Ingresos: un pago pasa a Conciliados solo cuando se toca "Conciliar". Antes, si se marcaba una factura que ya estaba cobrada a mano, el pago quedaba conciliado solo y desaparecía de la lista. "Deshacer la conciliación" lo vuelve atrás.
 

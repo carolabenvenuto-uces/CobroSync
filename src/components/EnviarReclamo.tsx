@@ -1,3 +1,4 @@
+import { useConMargen } from '../lib/useConMargen'
 import { useState } from 'react'
 import { Download, FileSpreadsheet, FileText, Paperclip, Send, Upload, X } from 'lucide-react'
 import { useApp } from '../context/AppContext'
@@ -115,6 +116,8 @@ export function EnviarReclamo({
   const predeterminado = armarMailReclamo(plantilla, facturas, compania, contacto, plataforma, conPdf)
   // El mail se puede editar antes de enviarlo (solo este reclamo)
   const [editado, setEditado] = useState<{ asunto: string; texto: string } | null>(null)
+  // Unos segundos para arrepentirse antes de que salga el mail
+  const margen = useConMargen()
   const mail = editado ? { asunto: editado.asunto.trim() || predeterminado.asunto, texto: editado.texto, html: htmlDeTexto(editado.texto) } : predeterminado
   const conGoogle = fuente.tipo === 'google'
   const nombreExcel = `Reclamo ${compania?.nombre ?? ''}${plataformaOtra ? ` ${plataformaOtra.nombre}` : ''} ${hoy.split('-').reverse().join('-')}`
@@ -490,16 +493,22 @@ export function EnviarReclamo({
             </span>
           )}
           {!conGoogle && <span className="mr-auto text-sm text-slate-500">En la versión de prueba no se mandan mails.</span>}
-          <button type="button" disabled={!!enviando} onClick={onCerrar} className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-fondo">
+          <button
+            type="button"
+            disabled={!!enviando}
+            onClick={() => (margen.faltan !== null ? margen.cancelar() : onCerrar())}
+            title={enviando ? 'Ya se está enviando: no se puede cancelar' : undefined}
+            className={`rounded-lg px-3 py-2 text-sm font-semibold disabled:opacity-50 ${margen.faltan !== null ? 'border border-orange-300 bg-orange-50 text-orange-800 hover:bg-orange-100' : 'text-slate-600 hover:bg-fondo'}`}
+          >
             Cancelar
           </button>
           <button
             type="button"
-            disabled={!!enviando || !conGoogle || !separarLista(para).length || !facturas.length}
-            onClick={() => void enviar()}
-            className="inline-flex items-center gap-2 rounded-lg bg-marca px-4 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro disabled:opacity-50"
+            disabled={!!enviando || margen.faltan !== null || !conGoogle || !separarLista(para).length || !facturas.length}
+            onClick={() => margen.pedir(() => void enviar())}
+            className="inline-flex items-center gap-2 rounded-lg bg-marca px-4 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro disabled:opacity-60"
           >
-            <Send className="h-4 w-4" /> {enviando ? 'Enviando…' : `Enviar reclamo (${facturas.length})`}
+            <Send className="h-4 w-4" /> {enviando ? 'Enviando…' : margen.faltan !== null ? `Se envía en ${margen.faltan}…` : `Enviar reclamo (${facturas.length})`}
           </button>
         </div>
       </div>

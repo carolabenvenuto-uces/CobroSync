@@ -55,6 +55,11 @@ describe('notas de crédito en un pago', () => {
     const conNc = { ...fc, acreditado: 300 } as Comprobante
     expect(cuentaIngreso({ ...ingreso, facturas: ['f1'], importe: 900 }, new Map([[conNc.id, conNc]])).total).toBe(1000)
   })
+  it('una factura que ya estaba cobrada a mano no deja el pago conciliado', () => {
+    const cobrada = { ...fc, estado: 'cobrada', fechaCobro: '2026-12-01' } as unknown as Comprobante
+    expect(cuentaIngreso({ ...ingreso, facturas: ['f1'], fecha: '2026-12-20' } as Ingreso, new Map([[cobrada.id, cobrada]])).estado).not.toBe('cobrado')
+    expect(cuentaIngreso({ ...ingreso, facturas: ['f1'], conciliadoEl: '2026-12-20' } as Ingreso, new Map([[cobrada.id, cobrada]])).estado).toBe('cobrado')
+  })
   it('se puede elegir una NC de la compañía', () => {
     expect(facturasParaIngreso({ ...ingreso, facturas: [] }, [fc, nc]).map((c) => c.id)).toEqual(['f1', 'n1'])
   })

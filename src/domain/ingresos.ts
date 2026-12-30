@@ -33,6 +33,8 @@ export interface Ingreso extends MovimientoBanco {
   facturas: string[]
   /** retenciones que mandó la compañía (null = todavía no llegaron): el total */
   retenciones: number | null
+  /** cuándo se concilió (se tocó "Conciliar"); vacío = todavía no */
+  conciliadoEl?: string | null
   /** las mismas, por impuesto */
   retencionesDetalle?: Partial<Record<TipoRetencion, number>> | null
   descartado: boolean
@@ -261,9 +263,15 @@ export function cuentaIngreso(i: Ingreso, porId: Map<string, Comprobante>) {
   const diferencia = Math.round((total - i.importe) * 100) / 100
   const falta = Math.round((diferencia - (i.retenciones ?? 0)) * 100) / 100
   const sinRetenciones = i.retenciones === null || i.retenciones === undefined
-  // Las notas de crédito del pago solo descuentan: conciliado = todas sus facturas cobradas
+  // Conciliado = se tocó "Conciliar" en este pago. No alcanza con que las facturas estén cobradas: puede
+  // haberse marcado una que ya estaba cobrada a mano. (Los conciliados antes de esto: todas sus facturas
+  // cobradas con la fecha del pago.)
   const soloFacturas = facturas.filter((c) => c.tipo !== 'NC')
-  const cobradas = soloFacturas.length > 0 && soloFacturas.every((c) => c.estado === 'cobrada')
+  const porEstePago = (c: Comprobante) =>
+    c.estado === 'cobrada' &&
+    c.fechaCobro === i.fecha &&
+    c.eventos.some((e) => e.texto.startsWith('Cobro registrado el') && e.texto.includes(i.banco === 'eCheq' ? ': eCheq por' : `pago del ${i.banco} por`))
+  const cobradas = !!i.conciliadoEl || (soloFacturas.length > 0 && soloFacturas.every(porEstePago))
   let estado: EstadoIngreso
   if (i.descartado) estado = 'descartado'
   else if (!i.aseguradoraId) estado = 'sin_identificar'

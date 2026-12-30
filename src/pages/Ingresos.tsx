@@ -737,6 +737,7 @@ function FichaIngreso({
       actualizarComprobante(c.id, { estado: c.fechaPresentacion ? 'presentada' : 'en_gestion', fechaCobro: null, importeCobrado: null, fechaAcreditacion: null })
       registrarEvento(c.id, 'mensaje', `Se deshizo la conciliación del pago del ${formatoFecha(i.fecha)} (${i.banco} por ${formatoPesos(i.importe)}): la factura ya no figura cobrada`)
     }
+    onCambiar({ conciliadoEl: null })
     setDeshaciendo(false)
   }
   function cobrar() {
@@ -755,6 +756,8 @@ function FichaIngreso({
         `Cobro registrado el ${formatoFecha(i.fecha)}: ${i.banco === 'eCheq' ? 'eCheq' : `pago del ${i.banco}`} por ${formatoPesos(i.importe)}, con las retenciones recibidas${acredita ? `. Fecha de pago del cheque: ${formatoFecha(acredita)}` : ''}`,
       )
     }
+    // Queda marcado que este pago se concilió (recién ahí pasa a Conciliados)
+    onCambiar({ conciliadoEl: hoy })
   }
 
   return (
@@ -1073,7 +1076,6 @@ function FichaIngreso({
             )}
             {x.estado === 'cobrado' && <p className="text-xs font-semibold text-teal-800">Las facturas ya están cobradas.</p>}
             {x.estado === 'cobrado' &&
-              cobradasAca.length > 0 &&
               (deshaciendo ? (
                 <div className="space-y-2 rounded-lg border border-orange-200 bg-orange-50 p-2.5 text-xs text-orange-900">
                   <p>

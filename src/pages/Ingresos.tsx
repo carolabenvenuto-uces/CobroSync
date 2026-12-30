@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarDays, Check, Clock, Copy, Download, Landmark, Link2, Loader2, Upload, X } from 'lucide-react'
+import { CalendarDays, Check, Clock, Copy, Download, FileText, Landmark, Link2, Loader2, Upload, X } from 'lucide-react'
 import { EncabezadoPagina } from '../components/ui/Card'
 import { Chip } from '../components/ui/Badges'
 import { claseSelect } from '../components/ui/Estados'
@@ -635,7 +635,7 @@ function FichaIngreso({
   onCerrar: () => void
   onListo: () => void
 }) {
-  const { datos, hoy, actualizarComprobante, registrarEvento } = useApp()
+  const { datos, hoy, actualizarComprobante, registrarEvento, abrirLegajo } = useApp()
   const [terminando, setTerminando] = useState(false)
   // "Guardar y cerrar": espera a que se guarde lo último (un campo que se acaba de dejar) y confirma
   async function listo() {
@@ -878,6 +878,8 @@ function FichaIngreso({
                       onClick={() => {
                         setVer(v)
                         setFilaActual(-1)
+                        // Al cambiar de solapa se borra la búsqueda (si no, hay que borrarla a mano)
+                        setBuscar('')
                       }}
                       className={`rounded-full px-2.5 py-1 text-xs font-semibold ${ver === v ? 'bg-marca text-white' : 'bg-fondo text-slate-700 hover:bg-slate-200'}`}
                     >
@@ -927,14 +929,25 @@ function FichaIngreso({
                   className="max-h-[55vh] divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-marca/30"
                 >
                   {(soloLectura ? marcadas : vistas).map((c, n) => (
-                    <li key={c.id} id={`fila-pago-${c.id}`} onMouseDown={() => setFilaActual(n)}>
-                      <label
-                        className={`flex items-center gap-2 border-l-4 px-3 py-1.5 ${n === filaActual ? 'border-marca bg-marca/10' : 'border-transparent'} ${soloLectura ? '' : 'cursor-pointer hover:bg-fondo'}`}
-                      >
+                    <li
+                      key={c.id}
+                      id={`fila-pago-${c.id}`}
+                      // Un clic en la fila solo la elige (para moverse con las flechas): se tilda con el recuadro
+                      onMouseDown={(e) => {
+                        setFilaActual(n)
+                        if ((e.target as HTMLElement).tagName !== 'INPUT' && (e.target as HTMLElement).tagName !== 'BUTTON') {
+                          e.preventDefault()
+                          ;(e.currentTarget.closest('ul') as HTMLElement | null)?.focus()
+                        }
+                      }}
+                    >
+                      <div className={`flex items-center gap-2 border-l-4 px-3 py-1.5 ${n === filaActual ? 'border-marca bg-marca/10' : 'border-transparent hover:bg-fondo'}`}>
                         <input
                           type="checkbox"
                           disabled={soloLectura}
                           checked={elegidas.has(c.id)}
+                          aria-label={`Marcar ${formatoComprobante(c)}`}
+                          className="cursor-pointer"
                           onChange={(e) => ponerFacturas(e.target.checked ? [...i.facturas, c.id] : i.facturas.filter((y) => y !== c.id))}
                         />
                         <span className="w-28 whitespace-nowrap font-semibold">{formatoComprobante(c)}</span>
@@ -944,8 +957,14 @@ function FichaIngreso({
                           {situacion(c) === 'nc' ? 'Nota de crédito' : situacion(c) === 'cobradas' ? `Cobrada ${c.fechaCobro ? formatoFecha(c.fechaCobro) : ''}` : situacion(c) === 'vencidas' ? 'Vencida' : situacion(c) === 'al_dia' ? 'Al día' : 'Sin presentar'}
                         </span>
                         <span className="min-w-0 flex-1 truncate text-xs text-slate-500">{[c.siniestro, c.patente].filter(Boolean).join(' · ')}</span>
-                        <span className="whitespace-nowrap tabular-nums">{formatoPesos(saldoFactura(c))}</span>
-                      </label>
+                        <span className="whitespace-nowrap text-right tabular-nums">
+                          {formatoPesos(saldoFactura(c))}
+                          {c.tipo === 'FC' && (c.acreditado ?? 0) > 0 && <span className="block text-[10px] text-violet-700" title="La NC no cambia el importe de la factura: si la compañía la descontó, marcá la NC en el pago">tiene NC por {formatoPesos(c.acreditado ?? 0)}</span>}
+                        </span>
+                        <button type="button" onClick={() => abrirLegajo(c.id)} title="Abrir el legajo" aria-label={`Abrir el legajo de ${formatoComprobante(c)}`} className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-white hover:text-marca">
+                          <FileText className="h-4 w-4" />
+                        </button>
+                      </div>
                     </li>
                   ))}
                   {!soloLectura && !vistas.length && <li className="px-3 py-2 text-xs text-slate-500">{candidatas.length ? 'Ninguna con ese filtro.' : 'No hay facturas sin cobrar de esta compañía.'}</li>}

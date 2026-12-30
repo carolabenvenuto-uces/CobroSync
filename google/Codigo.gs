@@ -1644,7 +1644,7 @@ function enviarResumenSemanal_() {
     var partes = [];
     if (atrasadas.length) {
       var criticas = atrasadas.filter(function (c) { return diasEntre_(c.fecha, hoy) > criticaDe_(c, p, sinFce); }).length;
-      var importe = atrasadas.reduce(function (t, c) { return t + Number(c.total || 0) - Number(c.acreditado || 0); }, 0);
+      var importe = atrasadas.reduce(function (t, c) { return t + Number(c.total || 0); }, 0);
       var lineas = atrasadas.slice(0, 40).map(function (c) {
         return c.tipo + ' E ' + c.puntoVenta + '-' + c.numero + ' · ' + diasEntre_(c.fecha, hoy) + ' días' +
           (esMipyme_(c, p, sinFce) ? ' · MiPyME' : '') + (c.siniestro ? ' · siniestro ' + c.siniestro : '');
@@ -1673,7 +1673,7 @@ function pendientesParaGerencia_(comprobantes, hoy) {
   var sumar = function (mapa, clave, c) {
     var g = mapa[clave] = mapa[clave] || { cantidad: 0, importe: 0 };
     g.cantidad++;
-    g.importe += Number(c.total || 0) - Number(c.acreditado || 0);
+    g.importe += Number(c.total || 0);
   };
   comprobantes.forEach(function (c) {
     if (esperaALaSucursal_(c) && diasEntre_(c.fecha, hoy) > criticaDe_(c, p, sinFce)) sumar(criticas, c.sucursal, c);
@@ -2391,7 +2391,8 @@ function datosInformeSemanal_(hoy) {
   var delAnio = function (f) { return String(f || '').slice(0, 4) === String(anio); };
   var delMes = function (f) { return delAnio(f) && Number(String(f).slice(5, 7)) === mes; };
   var semana = function (f) { return Math.min(4, Math.ceil(Number(String(f).slice(8, 10)) / 7)) - 1; };
-  var saldo = function (c) { return c.estado === 'anulada' || c.estado === 'cobrada' ? 0 : Number(c.total) - Number(c.acreditado || 0); };
+  // El importe original: una NC parcial no cambia lo que vale la factura
+  var saldo = function (c) { return c.estado === 'anulada' || c.estado === 'cobrada' ? 0 : Number(c.total); };
   var d = { anio: anio, mes: mes, hoy: hoy, facturado: 0, notasCredito: 0, cobrado: 0, alDia: 0, vencido: 0, sinPresentar: 0, cobradoAnioAnterior: numeroConfig_(config_('cobradoAnioAnterior')), porVencimiento: [0, 0, 0, 0], vencidoAnterior: 0, faltaDocumentacion: 0, enPausa: 0, enCobranzas: 0, informado: [0, 0, 0, 0] };
   leerHoja_(HOJAS.comprobantes).forEach(function (c) {
     if (c.tipo === 'NC') { if (delAnio(c.fecha)) d.notasCredito += Number(c.total); return; }

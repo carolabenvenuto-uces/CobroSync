@@ -51,6 +51,10 @@ describe('notas de crédito en un pago', () => {
     expect(r.total).toBe(800)
     expect(r.estado).toBe('para_cobrar')
   })
+  it('una factura con NC parcial cuenta por su importe original', () => {
+    const conNc = { ...fc, acreditado: 300 } as Comprobante
+    expect(cuentaIngreso({ ...ingreso, facturas: ['f1'], importe: 900 }, new Map([[conNc.id, conNc]])).total).toBe(1000)
+  })
   it('se puede elegir una NC de la compañía', () => {
     expect(facturasParaIngreso({ ...ingreso, facturas: [] }, [fc, nc]).map((c) => c.id)).toEqual(['f1', 'n1'])
   })

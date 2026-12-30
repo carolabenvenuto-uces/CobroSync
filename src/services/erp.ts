@@ -11,7 +11,7 @@
  *  13 Internos · 14 Per. IIBB · 15 Per. IIBB Cap. · 16 Imp. total
  */
 import type { Aseguradora, Comprobante, Sucursal } from '../domain/tipos'
-import { importeAcreditable, saldoSinCobro } from '../domain/importes'
+import { importeAcreditable, restoSinNotas } from '../domain/importes'
 import { fechaIso, importe, parsearCsv } from './planilla'
 
 const COL = { ref: 0, fecha: 1, tc: 2, pv: 4, numero: 5, nombre: 6, cuit: 8, perIibb: 14, perIibbCap: 15, total: 16 }
@@ -153,7 +153,7 @@ const TOLERANCIA = 1
  * acepta una NC de entre el 90 % y el 100 % del saldo.
  */
 export function esNotaTotal(nc: number, f: Comprobante): boolean {
-  const saldo = saldoSinCobro(f)
+  const saldo = restoSinNotas(f)
   const acreditable = importeAcreditable(f)
   if (acreditable !== null && f.percepciones) return Math.abs(nc - (acreditable - (f.acreditado ?? 0))) <= TOLERANCIA
   return nc <= saldo + TOLERANCIA && nc >= saldo * 0.9
@@ -177,7 +177,7 @@ function vincularNotasDeCredito(r: ResultadoErp, existentes: Comprobante[]) {
         !usadas.has(f.id) &&
         f.sucursal === nc.sucursal &&
         f.aseguradoraId === nc.aseguradoraId &&
-        importeNc <= saldoSinCobro(f) + TOLERANCIA,
+        importeNc <= restoSinNotas(f) + TOLERANCIA,
     )
     const coincideConAviso = (f: Comprobante) => {
       const aviso = f.anulacionInformada

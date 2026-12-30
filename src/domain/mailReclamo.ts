@@ -129,12 +129,17 @@ export function armarMailReclamo(
   // Sin PDF adjuntos, se saca la viñeta que habla de ellos
   const sinVinetaPdf = (t: string) => (conPdf ? t : t.split('\n').filter((l) => !(/^\s*[•\-*]/.test(l) && /PDF/i.test(l))).join('\n'))
   const texto = sinVinetaPdf(completar(textoDeReclamo(plantilla)))
-  const html =
+  return { asunto, texto, html: htmlDeTexto(texto) }
+}
+
+/** El texto del mail como HTML (párrafos separados por un renglón en blanco), con todo escapado. */
+export function htmlDeTexto(texto: string): string {
+  return (
     `<div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#000">` +
     texto
       .split(/\n{2,}/)
       .map((x) => `<p style="margin:0 0 12px">${esc(x).replace(/\n/g, '<br>')}</p>`)
       .join('') +
     `</div>`
-  return { asunto, texto, html }
+  )
 }

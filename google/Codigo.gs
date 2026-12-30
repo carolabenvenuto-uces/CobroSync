@@ -1965,7 +1965,7 @@ function enviarReclamo(ids, mail, extra) {
   });
 }
 
-function avisarSiniestroNoHabilitado(ids, plataforma, imagenes) {
+function avisarSiniestroNoHabilitado(ids, plataforma, imagenes, textos) {
   plataforma = String(plataforma || '').trim();
   if (!plataforma) throw new Error('Falta el nombre de la plataforma.');
   var usuario = usuarioActual_();
@@ -1994,7 +1994,7 @@ function avisarSiniestroNoHabilitado(ids, plataforma, imagenes) {
     var adjuntos = pdf.blobs.concat(extra);
     var peso = adjuntos.reduce(function (t, b) { return t + b.getBytes().length; }, 0);
     if (peso > 20 * 1024 * 1024) { resultados.push({ id: id, ok: false, error: 'Los adjuntos pesan más de 20 MB.' }); return; }
-    var m = mailDeSiniestro_(c, compania, plataforma);
+    var m = conTextoEditado_(mailDeSiniestro_(c, compania, plataforma), textos, id);
     try {
       MailApp.sendEmail({ to: para, subject: m.asunto, body: m.texto, attachments: adjuntos, name: 'Cobranzas Seguros' });
     } catch (e) {
@@ -2021,7 +2021,15 @@ function avisarSiniestroNoHabilitado(ids, plataforma, imagenes) {
  * la compañía (o de la otra plataforma elegida), con sus PDF adjuntos. La que sale queda presentada
  * con esa fecha. Devuelve cómo le fue a cada una y las facturas como quedaron.
  */
-function presentarPorMail(ids, fecha, dosPasos, achicados) {
+/** El mail de una factura con lo que se editó a mano antes de enviarlo (si se editó). */
+function conTextoEditado_(m, textos, id) {
+  var t = textos && textos[id];
+  if (!t) return m;
+  var asunto = String(t.asunto || '').trim(), texto = String(t.texto || '').trim();
+  return { asunto: asunto || m.asunto, texto: texto || m.texto };
+}
+
+function presentarPorMail(ids, fecha, dosPasos, achicados, textos) {
   var usuario = usuarioActual_();
   if (usuario.rol !== 'auditoria') throw new Error('Solo Cobranzas presenta.');
   fecha = /^\d{4}-\d{2}-\d{2}$/.test(String(fecha || '')) ? String(fecha) : hoy_();
@@ -2046,7 +2054,7 @@ function presentarPorMail(ids, fecha, dosPasos, achicados) {
     if (!r.blobs.length) { resultados.push({ id: id, ok: false, error: 'No tiene PDF para adjuntar.' }); return; }
     var peso = r.blobs.reduce(function (t, b) { return t + b.getBytes().length; }, 0);
     if (peso > 20 * 1024 * 1024) { resultados.push({ id: id, ok: false, pesado: true, error: propios ? 'Aun achicados, los PDF pesan más de 20 MB: hay que mandarla a mano.' : 'Los PDF pesan más de 20 MB.' }); return; }
-    var m = mailDePresentacion_(c, compania);
+    var m = conTextoEditado_(mailDePresentacion_(c, compania), textos, id);
     try {
       MailApp.sendEmail({ to: para, subject: m.asunto, body: m.texto, attachments: r.blobs, name: 'Cobranzas Seguros' });
     } catch (e) {

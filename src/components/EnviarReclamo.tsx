@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Download, FileSpreadsheet, FileText, Paperclip, Send, Upload, X } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { armarMailReclamo, excelReclamo, ordenarPorFecha } from '../domain/mailReclamo'
+import { armarMailReclamo, excelReclamo, ordenarPorFecha, htmlDeTexto } from '../domain/mailReclamo'
 import type { Aseguradora, Comprobante, Documento, TipoDocumento } from '../domain/tipos'
 import { DOCUMENTOS_REQUERIDOS } from '../domain/semaforo'
 import { comprimirPdf } from '../lib/comprimirPdf'
@@ -112,7 +112,10 @@ export function EnviarReclamo({
     nuevos.set(id, (nuevos.get(id) ?? []).filter((x) => x !== f))
     setSueltos(nuevos)
   }
-  const mail = armarMailReclamo(plantilla, facturas, compania, contacto, plataforma, conPdf)
+  const predeterminado = armarMailReclamo(plantilla, facturas, compania, contacto, plataforma, conPdf)
+  // El mail se puede editar antes de enviarlo (solo este reclamo)
+  const [editado, setEditado] = useState<{ asunto: string; texto: string } | null>(null)
+  const mail = editado ? { asunto: editado.asunto.trim() || predeterminado.asunto, texto: editado.texto, html: htmlDeTexto(editado.texto) } : predeterminado
   const conGoogle = fuente.tipo === 'google'
   const nombreExcel = `Reclamo ${compania?.nombre ?? ''}${plataformaOtra ? ` ${plataformaOtra.nombre}` : ''} ${hoy.split('-').reverse().join('-')}`
 
@@ -241,7 +244,8 @@ export function EnviarReclamo({
         tandas[tandas.length - 1].push(p)
       }
       const conPdfIds = new Set(pdf.map((p) => p.id))
-      const mailFinal = armarMailReclamo(plantilla, facturas, compania, contacto, plataforma, conPdfIds.size > 0)
+      const base = armarMailReclamo(plantilla, facturas, compania, contacto, plataforma, conPdfIds.size > 0)
+      const mailFinal = editado ? { asunto: editado.asunto.trim() || base.asunto, texto: editado.texto, html: htmlDeTexto(editado.texto) } : base
       const ids = facturas.map((c) => c.id)
       const adjuntos = (t: typeof pdf) => t.map((p) => ({ nombre: p.nombre, base64: aBase64(p.bytes) }))
       const total = tandas.length
@@ -345,10 +349,37 @@ export function EnviarReclamo({
             </label>
           </div>
           <div className="min-w-0 rounded-xl border border-slate-200 p-4">
-            <div className="text-xs text-slate-500">Asunto</div>
-            <div className="mb-3 font-semibold">{mail.asunto}</div>
-            {/* Todo lo que va en el mail ya viene escapado (armarMailReclamo) */}
-            <div className="text-sm" dangerouslySetInnerHTML={{ __html: mail.html }} />
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-slate-500">Asunto</span>
+              {editado ? (
+                <button type="button" onClick={() => setEditado(null)} className="text-xs font-semibold text-slate-600 hover:underline">
+                  Volver al texto predeterminado
+                </button>
+              ) : (
+                <button type="button" onClick={() => setEditado({ asunto: predeterminado.asunto, texto: predeterminado.texto })} className="text-xs font-semibold text-marca hover:underline">
+                  Editar el mail
+                </button>
+              )}
+            </div>
+            {editado ? (
+              <>
+                <input value={editado.asunto} onChange={(e) => setEditado({ ...editado, asunto: e.target.value })} aria-label="Asunto del reclamo" className="mb-3 mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 font-semibold" />
+                <textarea
+                  value={editado.texto}
+                  onChange={(e) => setEditado({ ...editado, texto: e.target.value })}
+                  rows={Math.max(8, editado.texto.split('\n').length + 1)}
+                  aria-label="Texto del reclamo"
+                  className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+                />
+                <p className="mt-1 text-xs text-slate-500">Va como lo dejes acá. El texto guardado en Correos no cambia.</p>
+              </>
+            ) : (
+              <>
+                <div className="mb-3 font-semibold">{mail.asunto}</div>
+                {/* Todo lo que va en el mail ya viene escapado (armarMailReclamo) */}
+                <div className="text-sm" dangerouslySetInnerHTML={{ __html: mail.html }} />
+              </>
+            )}
             <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-xs text-slate-600">
               {/* Se baja el mismo Excel que va adjunto (la columna "PDF adjunto" se completa al mandarlo) */}
               <button

@@ -878,6 +878,8 @@ function FichaIngreso({
                       onClick={() => {
                         setVer(v)
                         setFilaActual(-1)
+                        // Al cambiar de solapa se borra la búsqueda (si no, hay que borrarla a mano)
+                        setBuscar('')
                       }}
                       className={`rounded-full px-2.5 py-1 text-xs font-semibold ${ver === v ? 'bg-marca text-white' : 'bg-fondo text-slate-700 hover:bg-slate-200'}`}
                     >

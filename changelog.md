@@ -13,7 +13,7 @@ Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts
 
 ## [0.42.5] - 2026-12-30
 - Ingresos: cada comprobante cuenta en el pago por su importe original. Antes, una factura con una NC parcial figuraba por el importe menos la NC y el pago no cerraba. Si la compañía descontó la NC, se marca la NC en el pago; la factura muestra que tiene NC, como aviso. También se pueden marcar las NC vinculadas a una factura.
-- Lista de facturas de un pago: un clic en la fila solo la elige (resaltada) para moverse con las flechas; se tilda únicamente con el recuadro. Cada fila tiene un botón para abrir el legajo.
+- Lista de facturas de un pago: un clic en la fila solo la elige (resaltada) para moverse con las flechas; se tilda únicamente con el recuadro. Cada fila tiene un botón para abrir el legajo. Al cambiar de solapa (por ejemplo, de Todas a Marcadas) se borra lo escrito en el buscador.
 
 ## [0.42.4] - 2026-12-29
 - Mails de presentación, de siniestro no habilitado y de reclamo: traen el texto predeterminado, pero con "Editar el mail" se cambian el asunto y el texto antes de enviarlo (solo ese mail; lo guardado en Correos no cambia). "Volver al texto predeterminado" deshace los cambios.

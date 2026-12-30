@@ -26,6 +26,7 @@ import {
 } from '../domain/ingresos'
 import type { Comprobante } from '../domain/tipos'
 import { cuandoTermine, enOrden } from '../lib/enOrden'
+import { useConMargen } from '../lib/useConMargen'
 import { useMensajeTemporal } from '../lib/useMensajeTemporal'
 import { formatoComprobante, formatoFecha, formatoPesos, leerImporte } from '../lib/formato'
 import { xlsAFilas } from '../lib/xls'
@@ -172,6 +173,11 @@ export default function Ingresos() {
     }
   }
 
+  // Al tocar Guardar hay unos segundos para arrepentirse: recién después se manda a Google
+  const margen = useConMargen()
+  const enSegundos = margen.faltan
+  const pedirGuardar = () => margen.pedir(() => void guardarPrevia())
+  const noGuardar = margen.cancelar
   async function guardarPrevia() {
     if (!previa) return
     // Los que se identificaron a mano: la compañía aprende cómo figura en el banco
@@ -471,7 +477,7 @@ export default function Ingresos() {
         />
       )}
 
-      {previa && <VistaPrevia previa={previa} nombre={nombre} aseguradoras={aseguradoras} onCambiar={setPrevia} guardando={guardando} onGuardar={() => void guardarPrevia()} onCerrar={() => !guardando && setPrevia(null)} />}
+      {previa && <VistaPrevia previa={previa} nombre={nombre} aseguradoras={aseguradoras} onCambiar={setPrevia} guardando={guardando} enSegundos={enSegundos} onGuardar={pedirGuardar} onNoGuardar={noGuardar} onCerrar={() => !guardando && enSegundos === null && setPrevia(null)} />}
       {abiertoCon && <FichaIngreso
           // Con otra clave por pago: al pasar de un pago a otro (por ejemplo, al unir) se arma de cero
           key={abiertoCon.i.id}
@@ -507,7 +513,9 @@ function VistaPrevia({
   aseguradoras,
   onCambiar,
   guardando,
+  enSegundos,
   onGuardar,
+  onNoGuardar,
   onCerrar,
 }: {
   previa: Previa
@@ -515,7 +523,10 @@ function VistaPrevia({
   aseguradoras: { id: string; nombre: string; pausada?: boolean }[]
   onCambiar: (p: Previa) => void
   guardando: boolean
+  /** cuenta regresiva antes de guardar (null = no se tocó Guardar) */
+  enSegundos: number | null
   onGuardar: () => void
+  onNoGuardar: () => void
   onCerrar: () => void
 }) {
   const [verOtros, setVerOtros] = useState(false)
@@ -605,12 +616,24 @@ function VistaPrevia({
           <span className="mr-auto text-sm text-slate-600">
             <strong>{elegidos.length}</strong> elegidos · {formatoPesos(elegidos.reduce((t, m) => t + m.importe, 0))}
           </span>
-          <button type="button" onClick={onCerrar} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-            Cancelar
-          </button>
-          <button type="button" disabled={!elegidos.length || guardando} onClick={onGuardar} className="inline-flex items-center gap-2 rounded-lg bg-marca px-4 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro disabled:opacity-50">
-            {guardando && <Loader2 className="h-4 w-4 animate-spin" />}
-            {guardando ? 'Guardando…' : 'Guardar'}
+          {enSegundos !== null ? (
+            <button type="button" onClick={onNoGuardar} className="rounded-lg border border-orange-300 bg-orange-50 px-4 py-2 text-sm font-semibold text-orange-800 hover:bg-orange-100">
+              Cancelar
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={guardando}
+              onClick={onCerrar}
+              title={guardando ? 'Ya se está guardando: no se puede cancelar' : undefined}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+          )}
+          <button type="button" disabled={!elegidos.length || guardando || enSegundos !== null} onClick={onGuardar} className="inline-flex items-center gap-2 rounded-lg bg-marca px-4 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro disabled:opacity-60">
+            {(guardando || enSegundos !== null) && <Loader2 className="h-4 w-4 animate-spin" />}
+            {guardando ? 'Guardando…' : enSegundos !== null ? `Se guarda en ${enSegundos}…` : 'Guardar'}
           </button>
         </div>
       </div>

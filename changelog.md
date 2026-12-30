@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.42.9] - 2026-12-30
+- Para arrepentirse: al guardar un extracto en Ingresos, al enviar los mails de presentación o de siniestro y al enviar un reclamo, el botón espera unos segundos ("Se guarda en 3…", "Se envía en 3…") y mientras tanto "Cancelar" lo frena sin guardar ni enviar nada. Una vez que salió, ya no se puede cancelar (el botón lo indica).
+
 ## [0.42.8] - 2026-12-30
 - Ingresos, al subir un extracto o los eCheqs: solo se muestran los movimientos nuevos. Los que ya estaban cargados (en cualquier estado, también los conciliados) no aparecen; arriba dice cuántos eran. Los no reconocidos siguen abajo, plegados.
 

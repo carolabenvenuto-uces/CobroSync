@@ -1,3 +1,4 @@
+import { useConMargen } from '../lib/useConMargen'
 import { copiarTexto } from '../lib/copiar'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useMensajeTemporal } from '../lib/useMensajeTemporal'
@@ -896,6 +897,8 @@ function EnviarPorMail({
   const [abierto, setAbierto] = useState<string | null>(lista[0]?.id ?? null)
   // Mails editados a mano antes de enviar (por factura); los demás van con el texto predeterminado
   const [editados, setEditados] = useState<Map<string, { asunto: string; texto: string }>>(new Map())
+  // Unos segundos para arrepentirse antes de que salgan los mails
+  const margen = useConMargen()
   const editar = (id: string, m: { asunto: string; texto: string } | null) =>
     setEditados((x) => {
       const n = new Map(x)
@@ -1210,14 +1213,21 @@ function EnviarPorMail({
           ) : fuente.tipo !== 'google' ? (
             <span className="text-sm text-slate-600">El envío funciona en la versión conectada a la cuenta de la empresa.</span>
           ) : (
-            <button
-              type="button"
-              disabled={enviando || !para.length || (siniestro && !nombrePlataforma.trim())}
-              onClick={() => void enviar()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-marca px-3 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro disabled:opacity-50"
-            >
-              <Mail className="h-4 w-4" /> {enviando ? 'Enviando…' : `Enviar ${lista.length} ${lista.length === 1 ? 'mail' : 'mails'}`}
-            </button>
+            <>
+              {margen.faltan !== null && (
+                <button type="button" onClick={margen.cancelar} className="rounded-lg border border-orange-300 bg-orange-50 px-3 py-2 text-sm font-semibold text-orange-800 hover:bg-orange-100">
+                  Cancelar
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={enviando || margen.faltan !== null || !para.length || (siniestro && !nombrePlataforma.trim())}
+                onClick={() => margen.pedir(() => void enviar())}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-marca px-3 py-2 text-sm font-semibold text-white hover:bg-marca-oscuro disabled:opacity-60"
+              >
+                <Mail className="h-4 w-4" /> {enviando ? 'Enviando…' : margen.faltan !== null ? `Se envía en ${margen.faltan}…` : `Enviar ${lista.length} ${lista.length === 1 ? 'mail' : 'mails'}`}
+              </button>
+            </>
           )}
         </div>
       </div>

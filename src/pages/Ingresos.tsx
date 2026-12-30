@@ -52,7 +52,7 @@ const TONO: Record<EstadoIngreso, 'gris' | 'rojo' | 'amarillo' | 'verde' | 'azul
  * Galicia. Cada pago se une a las facturas que paga; con las retenciones cargadas, pasan a cobradas.
  */
 export default function Ingresos() {
-  const { datos, fuente, hoy, actualizarComprobante } = useApp()
+  const { datos, fuente, hoy, actualizarComprobante, reservarFacturas, reservas, consultaRapida, usuario } = useApp()
   const aseguradoras = datos?.aseguradoras ?? []
   const comprobantes = datos?.comprobantes ?? []
   const porId = useMemo(() => new Map(comprobantes.map((c) => [c.id, c])), [comprobantes])
@@ -358,10 +358,42 @@ export default function Ingresos() {
       derecha: true,
       celda: (x) => (x.facturas.length ? <span className="whitespace-nowrap tabular-nums">{x.sinRetenciones ? `esperadas ${formatoPesos(x.diferencia)}` : formatoPesos(x.i.retenciones ?? 0)}</span> : <span className="text-slate-400">—</span>),
     },
-    { clave: 'estado', titulo: 'Estado', filtro: (x) => NOMBRE_ESTADO_INGRESO[x.estado], celda: (x) => <Chip tono={TONO[x.estado]}>{NOMBRE_ESTADO_INGRESO[x.estado]}</Chip> },
+    {
+      clave: 'estado',
+      titulo: 'Estado',
+      filtro: (x) => NOMBRE_ESTADO_INGRESO[x.estado],
+      celda: (x) => (
+        <div>
+          <Chip tono={TONO[x.estado]}>{NOMBRE_ESTADO_INGRESO[x.estado]}</Chip>
+          {conciliandoOtra(x.i.id) && <div className="mt-0.5 text-[11px] font-semibold text-sky-800">Lo está conciliando {conciliandoOtra(x.i.id)}</div>}
+        </div>
+      ),
+    },
   ]
 
   const abiertoCon = conCuenta.find((x) => x.i.id === abierto)
+  // Quién está conciliando cada pago (la otra persona de Cobranzas), para no pararse en el mismo
+  const conciliandoOtra = (id: string) => {
+    const r = reservas[id]
+    return r && r.por !== usuario && Date.parse(r.hasta) > Date.now() ? r.por : null
+  }
+  // Con Ingresos abierto se consulta seguido (para ver enseguida quién abrió cada pago)
+  useEffect(() => {
+    consultaRapida(true)
+    return () => consultaRapida(false)
+  }, [consultaRapida])
+  // El pago abierto queda reservado mientras se lo mira (se renueva; se suelta al cerrarlo)
+  useEffect(() => {
+    if (!abierto || !conGoogle) return
+    const id = abierto
+    const tomar = () => void reservarFacturas([id]).catch(() => undefined)
+    tomar()
+    const renovar = setInterval(tomar, 8 * 60_000)
+    return () => {
+      clearInterval(renovar)
+      void reservarFacturas([], [id]).catch(() => undefined)
+    }
+  }, [abierto, conGoogle, reservarFacturas])
 
   return (
     <>
@@ -479,6 +511,7 @@ export default function Ingresos() {
 
       {previa && <VistaPrevia previa={previa} nombre={nombre} aseguradoras={aseguradoras} onCambiar={setPrevia} guardando={guardando} enSegundos={enSegundos} onGuardar={pedirGuardar} onNoGuardar={noGuardar} onCerrar={() => !guardando && enSegundos === null && setPrevia(null)} />}
       {abiertoCon && <FichaIngreso
+          conciliandoOtra={conciliandoOtra(abiertoCon.i.id)}
           // Con otra clave por pago: al pasar de un pago a otro (por ejemplo, al unir) se arma de cero
           key={abiertoCon.i.id}
           x={abiertoCon}
@@ -643,6 +676,7 @@ function VistaPrevia({
 
 /** Un pago: su compañía, las facturas que paga (de la orden de pago), las retenciones y el cobro. */
 function FichaIngreso({
+  conciliandoOtra,
   x,
   esperados,
   onUnir,
@@ -653,6 +687,8 @@ function FichaIngreso({
   onCerrar,
   onListo,
 }: {
+  /** si la otra persona de Cobranzas tiene abierto este pago */
+  conciliandoOtra: string | null
   x: { i: Ingreso } & ReturnType<typeof cuentaIngreso>
   /** pagos esperados de la misma compañía (para unirlos con este pago del banco) */
   esperados: ({ i: Ingreso } & ReturnType<typeof cuentaIngreso>)[]
@@ -821,6 +857,11 @@ function FichaIngreso({
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-noche/30 p-2 sm:p-4" role="dialog" aria-modal="true">
       <div className="max-h-[94vh] w-full max-w-[min(96rem,96vw)] overflow-y-auto overflow-x-hidden rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        {conciliandoOtra && (
+          <div className="mb-3 rounded-xl border border-sky-300 bg-sky-50 px-4 py-2 text-sm font-semibold text-sky-900">
+            {conciliandoOtra} tiene abierto este pago. Para no conciliarlo las dos, coordiná con ella antes de hacer cambios.
+          </div>
+        )}
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="flex items-center gap-2 text-lg font-extrabold text-noche">

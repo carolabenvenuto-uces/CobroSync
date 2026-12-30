@@ -762,6 +762,15 @@ function eliminarCargadosPorError(ids, motivo) {
 }
 
 /**
+ * Si una factura cobrada lo está solo por la planilla de control: no tiene un pago de Ingresos ni un
+ * cobro registrado en CobroSync (desde un pago o desde el legajo).
+ */
+function cobroDeLaPlanilla_(c) {
+  if (c.ingresoId) return false;
+  return !(c.eventos || []).some(function (e) { return /^Cobro registrado el/.test(String(e.texto || '')); });
+}
+
+/**
  * Deshace una presentación marcada por error: la factura vuelve a Presentar como estaba.
  * También se borra la fecha de presentación de la pestaña Diario de la planilla de control (si es la
  * misma fecha y no es una fórmula): si no, la actualización de cada hora la volvería a marcar presentada.
@@ -914,6 +923,17 @@ function sincronizarLista_(lista, autor) {
       if (c.estado !== 'cobrada' && p.estado === 'cobrada') {
         c.estado = 'cobrada';
         c.fechaCobro = p.fechaCobro;
+        (c.eventos = c.eventos || []).push({ fecha: hoy_(), autor: autor, area: 'auditoria', tipo: 'mensaje', texto: 'Cobrada según la planilla de control' + (p.fechaCobro ? ' (' + String(p.fechaCobro).split('-').reverse().join('/') + ')' : '') });
+        cambio = true;
+      } else if (c.estado === 'cobrada' && p.estado !== 'cobrada' && cobroDeLaPlanilla_(c)) {
+        // Se borró la fecha de cobro en la planilla y el cobro había salido de ahí (no de un pago ni del
+        // legajo de CobroSync): vuelve a figurar sin cobrar. Lo cobrado en CobroSync no se toca, aunque la
+        // planilla todavía no lo tenga (se completa sola con la actualización).
+        c.estado = c.fechaPresentacion ? 'presentada' : c.fechaAprobacion || c.fechaDrive ? 'en_gestion' : c.estado;
+        if (c.estado === 'cobrada') c.estado = 'en_gestion';
+        c.fechaCobro = null;
+        c.importeCobrado = null;
+        (c.eventos = c.eventos || []).push({ fecha: hoy_(), autor: autor, area: 'auditoria', tipo: 'mensaje', texto: 'Se borró la fecha de cobro en la planilla de control: vuelve a figurar sin cobrar' });
         cambio = true;
       }
       if (c.estado !== 'anulada' && p.estado === 'anulada') {

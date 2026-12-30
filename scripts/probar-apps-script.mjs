@@ -653,6 +653,26 @@ prueba('eliminar cargados por error: vacía la fila, guarda la copia y no toca l
   void antes
 })
 
+prueba('cobro de la planilla: si se borra la fecha en la planilla, vuelve a figurar sin cobrar (solo si el cobro salió de ahí)', () => {
+  como('auditoria@svaauto.com.ar')
+  const todos = gs('obtenerDatos').datos.comprobantes.filter((x) => x.tipo === 'FC' && x.estado !== 'cobrada' && x.estado !== 'anulada' && !x.ingresoId)
+  const [a, b] = todos
+  const sync = (lista) => vm.runInContext(`sincronizarLista_(${JSON.stringify(lista)}, 'Prueba')`, contexto)
+  const comoPlanilla = (c, estado, fechaCobro) => ({ ...c, estado, fechaCobro, documentos: [], eventos: [] })
+  // a: la cobra la planilla; b: se cobra en CobroSync (legajo)
+  sync([comoPlanilla(a, 'cobrada', '2026-12-20'), comoPlanilla(b, b.estado, null)])
+  gs('aplicarCambios', [{ id: b.id, campos: { estado: 'cobrada', fechaCobro: '2026-12-21' } }])
+  vm.runInContext(`(function(){var h=hoja_(HOJAS.comprobantes);var f=buscarFila_(h,${JSON.stringify(b.id)});var x=leerFila_(h,f);x.eventos=(x.eventos||[]).concat([{fecha:'2026-12-21',autor:'A',area:'auditoria',tipo:'mensaje',texto:'Cobro registrado el 21/12/2026'}]);escribirFila_(h,HOJAS.comprobantes,f,x)})()`, contexto)
+  let d = gs('obtenerDatos').datos.comprobantes
+  esperar(d.find((x) => x.id === a.id).estado === 'cobrada', 'no tomó el cobro de la planilla')
+  // Se borra la fecha en la planilla (para las dos)
+  sync([comoPlanilla(a, 'presentada', null), comoPlanilla(b, 'presentada', null)])
+  d = gs('obtenerDatos').datos.comprobantes
+  const da = d.find((x) => x.id === a.id), db = d.find((x) => x.id === b.id)
+  esperar(da.estado !== 'cobrada' && !da.fechaCobro, 'sigue cobrada: ' + da.estado)
+  esperar(db.estado === 'cobrada', 'se borró un cobro hecho en CobroSync')
+})
+
 prueba('deshacer una presentación marcada por error: vuelve a Presentar (solo Cobranzas)', () => {
   como('auditoria@svaauto.com.ar')
   const c = gs('obtenerDatos').datos.comprobantes.find((x) => x.tipo === 'FC' && x.fechaPresentacion && x.estado === 'presentada')

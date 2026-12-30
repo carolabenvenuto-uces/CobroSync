@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.42.11] - 2026-12-30
+- Planilla de control: si se borra la fecha de cobro de una factura en la planilla y ese cobro había salido de la planilla (no de un pago de Ingresos ni del legajo), al actualizar vuelve a figurar sin cobrar en CobroSync. Lo cobrado en CobroSync no se toca aunque la planilla todavía no lo tenga. Cuando una factura se toma como cobrada desde la planilla, queda anotado en su legajo.
+
 ## [0.42.10] - 2026-12-30
 - Ingresos, buscador de facturas de un pago: encuentra el número aunque se escriba con ceros adelante (0021-00017059), solo el número (17059) o con el tipo (FC E 21-17059), y por referencia. Si la factura buscada no se puede marcar en ese pago, dice por qué (ya está en otro pago, es de otra compañía, está anulada, figura cobrada hace más de un mes) con acceso al legajo, o que no está cargada en CobroSync.
 

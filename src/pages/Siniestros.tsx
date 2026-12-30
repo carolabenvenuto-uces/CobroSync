@@ -253,7 +253,7 @@ export default function Siniestros() {
   const detalle = (g: Grupo) => {
     const facturado = g.facturas.reduce((t, f) => t + f.total, 0)
     const acreditado = g.notas.reduce((t, n) => t + Math.abs(n.total), 0)
-    const cobrado = g.facturas.reduce((t, f) => t + (f.estado === 'cobrada' ? f.total - (f.acreditado ?? 0) : 0), 0)
+    const cobrado = g.facturas.reduce((t, f) => t + (f.estado === 'cobrada' ? f.total : 0), 0)
     const pendiente = g.montoOrden != null ? g.montoOrden - g.neto : null
     return (
       <article>

@@ -46,7 +46,7 @@ import {
   puedePresentarse,
 } from '../domain/semaforo'
 import { compromisoVencido } from '../domain/sucursales'
-import { importeCobrado, saldoSinCobro } from '../domain/importes'
+import { importeCobrado, restoSinNotas, saldoSinCobro } from '../domain/importes'
 import { facturasDelSiniestro } from '../domain/siniestros'
 import { esNotaTotal } from '../services/erp'
 import { esPdf, prepararArchivo } from '../lib/imagenes'
@@ -400,7 +400,7 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
   const facturasParaNc =
     c.tipo === 'NC'
       ? (datos?.comprobantes ?? [])
-          .filter((f) => f.tipo === 'FC' && f.estado !== 'anulada' && f.sucursal === c.sucursal && f.aseguradoraId === c.aseguradoraId && Math.abs(c.total) <= saldoSinCobro(f) + 1)
+          .filter((f) => f.tipo === 'FC' && f.estado !== 'anulada' && f.sucursal === c.sucursal && f.aseguradoraId === c.aseguradoraId && Math.abs(c.total) <= restoSinNotas(f) + 1)
           .sort((a, b) => (a.id === c.ncReferencia ? -1 : b.id === c.ncReferencia ? 1 : b.fecha.localeCompare(a.fecha)))
           .slice(0, 40)
       : []
@@ -549,7 +549,7 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
               titulo="Total"
               valor={
                 c.acreditado
-                  ? `${formatoPesos(c.total)} · NC −${formatoPesos(c.acreditado)} · saldo ${formatoPesos(saldoSinCobro(c))}`
+                  ? `${formatoPesos(c.total)} · tiene NC parcial por ${formatoPesos(c.acreditado)} (no cambia el importe)`
                   : c.estado === 'cobrada' && c.importeCobrado != null && Math.abs(c.importeCobrado - c.total) > 0.5
                     ? `${formatoPesos(c.total)} · cobrado ${formatoPesos(importeCobrado(c))}`
                     : formatoPesos(c.total)
@@ -916,7 +916,7 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
                         {formatoComprobante(f!)}
                       </button>{' '}
                       ({formatoPesos(f!.total)}{f!.siniestro ? ` · siniestro ${f!.siniestro}` : ''}).
-                      {!total && ` A esa factura le queda un saldo de ${formatoPesos(saldoSinCobro(f!))}.`}
+                      {!total && ` Sin contar otras NC, a esa factura le quedan ${formatoPesos(restoSinNotas(f!))}.`}
                       {total && ' Esa factura ya no se presenta ni se cobra.'}
                     </p>
                   ) : (
@@ -975,7 +975,7 @@ export function LegajoPanel({ comprobante: c, onCerrar }: { comprobante: Comprob
                     <option value="" disabled>Seleccionar la factura</option>
                     {facturasParaNc.map((f) => (
                       <option key={f.id} value={f.id}>
-                        {formatoComprobante(f)} · {formatoFecha(f.fecha)} · saldo {formatoPesos(saldoSinCobro(f))}
+                        {formatoComprobante(f)} · {formatoFecha(f.fecha)} · sin NC {formatoPesos(restoSinNotas(f))}
                       </option>
                     ))}
                   </select>

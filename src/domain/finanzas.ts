@@ -7,7 +7,7 @@
  */
 import { enMes, diffDias, semanaDelMes, semanasDelMes } from '../lib/fechas'
 import { calcularSemaforo, estaVencido } from './semaforo'
-import { importeCobrado, saldoFactura, saldoSinCobro } from './importes'
+import { importeCobrado, saldoNeto, saldoSinCobro } from './importes'
 import type { Aseguradora, CobroPrevisto, Comprobante } from './tipos'
 
 export interface Totales {
@@ -32,8 +32,8 @@ export function calcularTotales(comprobantes: Comprobante[], fechaCorte: string)
     }
     facturado += c.total
     cobrado += importeCobrado(c)
-    pendiente += saldoFactura(c)
-    if (estaVencido(c, fechaCorte)) vencido += saldoFactura(c)
+    pendiente += saldoNeto(c)
+    if (estaVencido(c, fechaCorte)) vencido += saldoNeto(c)
   }
 
   return { facturado, notasCredito, cobrado, pendiente, vencido }
@@ -155,7 +155,7 @@ export function proyeccionDelMes(
 
   for (const c of comprobantes) {
     if (c.tipo === 'FC' && c.estado === 'presentada' && enMes(c.vencimiento, anio, mes)) {
-      semanas[semanaDelMes(c.vencimiento) - 1].porVencimiento += saldoFactura(c)
+      semanas[semanaDelMes(c.vencimiento) - 1].porVencimiento += saldoNeto(c)
     }
   }
   for (const cp of cobrosPrevistos) {
@@ -196,7 +196,7 @@ export function previstoVsCobrado(comprobantes: Comprobante[], anio: number, mes
     if (c.tipo !== 'FC' || c.estado === 'anulada') continue
     if (c.vencimiento && enMes(c.vencimiento, anio, mes)) {
       semanas[semanaDelMes(c.vencimiento) - 1].previsto += saldoSinCobro(c)
-      previstoSinCobrar += saldoFactura(c)
+      previstoSinCobrar += saldoNeto(c)
     }
     if (c.estado === 'cobrada' && c.fechaCobro && enMes(c.fechaCobro, anio, mes)) {
       semanas[semanaDelMes(c.fechaCobro) - 1].cobrado += importeCobrado(c)

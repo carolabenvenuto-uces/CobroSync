@@ -751,6 +751,9 @@ prueba('ingresos: un extracto subido dos veces no se repite; al asignar la compa
   gs('cambiarIngreso', sinId.id, { retencionesDetalle: { ganancias: 10, iibb: 2.5 }, retenciones: 12.5 })
   const conDetalle = gs('obtenerIngresos').find((i) => i.id === sinId.id)
   esperar(conDetalle.retencionesDetalle && conDetalle.retencionesDetalle.ganancias === 10 && conDetalle.retenciones === 12.5, JSON.stringify(conDetalle.retencionesDetalle))
+  gs('cambiarIngreso', sinId.id, { conciliadoEl: '2026-12-30' })
+  esperar(gs('obtenerIngresos').find((i) => i.id === sinId.id).conciliadoEl === '2026-12-30', 'no quedó conciliado')
+  gs('cambiarIngreso', sinId.id, { conciliadoEl: null })
   // Desde una fecha: lo anterior no se carga ni se muestra
   const conInicio = gs('fijarInicioIngresos', '2026-12-02')
   esperar(conInicio.desde === '2026-12-02' && conInicio.ingresos.every((i) => i.fecha >= '2026-12-02'), JSON.stringify(conInicio.ingresos.map((i) => i.fecha)))

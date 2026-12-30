@@ -77,7 +77,7 @@ var HOJAS = {
   // Pagos de las compañías en los bancos (de los extractos del BBVA y del Galicia)
   ingresos: {
     nombre: 'Ingresos',
-    columnas: ['id', 'clave', 'banco', 'fecha', 'importe', 'aseguradoraId', 'texto', 'cuit', 'referencia', 'concepto', 'facturas', 'retenciones', 'descartado', 'cargadoPor', 'cargadoEl', 'notas', 'retencionesDetalle', 'fechaAcreditacion'],
+    columnas: ['id', 'clave', 'banco', 'fecha', 'importe', 'aseguradoraId', 'texto', 'cuit', 'referencia', 'concepto', 'facturas', 'retenciones', 'descartado', 'cargadoPor', 'cargadoEl', 'notas', 'retencionesDetalle', 'fechaAcreditacion', 'conciliadoEl'],
   },
 };
 
@@ -2119,7 +2119,7 @@ function ingresoDeFila_(o) {
   if (typeof det === 'string') { try { det = det ? JSON.parse(det) : null; } catch (e) { det = null; } }
   o.retencionesDetalle = det && typeof det === 'object' && !Array.isArray(det) ? det : null;
   o.facturas = Array.isArray(o.facturas) ? o.facturas : [];
-  ['aseguradoraId', 'texto', 'cuit', 'referencia', 'concepto', 'notas', 'fechaAcreditacion'].forEach(function (k) { if (o[k] === null || o[k] === undefined) o[k] = ''; });
+  ['aseguradoraId', 'texto', 'cuit', 'referencia', 'concepto', 'notas', 'fechaAcreditacion', 'conciliadoEl'].forEach(function (k) { if (o[k] === null || o[k] === undefined) o[k] = ''; });
   return o;
 }
 
@@ -2351,6 +2351,7 @@ function cambiarIngreso(id, cambios) {
     if ('retenciones' in c) o.retenciones = c.retenciones === null || c.retenciones === undefined || c.retenciones === '' ? null : Number(c.retenciones);
     if ('retencionesDetalle' in c) o.retencionesDetalle = c.retencionesDetalle && typeof c.retencionesDetalle === 'object' ? c.retencionesDetalle : null;
     if ('notas' in c) o.notas = String(c.notas || '');
+    if ('conciliadoEl' in c) o.conciliadoEl = c.conciliadoEl ? String(c.conciliadoEl) : '';
     // Pago esperado: su importe es lo que tiene que ingresar (lo calcula la pantalla con las facturas y las retenciones)
     if ('importe' in c && o.banco === 'Esperado') o.importe = Math.round((Number(c.importe) || 0) * 100) / 100;
     if ('descartado' in c) o.descartado = !!c.descartado;

@@ -255,7 +255,7 @@ export function guardarIngresosEnGoogle(
 
 export function cambiarIngresoEnGoogle(
   id: string,
-  cambios: { aseguradoraId?: string; aprender?: boolean; facturas?: string[]; retenciones?: number | null; retencionesDetalle?: Partial<Record<string, number>> | null; notas?: string; descartado?: boolean; importe?: number },
+  cambios: { aseguradoraId?: string; aprender?: boolean; facturas?: string[]; retenciones?: number | null; retencionesDetalle?: Partial<Record<string, number>> | null; notas?: string; descartado?: boolean; importe?: number; conciliadoEl?: string | null },
 ): Promise<Ingreso> {
   return llamar('cambiarIngreso', id, cambios)
 }

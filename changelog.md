@@ -11,6 +11,9 @@ MAYOR.MENOR.ARREGLO (por ejemplo 0.9.2):
 
 Cada cambio que se publica sube el número que corresponda (en `src/lib/marca.ts` y `package.json`) y suma su entrada acá. Las entradas marcadas 1.0.0 son anteriores a estas reglas (demo y presentación); el piloto arranca en 0.9.0.
 
+## [0.42.10] - 2026-12-30
+- Ingresos, buscador de facturas de un pago: encuentra el número aunque se escriba con ceros adelante (0021-00017059), solo el número (17059) o con el tipo (FC E 21-17059), y por referencia. Si la factura buscada no se puede marcar en ese pago, dice por qué (ya está en otro pago, es de otra compañía, está anulada, figura cobrada hace más de un mes) con acceso al legajo, o que no está cargada en CobroSync.
+
 ## [0.42.9] - 2026-12-30
 - Para arrepentirse: al guardar un extracto en Ingresos, al enviar los mails de presentación o de siniestro y al enviar un reclamo, el botón espera unos segundos ("Se guarda en 3…", "Se envía en 3…") y mientras tanto "Cancelar" lo frena sin guardar ni enviar nada. Una vez que salió, ya no se puede cancelar (el botón lo indica).
 

@@ -704,9 +704,37 @@ function FichaIngreso({
   const elegidas = new Set(i.facturas)
   const situacion = (c: Comprobante): 'vencidas' | 'al_dia' | 'sin_presentar' | 'cobradas' | 'nc' => (c.tipo === 'NC' ? 'nc' : c.estado === 'cobrada' ? 'cobradas' : !c.fechaPresentacion || !c.vencimiento ? 'sin_presentar' : c.vencimiento < hoy ? 'vencidas' : 'al_dia')
   const cuantas = (v: typeof ver) => (v === 'todas' ? candidatas.length : v === 'marcadas' ? candidatas.filter((c) => elegidas.has(c.id)).length : candidatas.filter((c) => situacion(c) === v).length)
-  const vistas = candidatas
-    .filter((c) => ver === 'todas' || (ver === 'marcadas' ? elegidas.has(c.id) : situacion(c) === ver))
-    .filter((c) => !buscar || `${c.puntoVenta}-${c.numero} ${c.siniestro} ${c.patente} ${c.ref}`.toLowerCase().includes(buscar.toLowerCase()))
+  // Busca por número aunque se escriba con ceros adelante (0021-00017059) o con el tipo (FC E 21-17059)
+  const coincide = (c: Comprobante) => {
+    const b = buscar.trim().toLowerCase()
+    if (!b) return true
+    const num = b.match(/(\d+)\s*-\s*(\d+)/)
+    if (num && Number(num[1]) === Number(c.puntoVenta) && Number(num[2]) === Number(c.numero)) return true
+    const soloDigitos = b.replace(/\D/g, '')
+    if (/^\d+$/.test(b) && (String(Number(c.numero)) === String(Number(soloDigitos)) || String(c.ref ?? '').replace(/\D/g, '') === soloDigitos)) return true
+    return `${formatoComprobante(c)} ${c.puntoVenta}-${c.numero} ${c.siniestro} ${c.patente} ${c.ref}`.toLowerCase().includes(b)
+  }
+  const vistas = candidatas.filter((c) => ver === 'todas' || (ver === 'marcadas' ? elegidas.has(c.id) : situacion(c) === ver)).filter(coincide)
+  // Si se busca una y no está entre las que se pueden marcar: se dice por qué
+  const porQueNo = buscar.trim() && !vistas.length
+    ? comprobantes
+        .filter((c) => (c.tipo === 'FC' || c.tipo === 'NC') && coincide(c) && !candidatas.some((x) => x.id === c.id))
+        .slice(0, 5)
+        .map((c) => {
+          const otroPago = c.ingresoId && c.ingresoId !== i.id
+          const motivo =
+            c.estado === 'anulada'
+              ? 'está anulada'
+              : otroPago
+                ? 'ya está en otro pago'
+                : c.aseguradoraId !== i.aseguradoraId && c.presentarEn !== i.aseguradoraId
+                  ? `es de ${aseguradoras.find((a) => a.id === c.aseguradoraId)?.nombre ?? c.aseguradoraId}, no de esta compañía`
+                  : c.estado === 'cobrada'
+                    ? `ya figura cobrada${c.fechaCobro ? ` el ${formatoFecha(c.fechaCobro)}` : ''} (más de un mes atrás)`
+                    : 'no se puede marcar en este pago'
+          return { c, motivo }
+        })
+    : []
   const marcadas = candidatas.filter((c) => elegidas.has(c.id))
   // Las referencias de las marcadas, una por renglón: para conciliar el pago en Quiter
   function copiarReferencias() {
@@ -1000,7 +1028,20 @@ function FichaIngreso({
                       </div>
                     </li>
                   ))}
-                  {!soloLectura && !vistas.length && <li className="px-3 py-2 text-xs text-slate-500">{candidatas.length ? 'Ninguna con ese filtro.' : 'No hay facturas sin cobrar de esta compañía.'}</li>}
+                  {!soloLectura && !vistas.length && (
+                    <li className="space-y-1 px-3 py-2 text-xs text-slate-500">
+                      <p>{buscar.trim() ? (ver !== 'todas' ? 'No está en esta solapa. Probá en "Todas".' : 'No aparece entre las que se pueden marcar en este pago.') : candidatas.length ? 'Ninguna con ese filtro.' : 'No hay facturas sin cobrar de esta compañía.'}</p>
+                      {porQueNo.map(({ c, motivo }) => (
+                        <p key={c.id} className="text-slate-700">
+                          <button type="button" onClick={() => abrirLegajo(c.id)} className="font-semibold text-marca hover:underline">
+                            {formatoComprobante(c)}
+                          </button>{' '}
+                          {motivo}.
+                        </p>
+                      ))}
+                      {buscar.trim() && ver === 'todas' && !porQueNo.length && <p>Tampoco está cargada en CobroSync: puede faltar en la exportación de Quiter o ser anterior a la fecha de inicio.</p>}
+                    </li>
+                  )}
                 </ul>
                 {marcadas.length > 0 && (
                   <div className="flex flex-wrap items-center gap-2 rounded-lg bg-fondo px-3 py-2 text-xs">

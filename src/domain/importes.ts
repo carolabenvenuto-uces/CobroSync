@@ -20,7 +20,8 @@ export function saldoSinCobro(c: Comprobante): number {
 
 export function importeCobrado(c: Comprobante): number {
   if (c.estado !== 'cobrada') return 0
-  return c.importeCobrado ?? saldoSinCobro(c)
+  // Para los totales: si no se anotó otro importe, lo cobrado es la factura menos sus NC parciales
+  return c.importeCobrado ?? restoSinNotas(c)
 }
 
 /**
